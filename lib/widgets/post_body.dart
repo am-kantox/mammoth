@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/html_text_parser.dart';
@@ -230,12 +231,60 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
   }
 }
 
+/// Displays an accessible dialog containing an image's full ALT description.
+Future<void> showAltTextDialog(BuildContext context, String description) {
+  final palette = MammothPalette.of(context);
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Image description (ALT)'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 360),
+        child: SingleChildScrollView(
+          child: SelectableText(
+            description,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              color: palette.textPrimary,
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: description));
+            if (dialogContext.mounted) {
+              Navigator.of(dialogContext).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('ALT text copied to clipboard')),
+              );
+            }
+          },
+          icon: const Icon(Icons.copy_outlined, size: 16),
+          label: const Text('Copy'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
+
 class _MediaGrid extends StatelessWidget {
   const _MediaGrid({required this.attachments});
 
   final List<MediaAttachment> attachments;
 
-  Widget _buildTile(MediaAttachment item, double aspectRatio) {
+  Widget _buildTile(
+    BuildContext context,
+    MediaAttachment item,
+    double aspectRatio,
+  ) {
+    final altText = item.description?.trim() ?? '';
     return AspectRatio(
       aspectRatio: aspectRatio,
       child: Stack(
@@ -245,22 +294,37 @@ class _MediaGrid extends StatelessWidget {
             url: item.previewUrl,
             fit: BoxFit.cover,
           ),
-          if (item.description != null && item.description!.isNotEmpty)
+          if (altText.isNotEmpty)
             Positioned(
               left: 6,
               bottom: 6,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: const Text(
-                  'ALT',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+              child: Semantics(
+                button: true,
+                label: 'Show image description',
+                child: Tooltip(
+                  message: 'Show ALT text',
+                  child: Material(
+                    color: Colors.black.withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(4),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(4),
+                      onTap: () => showAltTextDialog(context, altText),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        child: Text(
+                          'ALT',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -277,13 +341,13 @@ class _MediaGrid extends StatelessWidget {
 
     Widget grid;
     if (visible.length == 1) {
-      grid = _buildTile(visible[0], 16 / 9);
+      grid = _buildTile(context, visible[0], 16 / 9);
     } else if (visible.length == 2) {
       grid = Row(
         children: [
-          Expanded(child: _buildTile(visible[0], 4 / 3)),
+          Expanded(child: _buildTile(context, visible[0], 4 / 3)),
           const SizedBox(width: 4),
-          Expanded(child: _buildTile(visible[1], 4 / 3)),
+          Expanded(child: _buildTile(context, visible[1], 4 / 3)),
         ],
       );
     } else {
@@ -291,18 +355,18 @@ class _MediaGrid extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: _buildTile(visible[0], 4 / 3)),
+              Expanded(child: _buildTile(context, visible[0], 4 / 3)),
               const SizedBox(width: 4),
-              Expanded(child: _buildTile(visible[1], 4 / 3)),
+              Expanded(child: _buildTile(context, visible[1], 4 / 3)),
             ],
           ),
           const SizedBox(height: 4),
           Row(
             children: [
-              Expanded(child: _buildTile(visible[2], 4 / 3)),
+              Expanded(child: _buildTile(context, visible[2], 4 / 3)),
               if (visible.length > 3) ...[
                 const SizedBox(width: 4),
-                Expanded(child: _buildTile(visible[3], 4 / 3)),
+                Expanded(child: _buildTile(context, visible[3], 4 / 3)),
               ],
             ],
           ),

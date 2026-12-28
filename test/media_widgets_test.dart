@@ -1,8 +1,24 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:mammoth/models/status.dart';
 import 'package:mammoth/theme/mammoth_theme.dart';
 import 'package:mammoth/widgets/post_body.dart';
+
+Status _statusWithMedia(List<MediaAttachment> media) => Status(
+  id: 's1',
+  uri: 'https://example.social/s1',
+  url: 'https://example.social/s1',
+  createdAt: DateTime.utc(2026, 1, 1),
+  account: const StatusAccount(
+    id: 'u1',
+    username: 'alice',
+    acct: 'alice@example.social',
+    displayName: 'Alice',
+  ),
+  contentHtml: '<p>Check out this image</p>',
+  mediaAttachments: media,
+);
 
 void main() {
   testWidgets(
@@ -24,4 +40,44 @@ void main() {
       expect(find.text('⌛ Loading…'), findsOneWidget);
     },
   );
+
+  testWidgets('Clicking ALT badge opens accessible ALT text dialog', (
+    tester,
+  ) async {
+    final status = _statusWithMedia(const [
+      MediaAttachment(
+        id: 'm1',
+        type: 'image',
+        url: '',
+        previewUrl: '',
+        description: 'A woolly mammoth standing on a snowy ridge at sunrise.',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMammothTheme(brightness: Brightness.dark),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: PostBody(status: status, sanitizeLinks: true),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('ALT'), findsOneWidget);
+    await tester.tap(find.text('ALT'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Image description (ALT)'), findsOneWidget);
+    expect(
+      find.text('A woolly mammoth standing on a snowy ridge at sunrise.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Image description (ALT)'), findsNothing);
+  });
 }
