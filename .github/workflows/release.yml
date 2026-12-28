@@ -181,6 +181,7 @@ jobs:
     name: Release macOS & iOS
     needs: verify
     runs-on: macos-latest
+    continue-on-error: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -275,6 +276,12 @@ jobs:
       - release-linux
       - release-apple
       - release-web
+    if: >-
+      always() &&
+      needs.verify.result == 'success' &&
+      needs.release-android.result == 'success' &&
+      needs.release-linux.result == 'success' &&
+      needs.release-web.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Download all release artifacts
