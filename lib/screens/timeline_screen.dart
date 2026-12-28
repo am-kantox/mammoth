@@ -1000,19 +1000,23 @@ class TimelineScreenState extends State<TimelineScreen>
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           child: SegmentedButton<TimelineKind>(
+            showSelectedIcon: false,
             segments: [
               ButtonSegment(
                 value: TimelineKind.home,
-                label: Text(l10n.timelineHome),
+                icon: const Icon(Icons.home_rounded),
+                tooltip: l10n.timelineHome,
                 enabled: hasWritableAccount,
               ),
               ButtonSegment(
                 value: TimelineKind.local,
-                label: Text(l10n.timelineLocal),
+                icon: const Icon(Icons.groups_rounded),
+                tooltip: l10n.timelineLocal,
               ),
               ButtonSegment(
                 value: TimelineKind.federated,
-                label: Text(l10n.timelineFederated),
+                icon: const Icon(Icons.public_rounded),
+                tooltip: l10n.timelineFederated,
               ),
             ],
             selected: {_timelineKind},

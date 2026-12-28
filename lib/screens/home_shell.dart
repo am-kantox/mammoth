@@ -292,6 +292,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 )
               : null,
           bottomNavigationBar: NavigationBar(
+            height: 60,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
             selectedIndex: _tabIndex,
             onDestinationSelected: (i) => setState(() => _tabIndex = i),
             destinations: [
@@ -299,6 +301,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 icon: const Icon(Icons.home_outlined),
                 selectedIcon: const Icon(Icons.home_rounded),
                 label: l10n.tabTimeline,
+                tooltip: l10n.tabTimeline,
               ),
               NavigationDestination(
                 icon: Badge(
@@ -312,16 +315,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   child: const Icon(Icons.notifications_rounded),
                 ),
                 label: l10n.tabNotifications,
+                tooltip: l10n.tabNotifications,
               ),
               NavigationDestination(
                 icon: const Icon(Icons.handyman_outlined),
                 selectedIcon: const Icon(Icons.handyman_rounded),
                 label: l10n.tabTools,
+                tooltip: l10n.tabTools,
               ),
               NavigationDestination(
                 icon: const Icon(Icons.hub_outlined),
                 selectedIcon: const Icon(Icons.hub_rounded),
                 label: l10n.tabAmic,
+                tooltip: l10n.tabAmic,
               ),
             ],
           ),
