@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+- **Unified multi-account Notifications**: fetches, polls, and merges notifications from all signed-in Mastodon accounts sorted by timestamp, with per-account read markers, subtle top-right account color ribbons for secondary accounts, and owning-account thread navigation.
+- **Device-local read tracking & idle collapsing** (`FeedReadTracker`): remembers read posts locally on-device and collapses contiguous read blocks into expandable *"Read X ago · N posts"* banners only when the app transitions to background/idle (guarded by `lastActiveAt` vs `lastCollapsedAt` so repeated idle cycles do zero redundant work).
+- **Tools tab** (`ToolsScreen`): power-user toolbox tab combining multi-account **Bookmarks** (merged and sorted by timestamp with unbookmark support) and **Fediverse Search** (posts, users, hashtags, and ActivityPub URL resolution).
+- **Auto-update from GitHub Releases** (`UpdateService`): checks `am-kantox/mammoth` releases on startup and at most once daily on resume (plus manual **Check for updates** in Settings), with direct in-app APK download & Android package installer launch via `FileProvider` and browser download links on desktop/Web.
+- English and Russian release announcements in `docs/announcement.en.md` and `docs/announcement.ru.md`.
+
+### Changed
+- **Exact focal-post scroll anchoring** (`ThreadTreeView`): switched to `CustomScrollView` with a `center` sliver so opening any notification, link, or reply anchors directly to the target message even as ancestor posts load asynchronously above it.
+- **Amic Hub**: Person of Interest field now stays synced with the current active account across account additions and switches (while preserving manual edits).
+- Replaced the hardcoded sample Threads tab in the bottom navigation bar with the **Tools** tab (**Timeline · Notifications · Tools · Amic**).
+- Consolidated macOS and iOS CI/Release jobs into a single `macos-latest` runner job to halve macOS runner contention.
+
+### Fixed
+- Raised Android `compileSdk` to `maxOf(flutter.compileSdkVersion, 37)` in `android/app/build.gradle.kts` to satisfy `flutter_local_notifications` and `androidx.core:1.19.0`.
+
+## [0.1.0] - 2026-12-28
+
 ### Added
 - Multi-platform Flutter application targeting Android, iOS, Linux, macOS, and Web.
 - Nested, depth-colored, collapsible/expandable **Thread Visualization** (`ThreadTreeView`, `ThreadPostTile`, `buildThreadTree`) with:

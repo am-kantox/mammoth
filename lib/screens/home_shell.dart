@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/account.dart';
 import '../models/notification_item.dart';
+import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../state/notification_store.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/account_switcher_sheet.dart';
 import '../widgets/post_body.dart';
+import '../widgets/update_dialog.dart';
 import 'add_account_screen.dart';
 import 'amic_hub_screen.dart';
 import 'compose_screen.dart';
@@ -27,22 +29,56 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tabIndex = 0;
   late final NotificationStore _notificationStore;
+  late final UpdateService _updateService;
+  bool _checkingForUpdate = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _updateService = UpdateService();
     _notificationStore = NotificationStore(appState: widget.appState)
       ..onNewNotificationsInApp = _onNewNotificationsArrived
       ..start();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkForUpdatesIfDue();
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _notificationStore.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkForUpdatesIfDue();
+    }
+  }
+
+  Future<void> _checkForUpdatesIfDue() async {
+    if (_checkingForUpdate) return;
+    _checkingForUpdate = true;
+    try {
+      final update = await _updateService.checkForUpdate();
+      if (update != null && mounted) {
+        await showUpdateAvailableDialog(
+          context,
+          updateService: _updateService,
+          update: update,
+        );
+      }
+    } catch (_) {
+      // Background update checks fail silently when offline.
+    } finally {
+      _checkingForUpdate = false;
+    }
   }
 
   void _onNewNotificationsArrived(List<ActivityNotification> items) {

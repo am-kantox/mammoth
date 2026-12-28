@@ -1,17 +1,67 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/settings.dart';
+import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/update_dialog.dart';
 
-/// Intentionally spartan settings screen: privacy toggles + minimal appearance.
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.appState});
+/// Intentionally spartan settings screen: privacy toggles + minimal appearance
+/// + manual update check.
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, required this.appState, this.updateService});
 
   final AppState appState;
+  final UpdateService? updateService;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final UpdateService _updateService;
+  bool _checkingUpdate = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateService = widget.updateService ?? UpdateService();
+  }
+
+  Future<void> _checkNow() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final update = await _updateService.checkForUpdate(force: true);
+      if (!mounted) return;
+      if (update == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Mammoth v${_updateService.currentVersion} is up to date.',
+            ),
+          ),
+        );
+      } else {
+        await showUpdateAvailableDialog(
+          context,
+          updateService: _updateService,
+          update: update,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Update check failed: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final appState = widget.appState;
     return ListenableBuilder(
       listenable: appState,
       builder: (context, _) {
@@ -159,6 +209,29 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: ListTile(
+                  key: const Key('setting_check_updates'),
+                  leading: const Icon(Icons.system_update_outlined),
+                  title: const Text('Check for updates'),
+                  subtitle: Text(
+                    'Mammoth v${_updateService.currentVersion} · checks GitHub Releases daily',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  trailing: _checkingUpdate
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: _checkingUpdate ? null : _checkNow,
                 ),
               ),
             ],

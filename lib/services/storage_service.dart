@@ -99,4 +99,35 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_feedReadStateKey, jsonEncode(state));
   }
+
+  static const _lastUpdateCheckKey = 'mammoth_last_update_check_v1';
+  static const _skippedVersionKey = 'mammoth_skipped_update_version_v1';
+
+  Future<DateTime?> loadLastUpdateCheckAt() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_lastUpdateCheckKey);
+    return raw != null ? DateTime.tryParse(raw)?.toUtc() : null;
+  }
+
+  Future<void> saveLastUpdateCheckAt(DateTime timestamp) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _lastUpdateCheckKey,
+      timestamp.toUtc().toIso8601String(),
+    );
+  }
+
+  Future<String?> loadSkippedUpdateVersion() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_skippedVersionKey);
+  }
+
+  Future<void> saveSkippedUpdateVersion(String? version) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (version == null || version.isEmpty) {
+      await prefs.remove(_skippedVersionKey);
+    } else {
+      await prefs.setString(_skippedVersionKey, version);
+    }
+  }
 }
