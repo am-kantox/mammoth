@@ -9,6 +9,7 @@ import '../models/feed_thread_group.dart';
 import '../models/status.dart';
 import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
+import '../state/feed_read_tracker.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/feed_thread_card.dart';
 import '../widgets/post_body.dart';
@@ -26,16 +27,25 @@ import 'thread_screen.dart';
 ///   and following management view.
 /// - When no account is connected: shows quick connect presets + sample thread.
 class TimelineScreen extends StatefulWidget {
-  const TimelineScreen({super.key, required this.appState});
+  const TimelineScreen({super.key, required this.appState, this.readTracker});
 
   final AppState appState;
+  final FeedReadTracker? readTracker;
 
   @override
   State<TimelineScreen> createState() => _TimelineScreenState();
 }
 
-class _TimelineScreenState extends State<TimelineScreen> {
+class _TimelineScreenState extends State<TimelineScreen>
+    with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey _listViewportKey = GlobalKey();
+  late final FeedReadTracker _readTracker;
+  late final bool _ownsReadTracker;
+  final Map<String, ({FeedThreadGroup group, BuildContext context})>
+  _mountedGroups = {};
+  final Set<String> _expandedReadBlockKeys = <String>{};
+
   TimelineKind _timelineKind = TimelineKind.home;
   final List<AccountStatusRef> _rawRefs = [];
   final Map<String, String> _maxIdByAccountId = {};
@@ -54,6 +64,11 @@ class _TimelineScreenState extends State<TimelineScreen> {
   @override
   void initState() {
     super.initState();
+    _ownsReadTracker = widget.readTracker == null;
+    _readTracker = widget.readTracker ?? FeedReadTracker();
+    _readTracker.addListener(_onReadTrackerChanged);
+    _readTracker.init();
+    WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
     widget.appState.addListener(_onStateChanged);
     _refreshIfNeeded(force: true);
@@ -61,11 +76,56 @@ class _TimelineScreenState extends State<TimelineScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _readTracker.removeListener(_onReadTrackerChanged);
+    if (_ownsReadTracker) {
+      _readTracker.dispose();
+    }
     _scrollController
       ..removeListener(_onScroll)
       ..dispose();
     widget.appState.removeListener(_onStateChanged);
     super.dispose();
+  }
+
+  void _onReadTrackerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.inactive) {
+      _markVisibleGroupsRead();
+      _readTracker.collapseIfIdle();
+    }
+  }
+
+  void _scheduleMarkVisibleGroupsRead() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _markVisibleGroupsRead();
+    });
+  }
+
+  void _markVisibleGroupsRead() {
+    final viewportBox =
+        _listViewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewportBox == null || !viewportBox.hasSize) return;
+    final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
+    final viewportBottom = viewportTop + viewportBox.size.height;
+
+    for (final entry in _mountedGroups.values.toList(growable: false)) {
+      if (!entry.context.mounted) continue;
+      final box = entry.context.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero).dy;
+      final bottom = top + box.size.height;
+      // Mark read if any part of the post card is visibly inside the viewport.
+      if (bottom > viewportTop + 8 && top < viewportBottom - 8) {
+        _readTracker.markGroupRead(entry.group);
+      }
+    }
   }
 
   void _onScroll() {
@@ -216,6 +276,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
       _loading = false;
       _loadingMore = false;
     });
+    _scheduleMarkVisibleGroupsRead();
 
     await _resolveFeedContexts(merged, gen);
   }
@@ -536,6 +597,57 @@ class _TimelineScreenState extends State<TimelineScreen> {
       items: _items,
       contextsByKey: _contextsByKey,
     );
+    final displayEntries = _readTracker.buildDisplayEntries(groups);
+
+    Widget buildFeedCard(FeedThreadGroup group, String cardKeySuffix) {
+      final owner = group.primaryAccount ?? mastodonAccounts.first;
+      return _VisibleGroupReporter(
+        trackingKey: '${owner.id}_${group.rootId}',
+        group: group,
+        onMount: (key, grp, ctx) =>
+            _mountedGroups[key] = (group: grp, context: ctx),
+        onUnmount: (key) => _mountedGroups.remove(key),
+        child: FeedThreadCard(
+          key: ValueKey(
+            'feed_group_${owner.id}_${group.rootId}_$cardKeySuffix',
+          ),
+          group: group,
+          sanitizeLinks: widget.appState.settings.sanitizeLinks,
+          showAccountRibbon: showRibbons,
+          mainAccountId: mainAccountId,
+          onOpenThread: (status) {
+            _readTracker.markGroupRead(group);
+            _openThread(owner, status);
+          },
+          onReply: (status) {
+            _readTracker.markGroupRead(group);
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ComposeScreen(
+                  appState: widget.appState,
+                  account: owner,
+                  replyTo: status,
+                ),
+              ),
+            );
+          },
+          onBoost: (status) {
+            _readTracker.markGroupRead(group);
+            _toggleBoost(owner, status);
+          },
+          onFavourite: (status) {
+            _readTracker.markGroupRead(group);
+            _toggleFavourite(owner, status);
+          },
+          onBookmark: (status) {
+            _readTracker.markGroupRead(group);
+            _toggleBookmark(owner, status);
+          },
+          onShare: _shareStatus,
+          onOpenUrl: _openUrl,
+        ),
+      );
+    }
 
     return Column(
       children: [
@@ -587,9 +699,10 @@ class _TimelineScreenState extends State<TimelineScreen> {
             ),
           ),
         Expanded(
+          key: _listViewportKey,
           child: RefreshIndicator(
             onRefresh: _loadFeed,
-            child: groups.isEmpty && !_loading
+            child: displayEntries.isEmpty && !_loading
                 ? ListView(
                     children: const [
                       SizedBox(height: 80),
@@ -601,60 +714,65 @@ class _TimelineScreenState extends State<TimelineScreen> {
                       ),
                     ],
                   )
-                : ListView.separated(
-                    controller: _scrollController,
-                    itemCount:
-                        groups.length + (hasMoreAny || _loadingMore ? 1 : 0),
-                    separatorBuilder: (_, _) => const Divider(),
-                    itemBuilder: (context, index) {
-                      if (index == groups.length) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          child: Center(
-                            child: _loadingMore
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : TextButton(
-                                    onPressed: _loadMore,
-                                    child: const Text('Load older posts'),
-                                  ),
-                          ),
-                        );
-                      }
-                      final group = groups[index];
-                      final owner =
-                          group.primaryAccount ?? mastodonAccounts.first;
-                      return FeedThreadCard(
-                        key: ValueKey(
-                          'feed_group_${owner.id}_${group.rootId}_$index',
-                        ),
-                        group: group,
-                        sanitizeLinks: widget.appState.settings.sanitizeLinks,
-                        showAccountRibbon: showRibbons,
-                        mainAccountId: mainAccountId,
-                        onOpenThread: (status) => _openThread(owner, status),
-                        onReply: (status) => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ComposeScreen(
-                              appState: widget.appState,
-                              account: owner,
-                              replyTo: status,
-                            ),
-                          ),
-                        ),
-                        onBoost: (status) => _toggleBoost(owner, status),
-                        onFavourite: (status) =>
-                            _toggleFavourite(owner, status),
-                        onBookmark: (status) => _toggleBookmark(owner, status),
-                        onShare: _shareStatus,
-                        onOpenUrl: _openUrl,
-                      );
+                : NotificationListener<ScrollEndNotification>(
+                    onNotification: (_) {
+                      _markVisibleGroupsRead();
+                      return false;
                     },
+                    child: ListView.separated(
+                      controller: _scrollController,
+                      itemCount:
+                          displayEntries.length +
+                          (hasMoreAny || _loadingMore ? 1 : 0),
+                      separatorBuilder: (_, _) => const Divider(),
+                      itemBuilder: (context, index) {
+                        if (index == displayEntries.length) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Center(
+                              child: _loadingMore
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : TextButton(
+                                      onPressed: _loadMore,
+                                      child: const Text('Load older posts'),
+                                    ),
+                            ),
+                          );
+                        }
+                        final entry = displayEntries[index];
+                        return switch (entry) {
+                          ActiveFeedGroupEntry activeEntry => buildFeedCard(
+                            activeEntry.group,
+                            '$index',
+                          ),
+                          CollapsedReadBlockEntry block =>
+                            _CollapsedReadBlockTile(
+                              key: ValueKey(block.blockKey),
+                              block: block,
+                              expanded: _expandedReadBlockKeys.contains(
+                                block.blockKey,
+                              ),
+                              onToggle: () {
+                                setState(() {
+                                  if (!_expandedReadBlockKeys.remove(
+                                    block.blockKey,
+                                  )) {
+                                    _expandedReadBlockKeys.add(block.blockKey);
+                                  }
+                                });
+                              },
+                              groupBuilder: (group, subIndex) =>
+                                  buildFeedCard(group, '${index}_$subIndex'),
+                            ),
+                        };
+                      },
+                    ),
                   ),
           ),
         ),
@@ -916,6 +1034,120 @@ class _EmptyWelcomeView extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _VisibleGroupReporter extends StatefulWidget {
+  const _VisibleGroupReporter({
+    required this.trackingKey,
+    required this.group,
+    required this.onMount,
+    required this.onUnmount,
+    required this.child,
+  });
+
+  final String trackingKey;
+  final FeedThreadGroup group;
+  final void Function(String key, FeedThreadGroup group, BuildContext context)
+  onMount;
+  final void Function(String key) onUnmount;
+  final Widget child;
+
+  @override
+  State<_VisibleGroupReporter> createState() => _VisibleGroupReporterState();
+}
+
+class _VisibleGroupReporterState extends State<_VisibleGroupReporter> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount(widget.trackingKey, widget.group, context);
+  }
+
+  @override
+  void didUpdateWidget(covariant _VisibleGroupReporter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.trackingKey != widget.trackingKey) {
+      oldWidget.onUnmount(oldWidget.trackingKey);
+    }
+    widget.onMount(widget.trackingKey, widget.group, context);
+  }
+
+  @override
+  void dispose() {
+    widget.onUnmount(widget.trackingKey);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _CollapsedReadBlockTile extends StatelessWidget {
+  const _CollapsedReadBlockTile({
+    super.key,
+    required this.block,
+    required this.expanded,
+    required this.onToggle,
+    required this.groupBuilder,
+  });
+
+  final CollapsedReadBlockEntry block;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final Widget Function(FeedThreadGroup group, int index) groupBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
+    final label = formatReadAgoLabel(block.readAt);
+    final count = block.postCount;
+    final countLabel = count == 1 ? '1 post' : '$count posts';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: onToggle,
+          child: Container(
+            color: palette.surfaceElevated.withValues(alpha: 0.65),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.done_all_rounded,
+                  size: 16,
+                  color: palette.textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '$label · $countLabel',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+                Icon(
+                  expanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: palette.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (expanded)
+          for (var i = 0; i < block.groups.length; i++) ...[
+            const Divider(height: 1),
+            groupBuilder(block.groups[i], i),
+          ],
       ],
     );
   }

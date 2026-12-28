@@ -14,8 +14,10 @@ import 'notifications_screen.dart';
 import 'settings_screen.dart';
 import 'thread_screen.dart';
 import 'timeline_screen.dart';
+import 'tools_screen.dart';
 
-/// Root multi-account application shell with Timeline, Threads, and Amic tabs.
+/// Root multi-account application shell with Timeline, Notifications, Tools,
+/// and Amic tabs.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.appState});
 
@@ -224,7 +226,7 @@ class _HomeShellState extends State<HomeShell> {
                 appState: widget.appState,
                 store: _notificationStore,
               ),
-              _ThreadsShowcaseTab(
+              ToolsScreen(
                 appState: widget.appState,
                 onOpenByUrl: _openThreadByUrl,
               ),
@@ -267,9 +269,9 @@ class _HomeShellState extends State<HomeShell> {
                 label: 'Notifications',
               ),
               const NavigationDestination(
-                icon: Icon(Icons.account_tree_outlined),
-                selectedIcon: Icon(Icons.account_tree_rounded),
-                label: 'Threads',
+                icon: Icon(Icons.handyman_outlined),
+                selectedIcon: Icon(Icons.handyman_rounded),
+                label: 'Tools',
               ),
               const NavigationDestination(
                 icon: Icon(Icons.hub_outlined),
@@ -280,56 +282,6 @@ class _HomeShellState extends State<HomeShell> {
           ),
         );
       },
-    );
-  }
-}
-
-/// Embedded thread explorer tab showing the interactive collapsible sample
-/// thread and quick "Open any thread URL" action.
-class _ThreadsShowcaseTab extends StatelessWidget {
-  const _ThreadsShowcaseTab({
-    required this.appState,
-    required this.onOpenByUrl,
-  });
-
-  final AppState appState;
-  final VoidCallback onOpenByUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = MammothPalette.of(context);
-    final sample = AppState.buildSampleThread();
-    return Column(
-      children: [
-        Container(
-          color: palette.surfaceElevated,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            children: [
-              Icon(Icons.account_tree_rounded, size: 16, color: palette.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Tap ^/v or left rails to collapse/expand branches',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: palette.textSecondary,
-                  ),
-                ),
-              ),
-              TextButton(onPressed: onOpenByUrl, child: const Text('Open URL')),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ThreadScreen(
-            appState: appState,
-            focalStatus: sample.focal,
-            initialContext: sample.context,
-            isSample: true,
-          ),
-        ),
-      ],
     );
   }
 }

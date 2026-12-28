@@ -48,6 +48,23 @@ class ThreadTreeView extends StatefulWidget {
 
 class ThreadTreeViewState extends State<ThreadTreeView> {
   final Set<String> _collapsedIds = <String>{};
+  final ScrollController _scrollController = ScrollController();
+  final Key _focalSliverKey = const ValueKey<String>('thread_focal_sliver');
+
+  @override
+  void didUpdateWidget(covariant ThreadTreeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tree.focalStatus.id != widget.tree.focalStatus.id &&
+        _scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   void toggleCollapse(String statusId) {
     setState(() {
@@ -75,25 +92,36 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
   Widget build(BuildContext context) {
     final visibleNodes = widget.tree.flattenVisible(_collapsedIds);
     final focal = widget.tree.focalStatus;
+    final ancestors = widget.tree.ancestors;
 
-    final listView = ListView.builder(
-      padding: const EdgeInsets.only(bottom: 16),
-      itemCount: widget.tree.ancestors.length + 1 + visibleNodes.length,
-      itemBuilder: (context, index) {
-        if (index < widget.tree.ancestors.length) {
-          final ancestor = widget.tree.ancestors[index];
-          return _AncestorTile(
-            status: ancestor,
-            sanitizeLinks: widget.sanitizeLinks,
-            onTap: widget.onSelectStatus == null
-                ? null
-                : () => widget.onSelectStatus!(ancestor),
-            onOpenUrl: widget.onOpenUrl,
-          );
-        }
-
-        if (index == widget.tree.ancestors.length) {
-          return _FocalPostCard(
+    // Using `center: _focalSliverKey` anchors the focal post at scroll offset 0
+    // (exact top of the viewport). Ancestors above it grow in the negative
+    // scroll direction, so loading ancestors asynchronously never shifts the
+    // focal post out of view, and scrolling up reveals ancestors in order.
+    final scrollView = CustomScrollView(
+      controller: _scrollController,
+      center: _focalSliverKey,
+      slivers: [
+        if (ancestors.isNotEmpty)
+          SliverList(
+            delegate: SliverChildBuilderDelegate((context, index) {
+              // Slivers before `center` grow upward from scroll offset 0, so
+              // index 0 is the direct parent right above the focal post.
+              final ancestor = ancestors[ancestors.length - 1 - index];
+              return _AncestorTile(
+                status: ancestor,
+                sanitizeLinks: widget.sanitizeLinks,
+                onTap: widget.onSelectStatus == null
+                    ? null
+                    : () => widget.onSelectStatus!(ancestor),
+                onOpenUrl: widget.onOpenUrl,
+              );
+            }, childCount: ancestors.length),
+          ),
+        SliverToBoxAdapter(
+          key: _focalSliverKey,
+          child: _FocalPostCard(
+            key: const Key('thread_focal_post'),
             status: focal,
             sanitizeLinks: widget.sanitizeLinks,
             onReply: widget.onReply == null
@@ -112,46 +140,54 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
                 ? null
                 : () => widget.onShare!(focal),
             onOpenUrl: widget.onOpenUrl,
-          );
-        }
-
-        final node = visibleNodes[index - widget.tree.ancestors.length - 1];
-        final parentAuthor = node.parent?.status.account ?? focal.account;
-        return ThreadPostTile(
-          node: node,
-          replyTargetAuthor: parentAuthor,
-          isCollapsed: _collapsedIds.contains(node.status.id),
-          sanitizeLinks: widget.sanitizeLinks,
-          onToggleCollapse: () => toggleCollapse(node.status.id),
-          onTapStatus: widget.onSelectStatus == null
-              ? null
-              : () => widget.onSelectStatus!(node.status),
-          onReply: widget.onReply == null
-              ? null
-              : () => widget.onReply!(node.status),
-          onBoost: widget.onBoost == null
-              ? null
-              : () => widget.onBoost!(node.status),
-          onFavourite: widget.onFavourite == null
-              ? null
-              : () => widget.onFavourite!(node.status),
-          onBookmark: widget.onBookmark == null
-              ? null
-              : () => widget.onBookmark!(node.status),
-          onShare: widget.onShare == null
-              ? null
-              : () => widget.onShare!(node.status),
-          onOpenUrl: widget.onOpenUrl,
-        );
-      },
+          ),
+        ),
+        if (visibleNodes.isNotEmpty)
+          SliverList(
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final node = visibleNodes[index];
+              final parentAuthor = node.parent?.status.account ?? focal.account;
+              return ThreadPostTile(
+                node: node,
+                replyTargetAuthor: parentAuthor,
+                isCollapsed: _collapsedIds.contains(node.status.id),
+                sanitizeLinks: widget.sanitizeLinks,
+                onToggleCollapse: () => toggleCollapse(node.status.id),
+                onTapStatus: widget.onSelectStatus == null
+                    ? null
+                    : () => widget.onSelectStatus!(node.status),
+                onReply: widget.onReply == null
+                    ? null
+                    : () => widget.onReply!(node.status),
+                onBoost: widget.onBoost == null
+                    ? null
+                    : () => widget.onBoost!(node.status),
+                onFavourite: widget.onFavourite == null
+                    ? null
+                    : () => widget.onFavourite!(node.status),
+                onBookmark: widget.onBookmark == null
+                    ? null
+                    : () => widget.onBookmark!(node.status),
+                onShare: widget.onShare == null
+                    ? null
+                    : () => widget.onShare!(node.status),
+                onOpenUrl: widget.onOpenUrl,
+              );
+            }, childCount: visibleNodes.length),
+          ),
+        const SliverPadding(padding: EdgeInsets.only(bottom: 16)),
+      ],
     );
 
     return Column(
       children: [
         Expanded(
           child: widget.onRefresh != null
-              ? RefreshIndicator(onRefresh: widget.onRefresh!, child: listView)
-              : listView,
+              ? RefreshIndicator(
+                  onRefresh: widget.onRefresh!,
+                  child: scrollView,
+                )
+              : scrollView,
         ),
         _StickyReplyBar(
           authorName: focal.account.effectiveName,
@@ -240,6 +276,7 @@ class _AncestorTile extends StatelessWidget {
 
 class _FocalPostCard extends StatelessWidget {
   const _FocalPostCard({
+    super.key,
     required this.status,
     required this.sanitizeLinks,
     this.onReply,

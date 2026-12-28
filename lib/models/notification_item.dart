@@ -1,4 +1,5 @@
 import '../core/html_text_parser.dart';
+import 'account.dart';
 import 'status.dart';
 
 /// Represents a Mastodon / ActivityPub notification item.
@@ -9,6 +10,7 @@ class ActivityNotification {
     required this.createdAt,
     required this.account,
     this.status,
+    this.ownerAccount,
   });
 
   final String id;
@@ -19,6 +21,23 @@ class ActivityNotification {
   final DateTime createdAt;
   final StatusAccount account;
   final Status? status;
+
+  /// The local signed-in account that received this notification.
+  final Account? ownerAccount;
+
+  /// Unique key scoped by owning account so IDs from different instances never collide.
+  String get uniqueKey => '${ownerAccount?.id ?? ''}::$id';
+
+  ActivityNotification copyWith({Account? ownerAccount}) {
+    return ActivityNotification(
+      id: id,
+      type: type,
+      createdAt: createdAt,
+      account: account,
+      status: status,
+      ownerAccount: ownerAccount ?? this.ownerAccount,
+    );
+  }
 
   String get actionSummary {
     switch (type) {

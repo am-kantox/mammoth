@@ -14,7 +14,8 @@ typedef NotificationDeliveryCallback = Future<void> Function(
 );
 
 /// Manages notification polling, read/unread state, in-app arrival alerts, and
-/// OS Notification Center delivery for the active account.
+/// OS Notification Center delivery across ALL signed-in Mastodon accounts,
+/// merged and sorted by timestamp (newest first).
 class NotificationStore extends ChangeNotifier {
   NotificationStore({
     required this.appState,
@@ -25,7 +26,7 @@ class NotificationStore extends ChangeNotifier {
     this.onDeliverOsNotification,
   }) : _storage = storage ?? StorageService(),
        _localNotifications = localNotifications ?? LocalNotificationService() {
-    appState.addListener(_handleAccountChange);
+    appState.addListener(_handleAccountsChange);
   }
 
   final AppState appState;
@@ -40,22 +41,34 @@ class NotificationStore extends ChangeNotifier {
   void Function(List<ActivityNotification> newItems)? onNewNotificationsInApp;
 
   Timer? _pollTimer;
-  String? _activeAccountId;
+  String _accountsSignature = '';
   bool _loading = false;
-  bool _hasCompletedInitialLoad = false;
   String? _error;
-  String? _lastReadId;
-  String? _highestNotifiedId;
+
+  final Map<String, List<ActivityNotification>> _notificationsByAccount = {};
+  final Map<String, String> _lastReadIdByAccount = {};
+  final Map<String, String> _highestNotifiedIdByAccount = {};
+  final Set<String> _initialLoadedAccounts = {};
   List<ActivityNotification> _notifications = const [];
 
   bool get loading => _loading;
   String? get error => _error;
-  String? get lastReadId => _lastReadId;
+
+  /// Last-read notification ID for the currently active account (if any).
+  String? get lastReadId => _lastReadIdByAccount[appState.activeAccount?.id];
+
+  /// All signed-in Mastodon accounts eligible for notifications.
+  List<Account> get notificationAccounts => appState.accounts
+      .where((a) => a.kind == ServerKind.mastodon && !a.isReadOnly)
+      .toList(growable: false);
+
+  /// Unified notifications across all accounts, sorted newest-first by timestamp.
   List<ActivityNotification> get notifications =>
       List.unmodifiable(_notifications);
 
   bool isUnread(ActivityNotification item) {
-    final readId = _lastReadId;
+    final accountId = item.ownerAccount?.id ?? appState.activeAccount?.id;
+    final readId = accountId != null ? _lastReadIdByAccount[accountId] : null;
     if (readId == null || readId.isEmpty) return true;
     return compareActivityIds(item.id, readId) > 0;
   }
@@ -67,27 +80,28 @@ class NotificationStore extends ChangeNotifier {
 
   void start() {
     _localNotifications.init();
-    _handleAccountChange(force: true);
+    _handleAccountsChange(force: true);
   }
 
-  void _handleAccountChange({bool force = false}) {
-    final active = appState.activeAccount;
-    if (!force && active?.id == _activeAccountId) return;
-    _activeAccountId = active?.id;
+  void _handleAccountsChange({bool force = false}) {
+    final accounts = notificationAccounts;
+    final sig = accounts.map((a) => a.id).join('|');
+    if (!force && sig == _accountsSignature) return;
+    _accountsSignature = sig;
+
+    final activeIds = accounts.map((a) => a.id).toSet();
+    _notificationsByAccount.removeWhere((id, _) => !activeIds.contains(id));
+    _lastReadIdByAccount.removeWhere((id, _) => !activeIds.contains(id));
+    _highestNotifiedIdByAccount.removeWhere((id, _) => !activeIds.contains(id));
+    _initialLoadedAccounts.removeWhere((id) => !activeIds.contains(id));
+
     _pollTimer?.cancel();
     _pollTimer = null;
-    _notifications = const [];
-    _lastReadId = null;
-    _highestNotifiedId = null;
-    _hasCompletedInitialLoad = false;
     _error = null;
+    _rebuildMergedList();
     notifyListeners();
 
-    if (active == null ||
-        active.kind != ServerKind.mastodon ||
-        active.isReadOnly) {
-      return;
-    }
+    if (accounts.isEmpty) return;
 
     refresh();
     _pollTimer = Timer.periodic(pollInterval, (_) => pollForNew());
@@ -101,12 +115,29 @@ class NotificationStore extends ChangeNotifier {
     );
   }
 
-  /// Full refresh (fetches latest notifications + syncs server/local last-read marker).
+  void _rebuildMergedList() {
+    final merged = <ActivityNotification>[
+      for (final list in _notificationsByAccount.values) ...list,
+    ];
+    merged.sort((a, b) {
+      final ts = b.createdAt.compareTo(a.createdAt);
+      if (ts != 0) return ts;
+      final idCmp = compareActivityIds(b.id, a.id);
+      if (idCmp != 0) return idCmp;
+      return a.uniqueKey.compareTo(b.uniqueKey);
+    });
+    _notifications = merged;
+  }
+
+  /// Full refresh across all signed-in Mastodon accounts in parallel
+  /// (fetches latest notifications + syncs per-account server/local read markers).
   Future<void> refresh() async {
-    final active = appState.activeAccount;
-    if (active == null ||
-        active.kind != ServerKind.mastodon ||
-        active.isReadOnly) {
+    final accounts = notificationAccounts;
+    if (accounts.isEmpty) {
+      _notificationsByAccount.clear();
+      _notifications = const [];
+      _error = null;
+      notifyListeners();
       return;
     }
 
@@ -114,84 +145,149 @@ class NotificationStore extends ChangeNotifier {
     _error = null;
     notifyListeners();
 
-    final client = _createClient(active);
-    try {
-      final localRead = await _storage.loadNotificationLastReadId(active.id);
-      String? serverRead;
-      try {
-        serverRead = await client.fetchNotificationLastReadId();
-      } catch (_) {
-        // Some instances restrict or omit markers; local storage still works.
-      }
+    final errors = <String>[];
+    final newlyArrivedAll = <ActivityNotification>[];
 
-      _lastReadId = _maxId(localRead, serverRead);
-      final fetched = await client.fetchNotifications(limit: 40);
-      if (appState.activeAccount?.id != active.id) return;
+    await Future.wait(
+      accounts.map((account) async {
+        final client = _createClient(account);
+        try {
+          final localRead = await _storage.loadNotificationLastReadId(
+            account.id,
+          );
+          String? serverRead;
+          try {
+            serverRead = await client.fetchNotificationLastReadId();
+          } catch (_) {
+            // Some instances restrict or omit markers; local storage still works.
+          }
 
-      final previousHighest = _highestNotifiedId;
-      _notifications = fetched;
-      if (fetched.isNotEmpty) {
-        _highestNotifiedId = _maxId(_highestNotifiedId, fetched.first.id);
-      }
+          final mergedRead = _maxId(localRead, serverRead);
+          if (mergedRead != null) {
+            _lastReadIdByAccount[account.id] = mergedRead;
+          }
 
-      if (_hasCompletedInitialLoad && previousHighest != null) {
-        final newlyArrived = fetched
-            .where((n) => compareActivityIds(n.id, previousHighest) > 0)
-            .where(isUnread)
-            .toList();
-        if (newlyArrived.isNotEmpty) {
-          await _deliverNewNotifications(newlyArrived);
+          final rawFetched = await client.fetchNotifications(limit: 40);
+          if (!notificationAccounts.any((a) => a.id == account.id)) return;
+
+          final fetched = rawFetched
+              .map((n) => n.copyWith(ownerAccount: account))
+              .toList(growable: false);
+
+          final previousHighest = _highestNotifiedIdByAccount[account.id];
+          _notificationsByAccount[account.id] = fetched;
+          if (fetched.isNotEmpty) {
+            final highest = _maxId(previousHighest, fetched.first.id);
+            if (highest != null) {
+              _highestNotifiedIdByAccount[account.id] = highest;
+            }
+          }
+
+          if (_initialLoadedAccounts.contains(account.id) &&
+              previousHighest != null) {
+            final newlyArrived = fetched
+                .where((n) => compareActivityIds(n.id, previousHighest) > 0)
+                .where(isUnread);
+            newlyArrivedAll.addAll(newlyArrived);
+          }
+          _initialLoadedAccounts.add(account.id);
+        } catch (e) {
+          errors.add('${account.host}: $e');
+        } finally {
+          client.close();
         }
-      }
-      _hasCompletedInitialLoad = true;
-    } catch (e) {
-      _error = e.toString();
-    } finally {
-      client.close();
-      _loading = false;
-      notifyListeners();
+      }),
+    );
+
+    _rebuildMergedList();
+    if (errors.isNotEmpty) {
+      _error = errors.join('\n');
+    }
+    _loading = false;
+    notifyListeners();
+
+    if (newlyArrivedAll.isNotEmpty) {
+      newlyArrivedAll.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      await _deliverNewNotifications(newlyArrivedAll);
     }
   }
 
-  /// Lightweight incremental poll asking the server only for notifications newer
-  /// than the highest seen ID (`since_id`).
+  /// Lightweight incremental poll asking each account's server only for
+  /// notifications newer than its highest seen ID (`since_id`).
   Future<void> pollForNew() async {
-    final active = appState.activeAccount;
-    if (active == null ||
-        active.kind != ServerKind.mastodon ||
-        active.isReadOnly) {
-      return;
-    }
-    if (!_hasCompletedInitialLoad || _notifications.isEmpty) {
+    final accounts = notificationAccounts;
+    if (accounts.isEmpty) return;
+
+    final uninitialized = accounts.where(
+      (a) =>
+          !_initialLoadedAccounts.contains(a.id) ||
+          (_notificationsByAccount[a.id]?.isEmpty ?? true),
+    );
+    if (uninitialized.length == accounts.length) {
       await refresh();
       return;
     }
 
-    final sinceId = _notifications.first.id;
-    final client = _createClient(active);
-    try {
-      final fresh = await client.fetchNotifications(
-        sinceId: sinceId,
-        limit: 30,
-      );
-      if (appState.activeAccount?.id != active.id || fresh.isEmpty) return;
+    final unreadNewAll = <ActivityNotification>[];
+    var changed = false;
 
-      final existingIds = _notifications.map((n) => n.id).toSet();
-      final trulyNew = fresh.where((n) => !existingIds.contains(n.id)).toList();
-      if (trulyNew.isEmpty) return;
+    await Future.wait(
+      accounts.map((account) async {
+        final existing = _notificationsByAccount[account.id];
+        if (!_initialLoadedAccounts.contains(account.id) ||
+            existing == null ||
+            existing.isEmpty) {
+          return;
+        }
 
-      _notifications = [...trulyNew, ..._notifications];
-      _highestNotifiedId = _maxId(_highestNotifiedId, trulyNew.first.id);
+        final sinceId = existing.first.id;
+        final client = _createClient(account);
+        try {
+          final rawFresh = await client.fetchNotifications(
+            sinceId: sinceId,
+            limit: 30,
+          );
+          if (!notificationAccounts.any((a) => a.id == account.id) ||
+              rawFresh.isEmpty) {
+            return;
+          }
+
+          final fresh = rawFresh
+              .map((n) => n.copyWith(ownerAccount: account))
+              .toList(growable: false);
+          final existingIds = existing.map((n) => n.id).toSet();
+          final trulyNew = fresh
+              .where((n) => !existingIds.contains(n.id))
+              .toList(growable: false);
+          if (trulyNew.isEmpty) return;
+
+          _notificationsByAccount[account.id] = [...trulyNew, ...existing];
+          final highest = _maxId(
+            _highestNotifiedIdByAccount[account.id],
+            trulyNew.first.id,
+          );
+          if (highest != null) {
+            _highestNotifiedIdByAccount[account.id] = highest;
+          }
+          changed = true;
+
+          unreadNewAll.addAll(trulyNew.where(isUnread));
+        } catch (_) {
+          // Background polling errors stay quiet to avoid disrupting the user.
+        } finally {
+          client.close();
+        }
+      }),
+    );
+
+    if (changed) {
+      _rebuildMergedList();
       notifyListeners();
+    }
 
-      final unreadNew = trulyNew.where(isUnread).toList();
-      if (unreadNew.isNotEmpty) {
-        await _deliverNewNotifications(unreadNew);
-      }
-    } catch (_) {
-      // Background polling errors stay quiet to avoid disrupting the user.
-    } finally {
-      client.close();
+    if (unreadNewAll.isNotEmpty) {
+      unreadNewAll.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      await _deliverNewNotifications(unreadNewAll);
     }
   }
 
@@ -207,19 +303,38 @@ class NotificationStore extends ChangeNotifier {
     }
   }
 
-  Future<void> markReadUpTo(String notificationId) async {
-    final active = appState.activeAccount;
-    if (active == null) return;
+  Account? _accountById(String accountId) {
+    for (final a in appState.accounts) {
+      if (a.id == accountId) return a;
+    }
+    return null;
+  }
 
-    final nextRead = _maxId(_lastReadId, notificationId);
-    if (nextRead == null || nextRead == _lastReadId) return;
+  String? _findOwnerAccountId(String notificationId) {
+    for (final item in _notifications) {
+      if (item.id == notificationId && item.ownerAccount != null) {
+        return item.ownerAccount!.id;
+      }
+    }
+    return appState.activeAccount?.id;
+  }
 
-    _lastReadId = nextRead;
+  Future<void> markReadUpTo(String notificationId, {String? accountId}) async {
+    final targetAccountId = accountId ?? _findOwnerAccountId(notificationId);
+    if (targetAccountId == null) return;
+    final account = _accountById(targetAccountId);
+    if (account == null) return;
+
+    final currentRead = _lastReadIdByAccount[targetAccountId];
+    final nextRead = _maxId(currentRead, notificationId);
+    if (nextRead == null || nextRead == currentRead) return;
+
+    _lastReadIdByAccount[targetAccountId] = nextRead;
     notifyListeners();
 
-    await _storage.saveNotificationLastReadId(active.id, nextRead);
-    if (active.kind == ServerKind.mastodon && !active.isReadOnly) {
-      final client = _createClient(active);
+    await _storage.saveNotificationLastReadId(targetAccountId, nextRead);
+    if (account.kind == ServerKind.mastodon && !account.isReadOnly) {
+      final client = _createClient(account);
       try {
         await client.markNotificationsRead(nextRead);
       } catch (_) {
@@ -231,8 +346,20 @@ class NotificationStore extends ChangeNotifier {
   }
 
   Future<void> markAllRead() async {
-    if (_notifications.isEmpty) return;
-    await markReadUpTo(_notifications.first.id);
+    if (_notificationsByAccount.isEmpty) return;
+    await Future.wait(
+      _notificationsByAccount.entries.map((entry) async {
+        if (entry.value.isEmpty) return;
+        // Find the highest notification ID for this account.
+        var highest = entry.value.first.id;
+        for (final item in entry.value.skip(1)) {
+          if (compareActivityIds(item.id, highest) > 0) {
+            highest = item.id;
+          }
+        }
+        await markReadUpTo(highest, accountId: entry.key);
+      }),
+    );
   }
 
   static String? _maxId(String? a, String? b) {
@@ -244,7 +371,7 @@ class NotificationStore extends ChangeNotifier {
   @override
   void dispose() {
     _pollTimer?.cancel();
-    appState.removeListener(_handleAccountChange);
+    appState.removeListener(_handleAccountsChange);
     super.dispose();
   }
 }

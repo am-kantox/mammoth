@@ -79,4 +79,24 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('mammoth_notif_last_read_$accountId', lastReadId);
   }
+
+  static const _feedReadStateKey = 'mammoth_feed_read_state_v1';
+
+  Future<Map<String, dynamic>?> loadFeedReadState() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_feedReadStateKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // Ignore corrupt persisted state.
+    }
+    return null;
+  }
+
+  Future<void> saveFeedReadState(Map<String, dynamic> state) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_feedReadStateKey, jsonEncode(state));
+  }
 }

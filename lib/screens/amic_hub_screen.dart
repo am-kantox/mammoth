@@ -43,20 +43,42 @@ class _AmicHubScreenState extends State<AmicHubScreen>
 
   bool _loading = false;
   String? _statusMessage;
+  String _lastPrefilledPoi = '';
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    widget.appState.addListener(_syncPersonOfInterest);
+    _syncPersonOfInterest();
+    _loadSummary();
+  }
+
+  String _resolveMainAccountPoi() {
     final active = widget.appState.activeAccount;
     if (active != null && !active.isReadOnly) {
-      _poiController.text = active.amicIdentity;
+      return active.amicIdentity;
     }
-    _loadSummary();
+    for (final a in widget.appState.accounts) {
+      if (!a.isReadOnly) return a.amicIdentity;
+    }
+    return '';
+  }
+
+  void _syncPersonOfInterest() {
+    final nextPoi = _resolveMainAccountPoi();
+    final current = _poiController.text.trim();
+    if (current.isEmpty || current == _lastPrefilledPoi) {
+      if (nextPoi != _poiController.text) {
+        _poiController.text = nextPoi;
+      }
+      _lastPrefilledPoi = nextPoi;
+    }
   }
 
   @override
   void dispose() {
+    widget.appState.removeListener(_syncPersonOfInterest);
     _tabController.dispose();
     _poiController.dispose();
     _subjectsController.dispose();

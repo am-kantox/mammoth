@@ -33,6 +33,20 @@ class MastodonOAuthApp {
 
 enum TimelineKind { home, local, federated }
 
+class MastodonSearchResult {
+  const MastodonSearchResult({
+    this.accounts = const [],
+    this.statuses = const [],
+    this.hashtags = const [],
+  });
+
+  final List<StatusAccount> accounts;
+  final List<Status> statuses;
+  final List<String> hashtags;
+
+  bool get isEmpty => accounts.isEmpty && statuses.isEmpty && hashtags.isEmpty;
+}
+
 /// Mastodon-compatible ActivityPub client supporting mastodon.social,
 /// mastodon.ml, infosec.exchange, and any other Mastodon API instance.
 class MastodonClient {
@@ -231,6 +245,58 @@ class MastodonClient {
     final statuses = data['statuses'] as List<dynamic>? ?? const [];
     if (statuses.isEmpty) return null;
     return Status.fromMastodonJson(statuses.first as Map<String, dynamic>);
+  }
+
+  /// Fetches bookmarked statuses for the authenticated account.
+  Future<List<Status>> fetchBookmarks({int limit = 40}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/bookmarks', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(Status.fromMastodonJson)
+        .toList();
+  }
+
+  /// Searches posts, accounts, and hashtags via `/api/v2/search`.
+  Future<MastodonSearchResult> search(
+    String query, {
+    String? type,
+    bool resolve = true,
+    int limit = 20,
+  }) async {
+    final params = <String, String>{
+      'q': query.trim(),
+      'limit': '$limit',
+      if (resolve && accessToken != null && accessToken!.isNotEmpty)
+        'resolve': 'true',
+      if (type != null && type.isNotEmpty) 'type': type,
+    };
+    final resp = await _http.get(
+      _uri('/api/v2/search', params),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as Map<String, dynamic>;
+    final accounts = (data['accounts'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(StatusAccount.fromMastodonJson)
+        .toList(growable: false);
+    final statuses = (data['statuses'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(Status.fromMastodonJson)
+        .toList(growable: false);
+    final hashtags = (data['hashtags'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map((h) => '${h['name'] ?? ''}')
+        .where((name) => name.isNotEmpty)
+        .toList(growable: false);
+    return MastodonSearchResult(
+      accounts: accounts,
+      statuses: statuses,
+      hashtags: hashtags,
+    );
   }
 
   /// Uploads a media attachment, optionally stripping EXIF/XMP/IPTC metadata

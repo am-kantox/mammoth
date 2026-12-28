@@ -18,11 +18,12 @@ Map<String, dynamic> _notifJson(
   String type = 'mention',
   String author = 'Rachel',
   String text = 'Hello!',
+  String createdAt = '2026-12-28T10:00:00Z',
 }) {
   return {
     'id': id,
     'type': type,
-    'created_at': '2026-12-28T10:00:00Z',
+    'created_at': createdAt,
     'account': {
       'id': 'u_$author',
       'username': author.toLowerCase(),
@@ -34,7 +35,7 @@ Map<String, dynamic> _notifJson(
       'uri': 'https://infosec.exchange/statuses/s_$id',
       'url': 'https://infosec.exchange/@$author/s_$id',
       'content': '<p>$text</p>',
-      'created_at': '2026-12-28T10:00:00Z',
+      'created_at': createdAt,
       'account': {
         'id': 'u_$author',
         'username': author.toLowerCase(),
@@ -215,6 +216,117 @@ void main() {
       await tester.tap(find.byKey(const Key('notifications_mark_all_read')));
       await tester.pumpAndSettle();
       expect(find.text('No unread notifications.'), findsOneWidget);
+
+      store.dispose();
+    },
+  );
+
+  testWidgets(
+    'NotificationStore mixes notifications from all accounts sorted by timestamp with account ribbons',
+    (tester) async {
+      const secondAccount = Account(
+        id: 'mastodon:bob@infosec.exchange',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://infosec.exchange',
+        username: 'bob',
+        acct: 'bob@infosec.exchange',
+        displayName: 'Bob',
+        accessToken: 'tok2',
+      );
+
+      final appState = AppState();
+      await appState.init();
+      await appState.addOrUpdateAccount(testAccount);
+      await appState.addOrUpdateAccount(secondAccount, setActive: false);
+
+      final store = NotificationStore(
+        appState: appState,
+        pollInterval: const Duration(hours: 1),
+        onDeliverOsNotification: (_) async {},
+        clientFactory: (account) => MastodonClient(
+          instanceUrl: account.instanceUrl,
+          accessToken: account.accessToken,
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/api/v1/markers' &&
+                request.method == 'GET') {
+              return http.Response(
+                jsonEncode({
+                  'notifications': {
+                    'last_read_id': account.id == testAccount.id ? '10' : '20',
+                  },
+                }),
+                200,
+              );
+            }
+            if (request.url.path == '/api/v1/markers' &&
+                request.method == 'POST') {
+              return http.Response('{}', 200);
+            }
+            if (request.url.path == '/api/v1/notifications') {
+              if (account.id == testAccount.id) {
+                return http.Response(
+                  jsonEncode([
+                    _notifJson(
+                      '11',
+                      author: 'AliceFan',
+                      text: 'Middle timestamp',
+                      createdAt: '2026-12-28T11:00:00Z',
+                    ),
+                    _notifJson(
+                      '10',
+                      author: 'OldFan',
+                      text: 'Oldest timestamp',
+                      createdAt: '2026-12-28T09:00:00Z',
+                    ),
+                  ]),
+                  200,
+                );
+              }
+              return http.Response(
+                jsonEncode([
+                  _notifJson(
+                    '21',
+                    author: 'BobFan',
+                    text: 'Newest timestamp',
+                    createdAt: '2026-12-28T12:00:00Z',
+                  ),
+                ]),
+                200,
+              );
+            }
+            return http.Response('[]', 200);
+          }),
+        ),
+      );
+
+      await store.refresh();
+
+      // Merged and sorted newest-first across both accounts.
+      expect(store.notifications.map((n) => n.id).toList(), ['21', '11', '10']);
+      expect(store.unreadCount, 2);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: Scaffold(
+            body: NotificationsScreen(appState: appState, store: store),
+          ),
+        ),
+      );
+
+      // Secondary account notification displays a corner ribbon; main account does not.
+      expect(
+        find.byKey(Key('notif_ribbon_21_${secondAccount.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(Key('notif_ribbon_11_${testAccount.id}')),
+        findsNothing,
+      );
+
+      // Mark all read clears unread count across BOTH accounts.
+      await store.markAllRead();
+      expect(store.unreadCount, 0);
 
       store.dispose();
     },

@@ -1,7 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mammoth/models/account.dart';
 import 'package:mammoth/models/status.dart';
 import 'package:mammoth/models/thread_node.dart';
+import 'package:mammoth/screens/amic_hub_screen.dart';
 import 'package:mammoth/state/app_state.dart';
+import 'package:mammoth/theme/mammoth_theme.dart';
+import 'package:mammoth/widgets/thread_tree_view.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('buildThreadTree', () {
@@ -77,4 +83,109 @@ void main() {
       expect(tree.rootReplies.first.status.id, 'orphan');
     });
   });
+
+  testWidgets(
+    'ThreadTreeView anchors focal post at top of viewport even with ancestors above it',
+    (tester) async {
+      const acct = StatusAccount(
+        id: '1',
+        username: 'a',
+        acct: 'a@host',
+        displayName: 'Author',
+      );
+      final now = DateTime.now().toUtc();
+      final ancestors = List.generate(
+        6,
+        (i) => Status(
+          id: 'anc_$i',
+          uri: 'https://host/statuses/anc_$i',
+          url: 'https://host/@a/anc_$i',
+          account: acct,
+          inReplyToId: i == 0 ? null : 'anc_${i - 1}',
+          contentHtml:
+              '<p>Ancestor message number $i with enough text to occupy vertical space in the thread.</p>',
+          createdAt: now.subtract(Duration(minutes: 20 - i)),
+        ),
+      );
+      final focal = Status(
+        id: 'focal_msg',
+        uri: 'https://host/statuses/focal_msg',
+        url: 'https://host/@a/focal_msg',
+        account: acct,
+        inReplyToId: 'anc_5',
+        contentHtml: '<p>Target focal message!</p>',
+        createdAt: now,
+      );
+
+      final tree = buildThreadTree(
+        focalStatus: focal,
+        context: StatusContext(ancestors: ancestors, descendants: const []),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: Scaffold(body: ThreadTreeView(tree: tree, sanitizeLinks: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Focal post must be anchored directly at the top of the viewport (y == 0).
+      final focalFinder = find.byKey(const Key('thread_focal_post'));
+      expect(focalFinder, findsOneWidget);
+      expect(tester.getTopLeft(focalFinder).dy, equals(0.0));
+
+      // Scrolling up (dragging downward) reveals the direct parent ancestor above it.
+      await tester.drag(focalFinder, const Offset(0, 260));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ancestor message number 5'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AmicHubScreen pre-fills Person of Interest with active account and updates on switch',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const first = Account(
+        id: 'mastodon:alice@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'alice',
+        acct: 'alice@mastodon.social',
+        displayName: 'Alice',
+        accessToken: 'tok1',
+      );
+      const second = Account(
+        id: 'mastodon:bob@mastodon.ml',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.ml',
+        username: 'bob',
+        acct: 'bob@mastodon.ml',
+        displayName: 'Bob',
+        accessToken: 'tok2',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: Scaffold(body: AmicHubScreen(appState: appState)),
+        ),
+      );
+
+      // Adding the first account after mount pre-fills Person of Interest.
+      await appState.addOrUpdateAccount(first);
+      await tester.pump();
+      final poiField = tester.widget<TextField>(find.byType(TextField).first);
+      expect(poiField.controller?.text, first.amicIdentity);
+
+      // Switching the active account updates the pre-filled Person of Interest.
+      await appState.addOrUpdateAccount(second, setActive: false);
+      await appState.switchAccount(second.id);
+      await tester.pump();
+      expect(poiField.controller?.text, second.amicIdentity);
+    },
+  );
 }

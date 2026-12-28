@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/time_formatter.dart';
-import '../models/account.dart';
 import '../models/notification_item.dart';
 import '../state/app_state.dart';
 import '../state/notification_store.dart';
@@ -38,13 +37,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _onTapNotification(ActivityNotification item) async {
-    await widget.store.markReadUpTo(item.id);
+    await widget.store.markReadUpTo(item.id, accountId: item.ownerAccount?.id);
     if (!mounted) return;
     if (item.status != null) {
       await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => ThreadScreen(
             appState: widget.appState,
+            account: item.ownerAccount,
             focalStatus: item.status!,
           ),
         ),
@@ -58,11 +58,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       listenable: Listenable.merge([widget.appState, widget.store]),
       builder: (context, _) {
         final palette = MammothPalette.of(context);
-        final active = widget.appState.activeAccount;
+        final notifAccounts = widget.store.notificationAccounts;
 
-        if (active == null ||
-            active.kind != ServerKind.mastodon ||
-            active.isReadOnly) {
+        if (notifAccounts.isEmpty) {
+          final active = widget.appState.activeAccount;
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -77,6 +76,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           );
         }
 
+        final mainAccountId = notifAccounts.first.id;
+        final showAccountRibbon = notifAccounts.length > 1;
         final unreadCount = widget.store.unreadCount;
         final items = _unreadOnly
             ? widget.store.unreadNotifications
@@ -166,6 +167,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           return _NotificationTile(
                             item: item,
                             unread: unread,
+                            showAccountRibbon:
+                                showAccountRibbon &&
+                                item.ownerAccount != null &&
+                                item.ownerAccount!.id != mainAccountId,
                             sanitizeLinks:
                                 widget.appState.settings.sanitizeLinks,
                             onTap: () => _onTapNotification(item),
@@ -186,6 +191,7 @@ class _NotificationTile extends StatelessWidget {
   const _NotificationTile({
     required this.item,
     required this.unread,
+    required this.showAccountRibbon,
     required this.sanitizeLinks,
     required this.onTap,
     required this.onOpenUrl,
@@ -193,6 +199,7 @@ class _NotificationTile extends StatelessWidget {
 
   final ActivityNotification item;
   final bool unread;
+  final bool showAccountRibbon;
   final bool sanitizeLinks;
   final VoidCallback onTap;
   final void Function(String url) onOpenUrl;
@@ -234,7 +241,7 @@ class _NotificationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = MammothPalette.of(context);
 
-    return InkWell(
+    final tile = InkWell(
       onTap: onTap,
       child: Container(
         color: unread
@@ -319,5 +326,53 @@ class _NotificationTile extends StatelessWidget {
         ),
       ),
     );
+
+    final owner = item.ownerAccount;
+    if (!showAccountRibbon || owner == null) {
+      return tile;
+    }
+
+    return Stack(
+      children: [
+        tile,
+        Positioned(
+          top: 0,
+          right: 0,
+          child: Tooltip(
+            message: owner.fullHandle,
+            child: SizedBox(
+              key: Key('notif_ribbon_${item.id}_${owner.id}'),
+              width: 16,
+              height: 16,
+              child: CustomPaint(
+                painter: _NotificationCornerRibbonPainter(
+                  color: Color(owner.ribbonColorValue).withValues(alpha: 0.78),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
+}
+
+class _NotificationCornerRibbonPainter extends CustomPainter {
+  const _NotificationCornerRibbonPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _NotificationCornerRibbonPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
