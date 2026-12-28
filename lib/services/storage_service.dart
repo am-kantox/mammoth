@@ -32,7 +32,7 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_accountsKey);
     if (raw == null || raw.isEmpty) {
-      return const [];
+      return <Account>[];
     }
     try {
       final list = jsonDecode(raw) as List<dynamic>;
@@ -41,7 +41,7 @@ class StorageService {
           .map(Account.fromJson)
           .toList();
     } catch (_) {
-      return const [];
+      return <Account>[];
     }
   }
 

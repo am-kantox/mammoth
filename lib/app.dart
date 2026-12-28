@@ -11,11 +11,28 @@ class MammothApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Mammoth',
-      debugShowCheckedModeBanner: false,
-      theme: buildMammothTheme(),
-      home: HomeShell(appState: appState),
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final settings = appState.settings;
+        final accent = Color(settings.accentColorValue);
+        return MaterialApp(
+          title: 'Mammoth',
+          debugShowCheckedModeBanner: false,
+          themeMode: toFlutterThemeMode(settings.themeMode),
+          theme: buildMammothTheme(
+            brightness: Brightness.light,
+            accentColor: accent,
+            threadLineStyle: settings.threadLineStyle,
+          ),
+          darkTheme: buildMammothTheme(
+            brightness: Brightness.dark,
+            accentColor: accent,
+            threadLineStyle: settings.threadLineStyle,
+          ),
+          home: HomeShell(appState: appState),
+        );
+      },
     );
   }
 }

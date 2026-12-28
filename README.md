@@ -16,6 +16,8 @@
 
 ---
 
+> **Note:** This is an opinionated ActivityPub client. It has very few options. If you want to propose some change, please start an issue, but be ready it won’t be implemented.
+
 ## Philosophy
 
 Mammoth is an opinionated ActivityPub client focused on two things: **legible, collapsible conversation threads** and **spartan privacy defaults**. No bloated 40-page settings trees — just clean reading, multi-account federation, and full support for [Amic](https://amic.oeditus.com).

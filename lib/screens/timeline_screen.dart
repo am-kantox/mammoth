@@ -5,18 +5,21 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/time_formatter.dart';
 import '../models/account.dart';
 import '../models/amic_models.dart';
+import '../models/feed_thread_group.dart';
 import '../models/status.dart';
 import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/feed_thread_card.dart';
 import '../widgets/post_body.dart';
-import '../widgets/thread_post_tile.dart';
 import 'add_account_screen.dart';
 import 'compose_screen.dart';
 import 'thread_screen.dart';
 
 /// Main feed screen:
-/// - For Mastodon accounts: Home / Local / Federated timelines (tap any post to open its nested ThreadScreen).
+/// - For Mastodon accounts: Home / Local / Federated timelines with automatic
+///   thread resolution, nesting depth rails, top/gap/bottom expanders, and
+///   collapsing of consecutive same-thread messages into a single thread card.
 /// - For Amic accounts: Profile, published ActivityPub Notes, and Following management.
 /// - When no account is connected: quick connect presets + instant preview of the nested thread view.
 class TimelineScreen extends StatefulWidget {
@@ -31,10 +34,13 @@ class TimelineScreen extends StatefulWidget {
 class _TimelineScreenState extends State<TimelineScreen> {
   TimelineKind _timelineKind = TimelineKind.home;
   List<Status> _statuses = const [];
+  final Map<String, StatusContext> _contextsByStatusId = {};
   AmicMeResponse? _amicMe;
   bool _loading = false;
+  bool _resolvingThreads = false;
   String? _error;
   String? _loadedAccountId;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -57,6 +63,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
     final active = widget.appState.activeAccount;
     if (!force && active?.id == _loadedAccountId) return;
     _loadedAccountId = active?.id;
+    _contextsByStatusId.clear();
     if (active == null) {
       setState(() {
         _statuses = const [];
@@ -76,6 +83,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
   Future<void> _loadFeed() async {
     final active = widget.appState.activeAccount;
     if (active == null) return;
+    final gen = ++_loadGeneration;
 
     setState(() {
       _loading = true;
@@ -86,12 +94,14 @@ class _TimelineScreenState extends State<TimelineScreen> {
       final client = widget.appState.createAmicClient();
       try {
         final me = await client.fetchMe();
-        if (mounted) setState(() => _amicMe = me);
+        if (mounted && gen == _loadGeneration) setState(() => _amicMe = me);
       } catch (e) {
-        if (mounted) setState(() => _error = e.toString());
+        if (mounted && gen == _loadGeneration) {
+          setState(() => _error = e.toString());
+        }
       } finally {
         client.close();
-        if (mounted) setState(() => _loading = false);
+        if (mounted && gen == _loadGeneration) setState(() => _loading = false);
       }
       return;
     }
@@ -99,12 +109,170 @@ class _TimelineScreenState extends State<TimelineScreen> {
     final client = widget.appState.createMastodonClient();
     try {
       final items = await client.fetchTimeline(_timelineKind);
-      if (mounted) setState(() => _statuses = items);
+      if (!mounted || gen != _loadGeneration) return;
+      setState(() {
+        _statuses = items;
+        _loading = false;
+      });
+      // Resolve thread contexts in the background so each feed item appears at
+      // its true nesting depth and consecutive same-thread posts collapse together.
+      await _resolveFeedContexts(items, gen);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted && gen == _loadGeneration) {
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      }
     } finally {
       client.close();
-      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// Fetches `/api/v1/statuses/:id/context` for thread-participating feed items
+  /// with bounded concurrency (6 at a time) and deduplicates any status already
+  /// covered by a previously fetched context.
+  Future<void> _resolveFeedContexts(List<Status> items, int gen) async {
+    final candidates = items
+        .where((s) => s.inReplyToId != null || s.repliesCount > 0)
+        .toList();
+    if (candidates.isEmpty) return;
+
+    if (mounted && gen == _loadGeneration) {
+      setState(() => _resolvingThreads = true);
+    }
+
+    final client = widget.appState.createMastodonClient();
+    final coveredIds = <String>{..._contextsByStatusId.keys};
+
+    try {
+      const batchSize = 6;
+      for (var i = 0; i < candidates.length; i += batchSize) {
+        if (!mounted || gen != _loadGeneration) return;
+        final batch = candidates
+            .skip(i)
+            .take(batchSize)
+            .where((s) => !coveredIds.contains(s.id))
+            .toList();
+        if (batch.isEmpty) continue;
+
+        final results = await Future.wait(
+          batch.map((status) async {
+            try {
+              final ctx = await client.fetchStatusContext(status.id);
+              return (status, ctx);
+            } catch (_) {
+              return null;
+            }
+          }),
+        );
+
+        if (!mounted || gen != _loadGeneration) return;
+        var changed = false;
+        for (final entry in results) {
+          if (entry == null) continue;
+          final (status, ctx) = entry;
+          _contextsByStatusId[status.id] = ctx;
+          coveredIds.add(status.id);
+          // Share the full thread pool with every other status in the same
+          // context so consecutive feed posts collapse immediately without
+          // redundant network calls.
+          final allInThread = <Status>[
+            ...ctx.ancestors,
+            status,
+            ...ctx.descendants,
+          ];
+          for (final member in allInThread) {
+            if (!coveredIds.contains(member.id)) {
+              coveredIds.add(member.id);
+              _contextsByStatusId[member.id] = StatusContext(
+                ancestors: ctx.ancestors.isNotEmpty
+                    ? ctx.ancestors
+                    : (member.id == status.id ? const [] : [status]),
+                descendants: allInThread
+                    .where((other) => other.id != member.id)
+                    .toList(),
+              );
+            }
+          }
+          changed = true;
+        }
+        if (changed && mounted && gen == _loadGeneration) {
+          setState(() {});
+        }
+      }
+    } finally {
+      client.close();
+      if (mounted && gen == _loadGeneration) {
+        setState(() => _resolvingThreads = false);
+      }
+    }
+  }
+
+  void _updateStatusEverywhere(Status updated) {
+    setState(() {
+      _statuses = _statuses
+          .map((s) => s.id == updated.id ? updated : s)
+          .toList();
+      for (final key in _contextsByStatusId.keys.toList()) {
+        final ctx = _contextsByStatusId[key]!;
+        _contextsByStatusId[key] = StatusContext(
+          ancestors: ctx.ancestors
+              .map((s) => s.id == updated.id ? updated : s)
+              .toList(),
+          descendants: ctx.descendants
+              .map((s) => s.id == updated.id ? updated : s)
+              .toList(),
+        );
+      }
+    });
+  }
+
+  Future<void> _toggleFavourite(Status status) async {
+    final active = widget.appState.activeAccount;
+    if (active == null ||
+        active.isReadOnly ||
+        active.kind != ServerKind.mastodon) {
+      return;
+    }
+    final client = widget.appState.createMastodonClient();
+    try {
+      final updated = await client.toggleFavourite(status);
+      _updateStatusEverywhere(updated);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _toggleBoost(Status status) async {
+    final active = widget.appState.activeAccount;
+    if (active == null ||
+        active.isReadOnly ||
+        active.kind != ServerKind.mastodon) {
+      return;
+    }
+    final client = widget.appState.createMastodonClient();
+    try {
+      final updated = await client.toggleReblog(status);
+      _updateStatusEverywhere(updated);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _toggleBookmark(Status status) async {
+    final active = widget.appState.activeAccount;
+    if (active == null ||
+        active.isReadOnly ||
+        active.kind != ServerKind.mastodon) {
+      return;
+    }
+    final client = widget.appState.createMastodonClient();
+    try {
+      final updated = await client.toggleBookmark(status);
+      _updateStatusEverywhere(updated);
+    } finally {
+      client.close();
     }
   }
 
@@ -127,8 +295,11 @@ class _TimelineScreenState extends State<TimelineScreen> {
   void _openThread(Status status) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            ThreadScreen(appState: widget.appState, focalStatus: status),
+        builder: (_) => ThreadScreen(
+          appState: widget.appState,
+          focalStatus: status,
+          initialContext: _contextsByStatusId[status.id],
+        ),
       ),
     );
   }
@@ -188,6 +359,11 @@ class _TimelineScreenState extends State<TimelineScreen> {
       return _buildAmicHome(active);
     }
 
+    final groups = buildFeedThreadGroups(
+      statuses: _statuses,
+      contextsByStatusId: _contextsByStatusId,
+    );
+
     return Column(
       children: [
         Padding(
@@ -215,7 +391,8 @@ class _TimelineScreenState extends State<TimelineScreen> {
             },
           ),
         ),
-        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        if (_loading || _resolvingThreads)
+          const LinearProgressIndicator(minHeight: 2),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.all(12),
@@ -234,7 +411,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
         Expanded(
           child: RefreshIndicator(
             onRefresh: _loadFeed,
-            child: _statuses.isEmpty && !_loading
+            child: groups.isEmpty && !_loading
                 ? ListView(
                     children: const [
                       SizedBox(height: 80),
@@ -247,95 +424,28 @@ class _TimelineScreenState extends State<TimelineScreen> {
                     ],
                   )
                 : ListView.separated(
-                    itemCount: _statuses.length,
+                    itemCount: groups.length,
                     separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, index) {
-                      final status = _statuses[index];
-                      return InkWell(
-                        onTap: () => _openThread(status),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (status.rebloggedBy != null) ...[
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.repeat_rounded,
-                                      size: 14,
-                                      color: MammothColors.boost,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '${status.rebloggedBy!.effectiveName} boosted',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: MammothColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                              ],
-                              Row(
-                                children: [
-                                  AccountAvatar(
-                                    name: status.account.effectiveName,
-                                    imageUrl: status.account.avatarUrl,
-                                    radius: 18,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          status.account.effectiveName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: MammothColors.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              PostBody(
-                                status: status,
-                                sanitizeLinks:
-                                    widget.appState.settings.sanitizeLinks,
-                                onOpenUrl: _openUrl,
-                              ),
-                              const SizedBox(height: 6),
-                              PostActionBar(
-                                status: status,
-                                onReply: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => ComposeScreen(
-                                      appState: widget.appState,
-                                      replyTo: status,
-                                    ),
-                                  ),
-                                ),
-                                onShare: () => _shareStatus(status),
-                              ),
-                            ],
+                      final group = groups[index];
+                      return FeedThreadCard(
+                        key: ValueKey('feed_group_${group.rootId}_$index'),
+                        group: group,
+                        sanitizeLinks: widget.appState.settings.sanitizeLinks,
+                        onOpenThread: _openThread,
+                        onReply: (status) => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ComposeScreen(
+                              appState: widget.appState,
+                              replyTo: status,
+                            ),
                           ),
                         ),
+                        onBoost: _toggleBoost,
+                        onFavourite: _toggleFavourite,
+                        onBookmark: _toggleBookmark,
+                        onShare: _shareStatus,
+                        onOpenUrl: _openUrl,
                       );
                     },
                   ),
@@ -583,8 +693,8 @@ class _EmptyWelcomeView extends StatelessWidget {
                           : Icons.public_rounded,
                       size: 20,
                       color: preset.kind == ServerKind.amic
-                          ? MammothColors.star
-                          : MammothColors.link,
+                          ? MammothPalette.of(context).star
+                          : MammothPalette.of(context).accent,
                     ),
                     title: Text(preset.name),
                     subtitle: Text(

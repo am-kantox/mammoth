@@ -179,15 +179,42 @@ class _AncestorTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Column(
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 44, bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${status.account.effectiveName} · ${formatRelativeTime(status.createdAt)}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  PostBody(
+                    status: status,
+                    sanitizeLinks: sanitizeLinks,
+                    onOpenUrl: onOpenUrl,
+                    fontSize: 14,
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 34,
+              child: Column(
                 children: [
                   AccountAvatar(
                     name: status.account.effectiveName,
@@ -196,38 +223,15 @@ class _AncestorTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Expanded(
-                    child: Container(width: 2, color: MammothColors.border),
+                    child: Container(
+                      width: MammothColors.threadRailWidth,
+                      color: palette.railColorForDepth(0, isCurrentDepth: true),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${status.account.effectiveName} · ${formatRelativeTime(status.createdAt)}',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: MammothColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      PostBody(
-                        status: status,
-                        sanitizeLinks: sanitizeLinks,
-                        onOpenUrl: onOpenUrl,
-                        fontSize: 14,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -257,8 +261,9 @@ class _FocalPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     return Container(
-      color: MammothColors.surface,
+      color: palette.surface,
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -277,17 +282,17 @@ class _FocalPostCard extends StatelessWidget {
                   children: [
                     Text(
                       status.account.effectiveName,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w700,
-                        color: MammothColors.textPrimary,
+                        color: palette.textPrimary,
                       ),
                     ),
                     Text(
                       '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: MammothColors.textSecondary,
+                        color: palette.textSecondary,
                       ),
                     ),
                   ],
@@ -334,12 +339,13 @@ class _StickyReplyBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     return SafeArea(
       top: false,
       child: Container(
-        decoration: const BoxDecoration(
-          color: MammothColors.surface,
-          border: Border(top: BorderSide(color: MammothColors.border)),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          border: Border(top: BorderSide(color: palette.border)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: InkWell(
@@ -348,9 +354,9 @@ class _StickyReplyBar extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: MammothColors.surfaceElevated,
+              color: palette.surfaceElevated,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: MammothColors.border),
+              border: Border.all(color: palette.border),
             ),
             child: Row(
               children: [
@@ -365,9 +371,9 @@ class _StickyReplyBar extends StatelessWidget {
                     'Reply to $authorName',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      color: MammothColors.textSecondary,
+                      color: palette.textSecondary,
                     ),
                   ),
                 ),

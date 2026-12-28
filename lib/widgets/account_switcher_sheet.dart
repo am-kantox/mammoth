@@ -19,6 +19,7 @@ class AccountSwitcherSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     final accounts = appState.accounts;
     final activeId = appState.activeAccount?.id;
 
@@ -102,9 +103,9 @@ class AccountSwitcherSheet extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (selected)
-                            const Icon(
+                            Icon(
                               Icons.check_circle_rounded,
-                              color: MammothColors.link,
+                              color: palette.accent,
                               size: 20,
                             ),
                           IconButton(
@@ -140,8 +141,9 @@ class _KindBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     final isAmic = kind == ServerKind.amic;
-    final color = isAmic ? MammothColors.star : MammothColors.link;
+    final color = isAmic ? palette.star : palette.accent;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(

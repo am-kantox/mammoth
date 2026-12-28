@@ -384,11 +384,14 @@ class _AmicHubScreenState extends State<AmicHubScreen>
         if (_statusMessage != null)
           Container(
             width: double.infinity,
-            color: MammothColors.surfaceElevated,
+            color: MammothPalette.of(context).surfaceElevated,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Text(
               _statusMessage!,
-              style: const TextStyle(fontSize: 12.5, color: MammothColors.star),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: MammothPalette.of(context).star,
+              ),
             ),
           ),
         Expanded(
@@ -407,14 +410,21 @@ class _AmicHubScreenState extends State<AmicHubScreen>
   }
 
   Widget _buildDiscoverTab() {
+    final palette = MammothPalette.of(context);
+    final placeholderStyle = TextStyle(
+      color: palette.textSecondary.withValues(alpha: 0.65),
+      fontSize: 13.5,
+    );
+
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
         TextField(
           controller: _poiController,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Person of interest (@handle@host or ActivityPub URI)',
             hintText: '@alice@mastodon.social',
+            hintStyle: placeholderStyle,
           ),
         ),
         const SizedBox(height: 8),
@@ -423,9 +433,9 @@ class _AmicHubScreenState extends State<AmicHubScreen>
             Expanded(
               child: TextField(
                 controller: _subjectsController,
-                decoration: const InputDecoration(
-                  labelText: 'Subjects (csv)',
-                  hintText: 'elixir, rust, infosec',
+                decoration: InputDecoration(
+                  hintText: 'Subjects (csv)',
+                  hintStyle: placeholderStyle,
                 ),
               ),
             ),
@@ -433,9 +443,9 @@ class _AmicHubScreenState extends State<AmicHubScreen>
             Expanded(
               child: TextField(
                 controller: _langsController,
-                decoration: const InputDecoration(
-                  labelText: 'Languages (csv)',
-                  hintText: 'en, ru, ca',
+                decoration: InputDecoration(
+                  hintText: 'Languages (csv)',
+                  hintStyle: placeholderStyle,
                 ),
               ),
             ),
@@ -443,10 +453,23 @@ class _AmicHubScreenState extends State<AmicHubScreen>
         ),
         const SizedBox(height: 10),
         SegmentedButton<String>(
+          showSelectedIcon: false,
           segments: const [
-            ButtonSegment(value: 'suggestions', label: Text('Suggestions')),
-            ButtonSegment(value: 'bridges', label: Text('Bridges')),
-            ButtonSegment(value: 'reciprocal', label: Text('Reciprocal')),
+            ButtonSegment(
+              value: 'suggestions',
+              icon: Icon(Icons.auto_awesome_rounded, size: 20),
+              tooltip: 'Suggestions',
+            ),
+            ButtonSegment(
+              value: 'bridges',
+              icon: Icon(Icons.alt_route_rounded, size: 20),
+              tooltip: 'Bridges',
+            ),
+            ButtonSegment(
+              value: 'reciprocal',
+              icon: Icon(Icons.sync_alt_rounded, size: 20),
+              tooltip: 'Reciprocal',
+            ),
           ],
           selected: {_discoverMode},
           onSelectionChanged: (set) =>
@@ -480,10 +503,7 @@ class _AmicHubScreenState extends State<AmicHubScreen>
         if (_suggestions != null) ...[
           Text(
             '${_suggestions!.totalItems} results for ${_suggestions!.personOfInterest}',
-            style: const TextStyle(
-              fontSize: 12.5,
-              color: MammothColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
           ),
           const SizedBox(height: 8),
           for (final item in _suggestions!.items)
@@ -499,9 +519,9 @@ class _AmicHubScreenState extends State<AmicHubScreen>
                         Expanded(
                           child: Text(
                             item.suggestion,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: MammothColors.link,
+                              color: palette.accent,
                             ),
                           ),
                         ),
@@ -511,15 +531,15 @@ class _AmicHubScreenState extends State<AmicHubScreen>
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: MammothColors.link.withValues(alpha: 0.16),
+                            color: palette.accent.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
                             '${(item.confidence * 100).round()}%',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: MammothColors.link,
+                              color: palette.accent,
                             ),
                           ),
                         ),
@@ -531,35 +551,45 @@ class _AmicHubScreenState extends State<AmicHubScreen>
                         padding: const EdgeInsets.only(bottom: 2),
                         child: Text(
                           '• $reason',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: MammothColors.textSecondary,
+                            color: palette.textSecondary,
                           ),
                         ),
                       ),
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
+                    Row(
                       children: [
-                        ActionChip(
-                          avatar: const Icon(Icons.check_rounded, size: 16),
-                          label: const Text('Approve'),
+                        IconButton.outlined(
+                          tooltip: 'Approve',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: palette.accent,
+                          ),
                           onPressed: () => _approveActor(item.suggestion),
                         ),
-                        ActionChip(
-                          avatar: const Icon(
+                        const SizedBox(width: 8),
+                        IconButton.outlined(
+                          tooltip: 'Bookmark',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
                             Icons.bookmark_border_rounded,
-                            size: 16,
+                            size: 18,
+                            color: palette.accent,
                           ),
-                          label: const Text('Bookmark'),
                           onPressed: () => _bookmarkActor(item.suggestion),
                         ),
-                        ActionChip(
-                          avatar: const Icon(
+                        const SizedBox(width: 8),
+                        IconButton.outlined(
+                          tooltip: 'Follow',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
                             Icons.person_add_alt_1_rounded,
-                            size: 16,
+                            size: 18,
+                            color: palette.accent,
                           ),
-                          label: const Text('Follow'),
                           onPressed: () => _followActor(item.suggestion),
                         ),
                       ],

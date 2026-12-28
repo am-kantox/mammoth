@@ -75,7 +75,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> init() async {
     _settings = await _storage.loadSettings();
-    _accounts = await _storage.loadAccounts();
+    _accounts = List<Account>.from(await _storage.loadAccounts());
     _activeAccountId = await _storage.loadActiveAccountId();
     if (_activeAccountId == null && _accounts.isNotEmpty) {
       _activeAccountId = _accounts.first.id;
@@ -92,6 +92,24 @@ class AppState extends ChangeNotifier {
 
   Future<void> setStripExif(bool value) async {
     _settings = _settings.copyWith(stripExif: value);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
+  Future<void> setThemeMode(AppThemeMode value) async {
+    _settings = _settings.copyWith(themeMode: value);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
+  Future<void> setAccentColor(int argb) async {
+    _settings = _settings.copyWith(accentColorValue: argb);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
+  Future<void> setThreadLineStyle(ThreadLineStyle value) async {
+    _settings = _settings.copyWith(threadLineStyle: value);
     notifyListeners();
     await _storage.saveSettings(_settings);
   }

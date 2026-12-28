@@ -210,18 +210,20 @@ class _ComposeScreenState extends State<ComposeScreen> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: MammothColors.link.withValues(alpha: 0.12),
+                color: MammothPalette.of(context).accent
+                    .withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: MammothColors.link.withValues(alpha: 0.4),
+                  color: MammothPalette.of(context).accent
+                      .withValues(alpha: 0.4),
                 ),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.cleaning_services_rounded,
                     size: 16,
-                    color: MammothColors.link,
+                    color: MammothPalette.of(context).accent,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -229,7 +231,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
                       'Tracking parameters will be stripped before publishing.',
                       style: TextStyle(
                         fontSize: 12,
-                        color: MammothColors.link.withValues(alpha: 0.95),
+                        color: MammothPalette.of(context).accent
+                            .withValues(alpha: 0.95),
                       ),
                     ),
                   ),

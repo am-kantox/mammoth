@@ -30,6 +30,7 @@ class _PostBodyState extends State<PostBody> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     final hasSpoiler = widget.status.spoilerText.trim().isNotEmpty;
 
     return Column(
@@ -39,25 +40,25 @@ class _PostBodyState extends State<PostBody> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: MammothColors.surfaceElevated,
+              color: palette.surfaceElevated,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: MammothColors.border),
+              border: Border.all(color: palette.border),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.warning_amber_rounded,
                   size: 16,
-                  color: MammothColors.star,
+                  color: palette.star,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     widget.status.spoilerText,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: MammothColors.textPrimary,
+                      color: palette.textPrimary,
                     ),
                   ),
                 ),
@@ -76,7 +77,7 @@ class _PostBodyState extends State<PostBody> {
           const SizedBox(height: 6),
         ],
         if (!hasSpoiler || _spoilerRevealed) ...[
-          _buildRichHtml(),
+          _buildRichHtml(palette),
           if (widget.status.mediaAttachments.isNotEmpty) ...[
             const SizedBox(height: 8),
             _MediaGrid(attachments: widget.status.mediaAttachments),
@@ -94,16 +95,16 @@ class _PostBodyState extends State<PostBody> {
     );
   }
 
-  Widget _buildRichHtml() {
+  Widget _buildRichHtml(MammothPalette palette) {
     final baseStyle = TextStyle(
-      color: MammothColors.textPrimary,
+      color: palette.textPrimary,
       fontSize: widget.fontSize,
       height: 1.38,
     );
     final linkStyle = baseStyle.copyWith(
-      color: MammothColors.link,
+      color: palette.accent,
       decoration: TextDecoration.underline,
-      decorationColor: MammothColors.link.withValues(alpha: 0.5),
+      decorationColor: palette.accent.withValues(alpha: 0.5),
     );
 
     final spans = parseActivityPubHtml(
@@ -123,66 +124,90 @@ class _MediaGrid extends StatelessWidget {
 
   final List<MediaAttachment> attachments;
 
-  @override
-  Widget build(BuildContext context) {
-    final visible = attachments.take(4).toList();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: visible.length,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: visible.length == 1 ? 1 : 2,
-          crossAxisSpacing: 4,
-          mainAxisSpacing: 4,
-          childAspectRatio: visible.length == 1 ? 16 / 9 : 4 / 3,
-        ),
-        itemBuilder: (context, index) {
-          final item = visible[index];
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.network(
-                item.previewUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Container(
-                  color: MammothColors.surfaceElevated,
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.broken_image_outlined,
-                    color: MammothColors.textSecondary,
+  Widget _buildTile(MediaAttachment item, double aspectRatio) {
+    return AspectRatio(
+      aspectRatio: aspectRatio,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.network(
+            item.previewUrl,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Container(
+              color: MammothColors.surfaceElevated,
+              alignment: Alignment.center,
+              child: const Icon(
+                Icons.broken_image_outlined,
+                color: MammothColors.textSecondary,
+              ),
+            ),
+          ),
+          if (item.description != null && item.description!.isNotEmpty)
+            Positioned(
+              left: 6,
+              bottom: 6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text(
+                  'ALT',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
                   ),
                 ),
               ),
-              if (item.description != null && item.description!.isNotEmpty)
-                Positioned(
-                  left: 6,
-                  bottom: 6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.72),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text(
-                      'ALT',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
+            ),
+        ],
       ),
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = attachments.take(4).toList();
+    if (visible.isEmpty) return const SizedBox.shrink();
+
+    Widget grid;
+    if (visible.length == 1) {
+      grid = _buildTile(visible[0], 16 / 9);
+    } else if (visible.length == 2) {
+      grid = Row(
+        children: [
+          Expanded(child: _buildTile(visible[0], 4 / 3)),
+          const SizedBox(width: 4),
+          Expanded(child: _buildTile(visible[1], 4 / 3)),
+        ],
+      );
+    } else {
+      grid = Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: _buildTile(visible[0], 4 / 3)),
+              const SizedBox(width: 4),
+              Expanded(child: _buildTile(visible[1], 4 / 3)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(child: _buildTile(visible[2], 4 / 3)),
+              if (visible.length > 3) ...[
+                const SizedBox(width: 4),
+                Expanded(child: _buildTile(visible[3], 4 / 3)),
+              ],
+            ],
+          ),
+        ],
+      );
+    }
+
+    return ClipRRect(borderRadius: BorderRadius.circular(10), child: grid);
   }
 }
 
@@ -199,6 +224,7 @@ class _PreviewCardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     final targetUrl = sanitizeLinks
         ? LinkSanitizer.sanitizeUrl(card.url)
         : card.url;
@@ -208,9 +234,9 @@ class _PreviewCardView extends StatelessWidget {
       onTap: onOpenUrl == null ? null : () => onOpenUrl!(targetUrl),
       child: Container(
         decoration: BoxDecoration(
-          color: MammothColors.surface,
+          color: palette.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: MammothColors.border),
+          border: Border.all(color: palette.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -283,10 +309,10 @@ class _PreviewCardView extends StatelessWidget {
                     card.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: MammothColors.textPrimary,
+                      color: palette.textPrimary,
                     ),
                   ),
                   if (card.description.isNotEmpty) ...[
@@ -295,18 +321,18 @@ class _PreviewCardView extends StatelessWidget {
                       card.description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: MammothColors.textSecondary,
+                        color: palette.textSecondary,
                       ),
                     ),
                   ],
                   const SizedBox(height: 4),
                   Text(
                     card.displayHost,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
-                      color: MammothColors.textSecondary,
+                      color: palette.textSecondary,
                     ),
                   ),
                 ],

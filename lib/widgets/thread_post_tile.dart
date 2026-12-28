@@ -49,82 +49,96 @@ class ThreadPostTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     final visualDepth = node.depth.clamp(0, maxVisualDepth);
     final status = node.status;
 
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Depth-colored vertical rails on the left.
-          for (var level = 0; level <= visualDepth; level++)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: node.hasChildren ? onToggleCollapse : null,
-              child: Container(
-                width: 12,
-                alignment: Alignment.center,
-                child: Container(
-                  width: 2,
-                  color: MammothColors.railColorForDepth(level)
-                      .withValues(alpha: level == visualDepth ? 0.9 : 0.45),
+    final railsWidth = (visualDepth + 1) * MammothColors.threadRailStep;
+    final railAreaWidth = MammothColors.threadRailLeftInset + railsWidth;
+
+    return Stack(
+      children: [
+        Padding(
+          padding: EdgeInsets.only(left: railAreaWidth),
+          child: InkWell(
+            onTap: onTapStatus,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(8, 10, 12, 6),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: palette.border, width: 0.6),
                 ),
               ),
-            ),
-          Expanded(
-            child: InkWell(
-              onTap: onTapStatus,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(8, 10, 12, 6),
-                decoration: const BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: MammothColors.border, width: 0.6),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (node.showReplyContext) ...[
-                      _ReplyContextRow(target: replyTargetAuthor),
-                      const SizedBox(height: 6),
-                    ],
-                    _AuthorHeader(
-                      status: status,
-                      hasChildren: node.hasChildren,
-                      isCollapsed: isCollapsed,
-                      onToggleCollapse: onToggleCollapse,
-                      onShare: onShare,
-                    ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (node.showReplyContext) ...[
+                    _ReplyContextRow(target: replyTargetAuthor),
                     const SizedBox(height: 6),
-                    PostBody(
-                      status: status,
-                      sanitizeLinks: sanitizeLinks,
-                      onOpenUrl: onOpenUrl,
-                    ),
-                    const SizedBox(height: 6),
-                    PostActionBar(
-                      status: status,
-                      onReply: onReply,
-                      onBoost: onBoost,
-                      onFavourite: onFavourite,
-                      onBookmark: onBookmark,
-                      onShare: onShare,
-                    ),
-                    if (isCollapsed && node.hasChildren) ...[
-                      const SizedBox(height: 4),
-                      _CollapsedRepliesBanner(
-                        hiddenCount: node.totalDescendants,
-                        railColor: MammothColors.railColorForDepth(visualDepth),
-                        onExpand: onToggleCollapse,
-                      ),
-                    ],
                   ],
-                ),
+                  _AuthorHeader(
+                    status: status,
+                    hasChildren: node.hasChildren,
+                    isCollapsed: isCollapsed,
+                    onToggleCollapse: onToggleCollapse,
+                    onShare: onShare,
+                  ),
+                  const SizedBox(height: 6),
+                  PostBody(
+                    status: status,
+                    sanitizeLinks: sanitizeLinks,
+                    onOpenUrl: onOpenUrl,
+                  ),
+                  const SizedBox(height: 6),
+                  PostActionBar(
+                    status: status,
+                    onReply: onReply,
+                    onBoost: onBoost,
+                    onFavourite: onFavourite,
+                    onBookmark: onBookmark,
+                    onShare: onShare,
+                  ),
+                  if (isCollapsed && node.hasChildren) ...[
+                    const SizedBox(height: 4),
+                    _CollapsedRepliesBanner(
+                      hiddenCount: node.totalDescendants,
+                      railColor: palette.collapsedBannerColor(visualDepth),
+                      onExpand: onToggleCollapse,
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+        Positioned(
+          left: MammothColors.threadRailLeftInset,
+          top: 0,
+          bottom: 0,
+          width: railsWidth,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: node.hasChildren ? onToggleCollapse : null,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Depth-colored vertical rails on the left.
+                for (var level = 0; level <= visualDepth; level++)
+                  Container(
+                    width: MammothColors.threadRailWidth,
+                    margin: const EdgeInsets.only(
+                      right: MammothColors.threadRailGap,
+                    ),
+                    color: palette.railColorForDepth(
+                      level,
+                      isCurrentDepth: level == visualDepth,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -136,17 +150,18 @@ class _ReplyContextRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     return Row(
       children: [
-        const Icon(
+        Icon(
           Icons.subdirectory_arrow_right_rounded,
           size: 14,
-          color: MammothColors.textSecondary,
+          color: palette.textSecondary,
         ),
         const SizedBox(width: 4),
-        const Text(
+        Text(
           'In reply to',
-          style: TextStyle(fontSize: 12, color: MammothColors.textSecondary),
+          style: TextStyle(fontSize: 12, color: palette.textSecondary),
         ),
         const SizedBox(width: 6),
         AccountAvatar(
@@ -160,10 +175,10 @@ class _ReplyContextRow extends StatelessWidget {
             target.effectiveName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: MammothColors.textSecondary,
+              color: palette.textSecondary,
             ),
           ),
         ),
@@ -189,6 +204,7 @@ class _AuthorHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -206,20 +222,17 @@ class _AuthorHeader extends StatelessWidget {
                 status.account.effectiveName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: MammothColors.textPrimary,
+                  color: palette.textPrimary,
                 ),
               ),
               Text(
                 '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: MammothColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
               ),
             ],
           ),
@@ -234,17 +247,17 @@ class _AuthorHeader extends StatelessWidget {
                   ? Icons.keyboard_arrow_down_rounded
                   : Icons.keyboard_arrow_up_rounded,
               size: 22,
-              color: MammothColors.textSecondary,
+              color: palette.textSecondary,
             ),
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           ),
         PopupMenuButton<String>(
-          icon: const Icon(
+          icon: Icon(
             Icons.more_vert_rounded,
             size: 18,
-            color: MammothColors.textSecondary,
+            color: palette.textSecondary,
           ),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 28, minHeight: 32),
@@ -333,13 +346,14 @@ class PostActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         _ActionIconButton(
           icon: Icons.chat_bubble_outline_rounded,
           count: status.repliesCount,
-          color: MammothColors.textSecondary,
+          color: palette.textSecondary,
           onTap: onReply,
         ),
         _ActionIconButton(
@@ -348,10 +362,8 @@ class PostActionBar extends StatelessWidget {
               : Icons.repeat_one_outlined,
           count: status.reblogsCount,
           color: !status.canBoost
-              ? MammothColors.textSecondary.withValues(alpha: 0.35)
-              : (status.reblogged
-                    ? MammothColors.boost
-                    : MammothColors.textSecondary),
+              ? palette.textSecondary.withValues(alpha: 0.35)
+              : (status.reblogged ? palette.accent : palette.textSecondary),
           onTap: status.canBoost ? onBoost : null,
         ),
         _ActionIconButton(
@@ -359,23 +371,19 @@ class PostActionBar extends StatelessWidget {
               ? Icons.star_rounded
               : Icons.star_outline_rounded,
           count: status.favouritesCount,
-          color: status.favourited
-              ? MammothColors.star
-              : MammothColors.textSecondary,
+          color: status.favourited ? palette.star : palette.textSecondary,
           onTap: onFavourite,
         ),
         _ActionIconButton(
           icon: status.bookmarked
               ? Icons.bookmark_rounded
               : Icons.bookmark_outline_rounded,
-          color: status.bookmarked
-              ? MammothColors.bookmark
-              : MammothColors.textSecondary,
+          color: status.bookmarked ? palette.bookmark : palette.textSecondary,
           onTap: onBookmark,
         ),
         _ActionIconButton(
           icon: Icons.ios_share_rounded,
-          color: MammothColors.textSecondary,
+          color: palette.textSecondary,
           onTap: onShare,
         ),
       ],

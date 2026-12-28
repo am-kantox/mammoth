@@ -156,9 +156,9 @@ class _HomeShellState extends State<HomeShell> {
                       active.isReadOnly
                           ? '${active.host} (browse)'
                           : active.fullHandle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: MammothColors.textSecondary,
+                        color: MammothPalette.of(context).textSecondary,
                       ),
                     ),
                 ],
@@ -245,26 +245,23 @@ class _ThreadsShowcaseTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
     final sample = AppState.buildSampleThread();
     return Column(
       children: [
         Container(
-          color: MammothColors.surfaceElevated,
+          color: palette.surfaceElevated,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              const Icon(
-                Icons.account_tree_rounded,
-                size: 16,
-                color: MammothColors.link,
-              ),
+              Icon(Icons.account_tree_rounded, size: 16, color: palette.accent),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Tap ^/v or left rails to collapse/expand branches',
                   style: TextStyle(
                     fontSize: 12.5,
-                    color: MammothColors.textSecondary,
+                    color: palette.textSecondary,
                   ),
                 ),
               ),

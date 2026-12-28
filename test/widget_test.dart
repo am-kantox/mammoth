@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mammoth/models/account.dart';
+import 'package:mammoth/models/settings.dart';
 import 'package:mammoth/models/thread_node.dart';
 import 'package:mammoth/screens/settings_screen.dart';
 import 'package:mammoth/state/app_state.dart';
@@ -47,32 +49,92 @@ void main() {
     expect(find.text('Aleksei Matiushkin'), findsOneWidget);
   });
 
-  testWidgets('SettingsScreen exposes only the two spartan privacy switches', (
-    tester,
-  ) async {
+  testWidgets(
+    'SettingsScreen exposes spartan privacy and appearance controls with B&W thread lines default',
+    (tester) async {
+      final appState = AppState();
+      await appState.init();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: SettingsScreen(appState: appState),
+        ),
+      );
+
+      expect(find.byType(SwitchListTile), findsNWidgets(2));
+      expect(find.text('Sanitize links'), findsOneWidget);
+      expect(find.text('Strip EXIF from uploaded photos'), findsOneWidget);
+      expect(find.text('Theme'), findsOneWidget);
+      expect(find.text('Main color'), findsOneWidget);
+      expect(find.text('Thread lines'), findsOneWidget);
+
+      expect(appState.settings.sanitizeLinks, isTrue);
+      expect(appState.settings.stripExif, isTrue);
+      expect(appState.settings.themeMode, AppThemeMode.dark);
+      expect(appState.settings.threadLineStyle, ThreadLineStyle.monochrome);
+
+      await tester.tap(find.byKey(const Key('setting_sanitize_links')));
+      await tester.pumpAndSettle();
+      expect(appState.settings.sanitizeLinks, isFalse);
+
+      await tester.tap(find.byKey(const Key('setting_strip_exif')));
+      await tester.pumpAndSettle();
+      expect(appState.settings.stripExif, isFalse);
+
+      // Switch theme to Light, main color to Cobalt, thread lines to Colored & None.
+      await tester.tap(find.text('Light'));
+      await tester.pumpAndSettle();
+      expect(appState.settings.themeMode, AppThemeMode.light);
+
+      await tester.tap(find.byKey(const Key('setting_accent_cobalt')));
+      await tester.pumpAndSettle();
+      expect(appState.settings.accentColorValue, 0xFF4CA6D9);
+
+      await tester.tap(find.text('Colored'));
+      await tester.pumpAndSettle();
+      expect(appState.settings.threadLineStyle, ThreadLineStyle.colored);
+
+      await tester.tap(find.text('None'));
+      await tester.pumpAndSettle();
+      expect(appState.settings.threadLineStyle, ThreadLineStyle.none);
+    },
+  );
+
+  test('AppState supports adding, switching, and removing accounts from empty storage', () async {
     final appState = AppState();
     await appState.init();
+    expect(appState.accounts, isEmpty);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildMammothTheme(),
-        home: SettingsScreen(appState: appState),
-      ),
+    const a1 = Account(
+      id: 'mastodon:alice@mastodon.social',
+      kind: ServerKind.mastodon,
+      instanceUrl: 'https://mastodon.social',
+      username: 'alice',
+      acct: 'alice@mastodon.social',
+      displayName: 'Alice',
+      accessToken: 'tok1',
+    );
+    const a2 = Account(
+      id: 'amic:alice@amic.oeditus.com',
+      kind: ServerKind.amic,
+      instanceUrl: 'https://amic.oeditus.com',
+      username: 'alice',
+      acct: '@alice@amic.oeditus.com',
+      displayName: 'Alice (Amic)',
+      sessionCookie: 'amic_session=abc',
     );
 
-    expect(find.byType(SwitchListTile), findsNWidgets(2));
-    expect(find.text('Sanitize links'), findsOneWidget);
-    expect(find.text('Strip EXIF from uploaded photos'), findsOneWidget);
+    await appState.addOrUpdateAccount(a1);
+    await appState.addOrUpdateAccount(a2);
+    expect(appState.accounts.length, 2);
+    expect(appState.activeAccount?.id, a2.id);
 
-    expect(appState.settings.sanitizeLinks, isTrue);
-    expect(appState.settings.stripExif, isTrue);
+    await appState.switchAccount(a1.id);
+    expect(appState.activeAccount?.id, a1.id);
 
-    await tester.tap(find.byKey(const Key('setting_sanitize_links')));
-    await tester.pumpAndSettle();
-    expect(appState.settings.sanitizeLinks, isFalse);
-
-    await tester.tap(find.byKey(const Key('setting_strip_exif')));
-    await tester.pumpAndSettle();
-    expect(appState.settings.stripExif, isFalse);
+    await appState.removeAccount(a1.id);
+    expect(appState.accounts.length, 1);
+    expect(appState.activeAccount?.id, a2.id);
   });
 }
