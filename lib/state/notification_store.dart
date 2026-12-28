@@ -174,12 +174,21 @@ class NotificationStore extends ChangeNotifier {
               .map((n) => n.copyWith(ownerAccount: account))
               .toList(growable: false);
 
-          final previousHighest = _highestNotifiedIdByAccount[account.id];
+          final persistedNotified = await _storage
+              .loadNotificationLastNotifiedId(account.id);
+          final previousHighest = _maxId(
+            _highestNotifiedIdByAccount[account.id],
+            persistedNotified,
+          );
           _notificationsByAccount[account.id] = fetched;
           if (fetched.isNotEmpty) {
             final highest = _maxId(previousHighest, fetched.first.id);
             if (highest != null) {
               _highestNotifiedIdByAccount[account.id] = highest;
+              await _storage.saveNotificationLastNotifiedId(
+                account.id,
+                highest,
+              );
             }
           }
 
@@ -268,6 +277,7 @@ class NotificationStore extends ChangeNotifier {
           );
           if (highest != null) {
             _highestNotifiedIdByAccount[account.id] = highest;
+            await _storage.saveNotificationLastNotifiedId(account.id, highest);
           }
           changed = true;
 
@@ -360,6 +370,7 @@ class NotificationStore extends ChangeNotifier {
         await markReadUpTo(highest, accountId: entry.key);
       }),
     );
+    await _localNotifications.cancelAll();
   }
 
   static String? _maxId(String? a, String? b) {

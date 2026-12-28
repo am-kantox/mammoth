@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/account.dart';
-import '../models/notification_item.dart';
+import '../services/local_notification_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../state/notification_store.dart';
@@ -41,9 +41,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _updateService = UpdateService();
-    _notificationStore = NotificationStore(appState: widget.appState)
-      ..onNewNotificationsInApp = _onNewNotificationsArrived
-      ..start();
+    final localNotifications = LocalNotificationService(
+      onNotificationTap: (_) {
+        if (mounted) {
+          setState(() => _tabIndex = 1);
+        }
+      },
+    );
+    _notificationStore = NotificationStore(
+      appState: widget.appState,
+      localNotifications: localNotifications,
+    )..start();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkForUpdatesIfDue();
     });
@@ -60,6 +68,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _checkForUpdatesIfDue();
+      _notificationStore.pollForNew();
     }
   }
 
@@ -80,23 +89,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     } finally {
       _checkingForUpdate = false;
     }
-  }
-
-  void _onNewNotificationsArrived(List<ActivityNotification> items) {
-    if (!mounted || items.isEmpty) return;
-    final l10n = AppLocalizations.of(context);
-    final label = items.length == 1
-        ? items.first.osNotificationTitle
-        : l10n.newNotificationsCount(items.length);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(label),
-        action: SnackBarAction(
-          label: l10n.view,
-          onPressed: () => setState(() => _tabIndex = 1),
-        ),
-      ),
-    );
   }
 
   void _openAccountSwitcher() {
@@ -242,6 +234,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               ),
             ),
             actions: [
+              if (unreadCount > 0 && _tabIndex != 1)
+                IconButton(
+                  key: const Key('appbar_notification_bell'),
+                  tooltip: l10n.newNotificationsCount(unreadCount),
+                  icon: Badge(
+                    label: Text('$unreadCount'),
+                    child: Icon(
+                      Icons.notifications_active_rounded,
+                      size: 20,
+                      color: MammothPalette.of(context).accent,
+                    ),
+                  ),
+                  onPressed: () => setState(() => _tabIndex = 1),
+                ),
               IconButton(
                 tooltip: l10n.openThreadByUrl,
                 icon: const Icon(Icons.link_rounded),
