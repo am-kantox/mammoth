@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/time_formatter.dart';
+import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../models/status.dart';
 import '../services/mastodon_client.dart';
@@ -241,20 +242,21 @@ class _ToolsScreenState extends State<ToolsScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Column(
       children: [
         TabBar(
           controller: _tabController,
-          tabs: const [
+          tabs: [
             Tab(
-              key: Key('tools_tab_bookmarks'),
-              icon: Icon(Icons.bookmark_outline_rounded, size: 18),
-              text: 'Bookmarks',
+              key: const Key('tools_tab_bookmarks'),
+              icon: const Icon(Icons.bookmark_outline_rounded, size: 18),
+              text: l10n.bookmarks,
             ),
             Tab(
-              key: Key('tools_tab_search'),
-              icon: Icon(Icons.search_rounded, size: 18),
-              text: 'Search',
+              key: const Key('tools_tab_search'),
+              icon: const Icon(Icons.search_rounded, size: 18),
+              text: l10n.search,
             ),
           ],
         ),
@@ -269,6 +271,7 @@ class _ToolsScreenState extends State<ToolsScreen>
   }
 
   Widget _buildBookmarksTab() {
+    final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
     final accounts = _signedInMastodonAccounts;
     if (accounts.isEmpty) {
@@ -276,7 +279,7 @@ class _ToolsScreenState extends State<ToolsScreen>
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'Sign in to a Mastodon account to view your bookmarks.',
+            l10n.signInForBookmarks,
             textAlign: TextAlign.center,
             style: TextStyle(color: palette.textSecondary),
           ),
@@ -303,7 +306,7 @@ class _ToolsScreenState extends State<ToolsScreen>
                 ),
                 TextButton(
                   onPressed: _loadBookmarks,
-                  child: const Text('Retry'),
+                  child: Text(l10n.retry),
                 ),
               ],
             ),
@@ -317,7 +320,7 @@ class _ToolsScreenState extends State<ToolsScreen>
                       const SizedBox(height: 80),
                       Center(
                         child: Text(
-                          'No bookmarked posts yet.',
+                          l10n.noBookmarksYet,
                           style: TextStyle(color: palette.textSecondary),
                         ),
                       ),
@@ -393,7 +396,7 @@ class _ToolsScreenState extends State<ToolsScreen>
                                     ),
                                   ),
                                   IconButton(
-                                    tooltip: 'Remove bookmark',
+                                    tooltip: l10n.removeBookmark,
                                     visualDensity: VisualDensity.compact,
                                     icon: Icon(
                                       Icons.bookmark_rounded,
@@ -449,6 +452,7 @@ class _ToolsScreenState extends State<ToolsScreen>
   }
 
   Widget _buildSearchTab() {
+    final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
     final result = _searchResult;
 
@@ -463,9 +467,9 @@ class _ToolsScreenState extends State<ToolsScreen>
                   key: const Key('tools_search_input'),
                   controller: _searchController,
                   textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(
-                    hintText: 'Search posts, @users, #tags, or URL',
-                    prefixIcon: Icon(Icons.search_rounded, size: 20),
+                  decoration: InputDecoration(
+                    hintText: l10n.searchHint,
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     isDense: true,
                   ),
                   onSubmitted: (_) => _runSearch(),
@@ -475,7 +479,7 @@ class _ToolsScreenState extends State<ToolsScreen>
               FilledButton(
                 key: const Key('tools_search_submit'),
                 onPressed: _searching ? null : () => _runSearch(),
-                child: const Text('Go'),
+                child: Text(l10n.go),
               ),
             ],
           ),
@@ -487,11 +491,11 @@ class _ToolsScreenState extends State<ToolsScreen>
               Expanded(
                 child: SegmentedButton<String>(
                   showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 'all', label: Text('All')),
-                    ButtonSegment(value: 'statuses', label: Text('Posts')),
-                    ButtonSegment(value: 'accounts', label: Text('Users')),
-                    ButtonSegment(value: 'hashtags', label: Text('Tags')),
+                  segments: [
+                    ButtonSegment(value: 'all', label: Text(l10n.all)),
+                    ButtonSegment(value: 'statuses', label: Text(l10n.posts)),
+                    ButtonSegment(value: 'accounts', label: Text(l10n.users)),
+                    ButtonSegment(value: 'hashtags', label: Text(l10n.tags)),
                   ],
                   selected: {_searchScope},
                   onSelectionChanged: (set) {
@@ -505,7 +509,7 @@ class _ToolsScreenState extends State<ToolsScreen>
               if (widget.onOpenByUrl != null) ...[
                 const SizedBox(width: 6),
                 IconButton(
-                  tooltip: 'Open thread by URL',
+                  tooltip: l10n.openThreadByUrl,
                   icon: const Icon(Icons.link_rounded, size: 20),
                   onPressed: widget.onOpenByUrl,
                 ),
@@ -528,7 +532,7 @@ class _ToolsScreenState extends State<ToolsScreen>
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'Search across your Fediverse instance for posts, people, hashtags, or paste an ActivityPub URL.',
+                      l10n.searchEmptyPrompt,
                       textAlign: TextAlign.center,
                       style: TextStyle(color: palette.textSecondary),
                     ),
@@ -537,7 +541,7 @@ class _ToolsScreenState extends State<ToolsScreen>
               : result.isEmpty
               ? Center(
                   child: Text(
-                    'No results found.',
+                    l10n.noResultsFound,
                     style: TextStyle(color: palette.textSecondary),
                   ),
                 )
@@ -548,7 +552,7 @@ class _ToolsScreenState extends State<ToolsScreen>
                       Padding(
                         padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
                         child: Text(
-                          'Hashtags',
+                          l10n.hashtags,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -576,7 +580,7 @@ class _ToolsScreenState extends State<ToolsScreen>
                       Padding(
                         padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
                         child: Text(
-                          'Accounts',
+                          l10n.accounts,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -610,7 +614,7 @@ class _ToolsScreenState extends State<ToolsScreen>
                       Padding(
                         padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
                         child: Text(
-                          'Posts',
+                          l10n.posts,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,

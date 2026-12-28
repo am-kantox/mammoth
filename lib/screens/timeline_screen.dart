@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/time_formatter.dart';
+import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../models/amic_models.dart';
 import '../models/feed_thread_group.dart';
@@ -835,6 +836,7 @@ class TimelineScreenState extends State<TimelineScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final accounts = widget.appState.accounts;
     if (accounts.isEmpty) {
       return _EmptyWelcomeView(appState: widget.appState);
@@ -972,16 +974,16 @@ class TimelineScreenState extends State<TimelineScreen>
             segments: [
               ButtonSegment(
                 value: TimelineKind.home,
-                label: const Text('Home'),
+                label: Text(l10n.timelineHome),
                 enabled: hasWritableAccount,
               ),
-              const ButtonSegment(
+              ButtonSegment(
                 value: TimelineKind.local,
-                label: Text('Local'),
+                label: Text(l10n.timelineLocal),
               ),
-              const ButtonSegment(
+              ButtonSegment(
                 value: TimelineKind.federated,
-                label: Text('Federated'),
+                label: Text(l10n.timelineFederated),
               ),
             ],
             selected: {_timelineKind},
@@ -1009,7 +1011,7 @@ class TimelineScreenState extends State<TimelineScreen>
                 ),
                 TextButton(
                   onPressed: () => _loadFeed(reset: false),
-                  child: const Text('Retry'),
+                  child: Text(l10n.retry),
                 ),
               ],
             ),
@@ -1022,12 +1024,12 @@ class TimelineScreenState extends State<TimelineScreen>
                 onRefresh: () => _loadFeed(reset: false),
                 child: displayEntries.isEmpty && !_loading
                     ? ListView(
-                        children: const [
-                          SizedBox(height: 80),
+                        children: [
+                          const SizedBox(height: 80),
                           Center(
                             child: Text(
-                              'No posts yet. Pull to refresh.',
-                              style: TextStyle(
+                              l10n.noPostsYet,
+                              style: const TextStyle(
                                 color: MammothColors.textSecondary,
                               ),
                             ),
@@ -1079,8 +1081,8 @@ class TimelineScreenState extends State<TimelineScreen>
                                               )
                                             : TextButton(
                                                 onPressed: _loadMore,
-                                                child: const Text(
-                                                  'Load older posts',
+                                                child: Text(
+                                                  l10n.loadOlderPosts,
                                                 ),
                                               ),
                                       ),
@@ -1123,11 +1125,7 @@ class TimelineScreenState extends State<TimelineScreen>
                         ),
                       ),
                       icon: const Icon(Icons.arrow_upward_rounded, size: 16),
-                      label: Text(
-                        _newPostsAboveCount == 1
-                            ? '1 new post'
-                            : '$_newPostsAboveCount new posts',
-                      ),
+                      label: Text(l10n.newPostsPill(_newPostsAboveCount)),
                     ),
                   ),
                 ),

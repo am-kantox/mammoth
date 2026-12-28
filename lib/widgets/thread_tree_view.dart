@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/time_formatter.dart';
+import '../l10n/app_localizations.dart';
 import '../models/status.dart';
 import '../models/thread_node.dart';
 import '../services/translation_service.dart';
@@ -491,7 +492,7 @@ class _StickyReplyBar extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Reply to $authorName',
+                    AppLocalizations.of(context).replyToAuthor(authorName),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

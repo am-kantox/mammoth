@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/html_text_parser.dart';
 import '../core/link_sanitizer.dart';
+import '../l10n/app_localizations.dart';
 import '../models/status.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
@@ -38,6 +39,7 @@ class _PostBodyState extends State<PostBody> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
     final hasSpoiler = widget.status.spoilerText.trim().isNotEmpty;
 
@@ -77,7 +79,9 @@ class _PostBodyState extends State<PostBody> {
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-                  child: Text(_spoilerRevealed ? 'Hide' : 'Show'),
+                  child: Text(
+                    _spoilerRevealed ? l10n.hideSpoiler : l10n.showSpoiler,
+                  ),
                 ),
               ],
             ),
@@ -158,24 +162,26 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
     required this.url,
     this.fit = BoxFit.cover,
     this.hideOnError = false,
-    this.loadingText = '⌛ Loading…',
-    this.errorText = 'Image unavailable',
+    this.loadingText,
+    this.errorText,
   });
 
   final String url;
   final BoxFit fit;
   final bool hideOnError;
-  final String loadingText;
-  final String errorText;
+  final String? loadingText;
+  final String? errorText;
 
   Widget _buildLoadingPlaceholder(
     BuildContext context, {
     double? progress,
   }) {
+    final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
+    final baseLoading = loadingText ?? l10n.imageLoading;
     final label = progress != null
-        ? '$loadingText ${(progress * 100).round()}%'
-        : loadingText;
+        ? '$baseLoading ${(progress * 100).round()}%'
+        : baseLoading;
     return Container(
       color: palette.surfaceElevated,
       alignment: Alignment.center,
@@ -246,7 +252,7 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                errorText,
+                errorText ?? AppLocalizations.of(context).imageUnavailable,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12,
@@ -263,11 +269,12 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
 
 /// Displays an accessible dialog containing an image's full ALT description.
 Future<void> showAltTextDialog(BuildContext context, String description) {
+  final l10n = AppLocalizations.of(context);
   final palette = MammothPalette.of(context);
   return showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Text('Image description (ALT)'),
+      title: Text(l10n.imageDescriptionAlt),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460, maxHeight: 360),
         child: SingleChildScrollView(
@@ -288,16 +295,16 @@ Future<void> showAltTextDialog(BuildContext context, String description) {
             if (dialogContext.mounted) {
               Navigator.of(dialogContext).pop();
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('ALT text copied to clipboard')),
+                SnackBar(content: Text(l10n.altTextCopied)),
               );
             }
           },
           icon: const Icon(Icons.copy_outlined, size: 16),
-          label: const Text('Copy'),
+          label: Text(l10n.copy),
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Close'),
+          child: Text(l10n.close),
         ),
       ],
     ),

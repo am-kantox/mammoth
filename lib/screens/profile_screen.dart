@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/html_text_parser.dart';
 import '../core/time_formatter.dart';
+import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../models/status.dart';
 import '../services/mastodon_client.dart';
@@ -396,6 +397,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
     final acct = _displayAccount;
     final profile = _profile;
@@ -409,7 +411,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         actions: [
           if (acct.url.isNotEmpty)
             IconButton(
-              tooltip: 'Open in browser',
+              tooltip: l10n.openInBrowser,
               icon: const Icon(Icons.open_in_new_rounded, size: 20),
               onPressed: () => _openUrl(acct.url),
             ),
@@ -447,7 +449,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       TextButton(
                         onPressed: _loadAll,
-                        child: const Text('Retry'),
+                        child: Text(l10n.retry),
                       ),
                     ],
                   ),
@@ -458,18 +460,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                 child: SegmentedButton<_ProfileFeedFilter>(
                   showSelectedIcon: false,
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: _ProfileFeedFilter.posts,
-                      label: Text('Posts'),
+                      label: Text(l10n.posts),
                     ),
                     ButtonSegment(
                       value: _ProfileFeedFilter.postsAndReplies,
-                      label: Text('Replies'),
+                      label: Text(l10n.replies),
                     ),
                     ButtonSegment(
                       value: _ProfileFeedFilter.media,
-                      label: Text('Media'),
+                      label: Text(l10n.media),
                     ),
                   ],
                   selected: {_filter},
@@ -486,7 +488,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 48),
                   child: Center(
                     child: Text(
-                      'No posts to show.',
+                      l10n.noPostsToShow,
                       style: TextStyle(color: palette.textSecondary),
                     ),
                   ),
@@ -510,7 +512,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 )
                               : TextButton(
                                   onPressed: _loadMoreStatuses,
-                                  child: const Text('Load older posts'),
+                                  child: Text(l10n.loadOlderPosts),
                                 ),
                         ),
                       );
@@ -563,6 +565,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required AccountProfile? profile,
     required bool canFollow,
   }) {
+    final l10n = AppLocalizations.of(context);
     final headerUrl = profile?.headerUrl ?? '';
     final rel = _relationship;
     final isFollowing = rel?.following ?? false;
@@ -637,13 +640,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               key: const Key('profile_follow_button'),
                               onPressed: _togglingFollow ? null : _toggleFollow,
                               child: Text(
-                                isRequested ? 'Requested' : 'Following',
+                                isRequested ? l10n.requested : l10n.following,
                               ),
                             )
                           : FilledButton(
                               key: const Key('profile_follow_button'),
                               onPressed: _togglingFollow ? null : _toggleFollow,
-                              child: const Text('Follow'),
+                              child: Text(l10n.follow),
                             ),
                   ],
                 ),
@@ -666,7 +669,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     if (profile?.locked == true)
                       _Badge(label: 'Locked', palette: palette),
                     if (rel?.followedBy == true)
-                      _Badge(label: 'Follows you', palette: palette),
+                      _Badge(label: l10n.followsYou, palette: palette),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -752,19 +755,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       _StatCounter(
                         count: profile.statusesCount,
-                        label: 'Posts',
+                        label: l10n.posts,
                         palette: palette,
                       ),
                       const SizedBox(width: 18),
                       _StatCounter(
                         count: profile.followingCount,
-                        label: 'Following',
+                        label: l10n.following,
                         palette: palette,
                       ),
                       const SizedBox(width: 18),
                       _StatCounter(
                         count: profile.followersCount,
-                        label: 'Followers',
+                        label: l10n.followers,
                         palette: palette,
                       ),
                     ],

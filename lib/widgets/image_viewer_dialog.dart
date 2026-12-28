@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/status.dart';
 import 'post_body.dart';
 
@@ -69,6 +70,7 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final count = widget.attachments.length;
     final altText = _currentAttachment.description?.trim() ?? '';
 
@@ -170,11 +172,11 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
                                 vertical: 6,
                               ),
                             ),
-                            child: Text(_showAlt ? 'Hide ALT' : 'Show ALT'),
+                            child: Text(_showAlt ? l10n.hideAlt : l10n.showAlt),
                           ),
                         ),
                       IconButton(
-                        tooltip: 'Close',
+                        tooltip: l10n.close,
                         onPressed: () => Navigator.of(context).pop(),
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.black.withValues(alpha: 0.65),
@@ -193,7 +195,7 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
                     bottom: 0,
                     child: Center(
                       child: IconButton(
-                        tooltip: 'Previous image',
+                        tooltip: l10n.previousImage,
                         onPressed: () => _goTo(_currentIndex - 1),
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.black.withValues(alpha: 0.65),
@@ -210,7 +212,7 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
                     bottom: 0,
                     child: Center(
                       child: IconButton(
-                        tooltip: 'Next image',
+                        tooltip: l10n.nextImage,
                         onPressed: () => _goTo(_currentIndex + 1),
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.black.withValues(alpha: 0.65),

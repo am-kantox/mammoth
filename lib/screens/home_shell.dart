@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../models/notification_item.dart';
 import '../services/update_service.dart';
@@ -83,14 +84,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   void _onNewNotificationsArrived(List<ActivityNotification> items) {
     if (!mounted || items.isEmpty) return;
+    final l10n = AppLocalizations.of(context);
     final label = items.length == 1
         ? items.first.osNotificationTitle
-        : '${items.length} new notifications';
+        : l10n.newNotificationsCount(items.length);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(label),
         action: SnackBarAction(
-          label: 'View',
+          label: l10n.view,
           onPressed: () => setState(() => _tabIndex = 1),
         ),
       ),
@@ -114,11 +116,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openThreadByUrl() async {
+    final l10n = AppLocalizations.of(context);
     final controller = TextEditingController();
     final url = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Open ActivityPub thread'),
+        title: Text(l10n.openActivityPubThread),
         content: TextField(
           controller: controller,
           decoration: const InputDecoration(
@@ -129,11 +132,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('Open'),
+            child: Text(l10n.open),
           ),
         ],
       ),
@@ -147,7 +150,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!mounted) return;
       if (status == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not resolve status URL.')),
+          SnackBar(content: Text(l10n.couldNotResolveUrl)),
         );
         return;
       }
@@ -173,6 +176,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return ListenableBuilder(
       listenable: Listenable.merge([widget.appState, _notificationStore]),
       builder: (context, _) {
+        final l10n = AppLocalizations.of(context);
         final active = widget.appState.activeAccount;
         final unreadCount = _notificationStore.unreadCount;
 
@@ -227,7 +231,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   if (active != null)
                     Text(
                       active.isReadOnly
-                          ? '${active.host} (browse)'
+                          ? '${active.host} (${l10n.browse})'
                           : active.fullHandle,
                       style: TextStyle(
                         fontSize: 11.5,
@@ -239,12 +243,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ),
             actions: [
               IconButton(
-                tooltip: 'Open thread by URL',
+                tooltip: l10n.openThreadByUrl,
                 icon: const Icon(Icons.link_rounded),
                 onPressed: _openThreadByUrl,
               ),
               IconButton(
-                tooltip: 'Settings',
+                tooltip: l10n.settings,
                 icon: const Icon(Icons.tune_rounded),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -272,8 +276,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           floatingActionButton: active != null && !active.isReadOnly
               ? FloatingActionButton(
                   tooltip: active.kind == ServerKind.amic
-                      ? 'New Amic Note'
-                      : 'New Post',
+                      ? l10n.newAmicNote
+                      : l10n.newPost,
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => ComposeScreen(appState: widget.appState),
@@ -286,10 +290,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             selectedIndex: _tabIndex,
             onDestinationSelected: (i) => setState(() => _tabIndex = i),
             destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home_rounded),
-                label: 'Timeline',
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: const Icon(Icons.home_rounded),
+                label: l10n.tabTimeline,
               ),
               NavigationDestination(
                 icon: Badge(
@@ -302,17 +306,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   label: Text('$unreadCount'),
                   child: const Icon(Icons.notifications_rounded),
                 ),
-                label: 'Notifications',
+                label: l10n.tabNotifications,
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.handyman_outlined),
-                selectedIcon: Icon(Icons.handyman_rounded),
-                label: 'Tools',
+              NavigationDestination(
+                icon: const Icon(Icons.handyman_outlined),
+                selectedIcon: const Icon(Icons.handyman_rounded),
+                label: l10n.tabTools,
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.hub_outlined),
-                selectedIcon: Icon(Icons.hub_rounded),
-                label: 'Amic',
+              NavigationDestination(
+                icon: const Icon(Icons.hub_outlined),
+                selectedIcon: const Icon(Icons.hub_rounded),
+                label: l10n.tabAmic,
               ),
             ],
           ),

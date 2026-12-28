@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/html_text_parser.dart';
+import '../l10n/app_localizations.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
 
@@ -10,11 +11,12 @@ Future<String?> showTranslationLanguagePicker(
   BuildContext context, {
   String? currentCode,
 }) {
+  final l10n = AppLocalizations.of(context);
   final palette = MammothPalette.of(context);
   return showDialog<String>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Text('Translate to…'),
+      title: Text(l10n.translateToTitle),
       content: SizedBox(
         width: 320,
         height: 360,
@@ -49,7 +51,7 @@ Future<String?> showTranslationLanguagePicker(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
       ],
     ),
@@ -78,6 +80,7 @@ class PostTranslationPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
     final targetLang = languageByCode(state.targetLang ?? 'en');
 
@@ -111,8 +114,8 @@ class PostTranslationPanel extends StatelessWidget {
                           children: [
                             Text(
                               state.loading
-                                  ? 'Translating to ${targetLang.nativeName}…'
-                                  : 'Translated to ${targetLang.nativeName}',
+                                  ? l10n.translatingTo(targetLang.nativeName)
+                                  : l10n.translatedTo(targetLang.nativeName),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -141,7 +144,7 @@ class PostTranslationPanel extends StatelessWidget {
                         ),
                         child: Text(
                           state.result!.isLocal
-                              ? 'Local · ${state.result!.provider}'
+                              ? '${l10n.localLabel} · ${state.result!.provider}'
                               : state.result!.provider,
                           style: TextStyle(
                             fontSize: 10.5,
@@ -161,7 +164,7 @@ class PostTranslationPanel extends StatelessWidget {
                     vertical: 2,
                   ),
                   child: Text(
-                    'Original',
+                    l10n.original,
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,

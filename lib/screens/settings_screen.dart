@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/settings.dart';
 import '../services/translation_service.dart';
 import '../services/update_service.dart';
@@ -46,11 +47,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final update = await _updateService.checkForUpdate(force: true);
       if (!mounted) return;
       if (update == null) {
+        final l10n = AppLocalizations.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              'Mammoth v${_updateService.currentVersion} is up to date.',
-            ),
+            content: Text(l10n.upToDateMessage(_updateService.currentVersion)),
           ),
         );
       } else {
@@ -78,9 +78,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context, _) {
         final settings = appState.settings;
         final palette = MammothPalette.of(context);
+        final l10n = AppLocalizations.of(context);
 
         return Scaffold(
-          appBar: AppBar(title: const Text('Settings')),
+          appBar: AppBar(title: Text(l10n.settings)),
           body: ListView(
             padding: const EdgeInsets.all(12),
             children: [
@@ -89,9 +90,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     SwitchListTile(
                       key: const Key('setting_sanitize_links'),
-                      title: const Text('Sanitize links'),
+                      title: Text(l10n.sanitizeLinks),
                       subtitle: Text(
-                        'Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) when opening, sharing, or posting links.',
+                        l10n.sanitizeLinksSubtitle,
                         style: TextStyle(
                           fontSize: 12.5,
                           color: palette.textSecondary,
@@ -103,9 +104,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const Divider(),
                     SwitchListTile(
                       key: const Key('setting_strip_exif'),
-                      title: const Text('Strip EXIF from uploaded photos'),
+                      title: Text(l10n.stripExif),
                       subtitle: Text(
-                        'Losslessly remove EXIF, GPS, XMP, and IPTC metadata from JPEG, PNG, and WebP images before upload.',
+                        l10n.stripExifSubtitle,
                         style: TextStyle(
                           fontSize: 12.5,
                           color: palette.textSecondary,
@@ -124,9 +125,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Theme',
-                        style: TextStyle(
+                      Text(
+                        l10n.interfaceLanguage,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        key: const Key('setting_interface_language'),
+                        initialValue:
+                            kInterfaceLanguageOptions.any(
+                              (o) => o.code == settings.interfaceLanguage,
+                            )
+                            ? settings.interfaceLanguage
+                            : '',
+                        decoration: const InputDecoration(isDense: true),
+                        items: [
+                          for (final opt in kInterfaceLanguageOptions)
+                            DropdownMenuItem(
+                              value: opt.code,
+                              child: Text(
+                                opt.code.isEmpty
+                                    ? l10n.systemDefault
+                                    : opt.nativeLabel,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            appState.setInterfaceLanguage(value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        l10n.theme,
+                        style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -136,21 +172,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         width: double.infinity,
                         child: SegmentedButton<AppThemeMode>(
                           key: const Key('setting_theme_mode'),
-                          segments: const [
+                          segments: [
                             ButtonSegment(
                               value: AppThemeMode.dark,
-                              label: Text('Dark'),
-                              icon: Icon(Icons.dark_mode_outlined, size: 16),
+                              label: Text(l10n.themeDark),
+                              icon: const Icon(
+                                Icons.dark_mode_outlined,
+                                size: 16,
+                              ),
                             ),
                             ButtonSegment(
                               value: AppThemeMode.light,
-                              label: Text('Light'),
-                              icon: Icon(Icons.light_mode_outlined, size: 16),
+                              label: Text(l10n.themeLight),
+                              icon: const Icon(
+                                Icons.light_mode_outlined,
+                                size: 16,
+                              ),
                             ),
                             ButtonSegment(
                               value: AppThemeMode.system,
-                              label: Text('System'),
-                              icon: Icon(
+                              label: Text(l10n.themeSystem),
+                              icon: const Icon(
                                 Icons.brightness_auto_outlined,
                                 size: 16,
                               ),
@@ -162,9 +204,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'Main color',
-                        style: TextStyle(
+                      Text(
+                        l10n.mainColor,
+                        style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -187,9 +229,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'Thread lines',
-                        style: TextStyle(
+                      Text(
+                        l10n.threadLines,
+                        style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -199,18 +241,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         width: double.infinity,
                         child: SegmentedButton<ThreadLineStyle>(
                           key: const Key('setting_thread_lines'),
-                          segments: const [
+                          segments: [
                             ButtonSegment(
                               value: ThreadLineStyle.monochrome,
-                              label: Text('B&W'),
+                              label: Text(l10n.threadLinesMonochrome),
                             ),
                             ButtonSegment(
                               value: ThreadLineStyle.colored,
-                              label: Text('Colored'),
+                              label: Text(l10n.threadLinesColored),
                             ),
                             ButtonSegment(
                               value: ThreadLineStyle.none,
-                              label: Text('None'),
+                              label: Text(l10n.threadLinesNone),
                             ),
                           ],
                           selected: {settings.threadLineStyle},
@@ -229,9 +271,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Translation',
-                        style: TextStyle(
+                      Text(
+                        l10n.translation,
+                        style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -242,18 +284,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: SegmentedButton<TranslationMode>(
                           key: const Key('setting_translation_mode'),
                           showSelectedIcon: false,
-                          segments: const [
+                          segments: [
                             ButtonSegment(
                               value: TranslationMode.localFirst,
-                              label: Text('Local first'),
+                              label: Text(l10n.translationLocalFirst),
                             ),
                             ButtonSegment(
                               value: TranslationMode.localOnly,
-                              label: Text('Local only'),
+                              label: Text(l10n.translationLocalOnly),
                             ),
                             ButtonSegment(
                               value: TranslationMode.instance,
-                              label: Text('Instance'),
+                              label: Text(l10n.translationInstance),
                             ),
                           ],
                           selected: {settings.translationMode},
@@ -270,8 +312,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             )
                             ? settings.translationTargetLanguage
                             : 'en',
-                        decoration: const InputDecoration(
-                          labelText: 'Default target language',
+                        decoration: InputDecoration(
+                          labelText: l10n.defaultTargetLanguage,
                           isDense: true,
                         ),
                         items: [
@@ -293,8 +335,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         TextField(
                           key: const Key('setting_translation_endpoint'),
                           controller: _endpointController,
-                          decoration: const InputDecoration(
-                            labelText: 'Local endpoint (LibreTranslate / Ollama)',
+                          decoration: InputDecoration(
+                            labelText: l10n.localEndpointLabel,
                             hintText: 'http://127.0.0.1:5000',
                             isDense: true,
                           ),
@@ -311,9 +353,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: ListTile(
                   key: const Key('setting_check_updates'),
                   leading: const Icon(Icons.system_update_outlined),
-                  title: const Text('Check for updates'),
+                  title: Text(l10n.checkForUpdates),
                   subtitle: Text(
-                    'Mammoth v${_updateService.currentVersion} · checks GitHub Releases daily',
+                    l10n.checkForUpdatesSubtitle(_updateService.currentVersion),
                     style: TextStyle(
                       fontSize: 12.5,
                       color: palette.textSecondary,

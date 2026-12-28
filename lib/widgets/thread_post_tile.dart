@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/time_formatter.dart';
+import '../l10n/app_localizations.dart';
 import '../models/status.dart';
 import '../models/thread_node.dart';
 import '../services/translation_service.dart';
@@ -181,7 +182,7 @@ class _ReplyContextRow extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         Text(
-          'In reply to',
+          AppLocalizations.of(context).inReplyTo,
           style: TextStyle(fontSize: 12, color: palette.textSecondary),
         ),
         const SizedBox(width: 6),
@@ -300,7 +301,9 @@ class _AuthorHeader extends StatelessWidget {
         if (hasChildren)
           IconButton(
             key: Key('collapse_toggle_${status.id}'),
-            tooltip: isCollapsed ? 'Expand replies' : 'Collapse replies',
+            tooltip: isCollapsed
+                ? AppLocalizations.of(context).expandReplies
+                : AppLocalizations.of(context).collapseReplies,
             onPressed: onToggleCollapse,
             icon: Icon(
               isCollapsed
@@ -325,14 +328,19 @@ class _AuthorHeader extends StatelessWidget {
             if (value == 'share' && onShare != null) onShare!();
             if (value == 'collapse' && hasChildren) onToggleCollapse();
           },
-          itemBuilder: (context) => [
-            if (hasChildren)
-              PopupMenuItem(
-                value: 'collapse',
-                child: Text(isCollapsed ? 'Expand branch' : 'Collapse branch'),
-              ),
-            const PopupMenuItem(value: 'share', child: Text('Copy clean link')),
-          ],
+          itemBuilder: (context) {
+            final l10n = AppLocalizations.of(context);
+            return [
+              if (hasChildren)
+                PopupMenuItem(
+                  value: 'collapse',
+                  child: Text(
+                    isCollapsed ? l10n.expandBranch : l10n.collapseBranch,
+                  ),
+                ),
+              PopupMenuItem(value: 'share', child: Text(l10n.copyCleanLink)),
+            ];
+          },
         ),
       ],
     );
@@ -352,9 +360,7 @@ class _CollapsedRepliesBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = hiddenCount == 1
-        ? '1 hidden reply — tap to expand'
-        : '$hiddenCount hidden replies — tap to expand';
+    final label = AppLocalizations.of(context).hiddenRepliesBanner(hiddenCount);
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: onExpand,
@@ -449,7 +455,7 @@ class PostActionBar extends StatelessWidget {
         ),
         if (onTranslate != null || onTranslatePickLanguage != null)
           Tooltip(
-            message: 'Translate (hold to choose language)',
+            message: AppLocalizations.of(context).translateTooltip,
             child: _ActionIconButton(
               key: Key('translate_button_${status.id}'),
               icon: Icons.translate_rounded,

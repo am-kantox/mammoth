@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/time_formatter.dart';
+import '../l10n/app_localizations.dart';
 import '../models/feed_thread_group.dart';
 import '../models/status.dart';
 import '../models/thread_node.dart';
@@ -73,6 +74,7 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
     final slots = widget.group.buildSlots(_expandedIds);
     final isThreaded = widget.group.isThreaded;
@@ -98,7 +100,7 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  'Expanded thread',
+                  l10n.expandedThread,
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -114,7 +116,10 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
                   icon: const Icon(Icons.unfold_less_rounded, size: 16),
-                  label: const Text('Collapse', style: TextStyle(fontSize: 12)),
+                  label: Text(
+                    l10n.collapse,
+                    style: const TextStyle(fontSize: 12),
+                  ),
                 ),
               ],
             ),
@@ -240,6 +245,7 @@ class _ExpanderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final count = slot.hiddenCount;
     final IconData icon;
     final String label;
@@ -247,17 +253,13 @@ class _ExpanderRow extends StatelessWidget {
     switch (slot.position) {
       case ExpanderPosition.top:
         icon = Icons.keyboard_arrow_up_rounded;
-        label = count == 1
-            ? 'Show 1 earlier message in thread'
-            : 'Show $count earlier messages in thread';
+        label = l10n.showEarlierMessages(count);
       case ExpanderPosition.middle:
         icon = Icons.unfold_more_rounded;
-        label = count == 1
-            ? 'Show 1 hidden message'
-            : 'Show $count hidden messages';
+        label = l10n.showHiddenMessages(count);
       case ExpanderPosition.bottom:
         icon = Icons.keyboard_arrow_down_rounded;
-        label = count == 1 ? 'Show 1 more reply' : 'Show $count more replies';
+        label = l10n.showMoreReplies(count);
     }
 
     final palette = MammothPalette.of(context);
@@ -380,7 +382,9 @@ class _FeedNodeRow extends StatelessWidget {
                           ? SystemMouseCursors.click
                           : MouseCursor.defer,
                       child: Text(
-                        '${status.rebloggedBy!.effectiveName} boosted',
+                        AppLocalizations.of(
+                          context,
+                        ).boostedBy(status.rebloggedBy!.effectiveName),
                         style: TextStyle(
                           fontSize: 12,
                           color: palette.textSecondary,
@@ -402,7 +406,7 @@ class _FeedNodeRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    'In reply to',
+                    AppLocalizations.of(context).inReplyTo,
                     style: TextStyle(
                       fontSize: 12,
                       color: palette.textSecondary,

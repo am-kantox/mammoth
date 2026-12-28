@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
@@ -22,6 +23,7 @@ class AccountSwitcherSheet extends StatelessWidget {
     return ListenableBuilder(
       listenable: appState,
       builder: (context, _) {
+        final l10n = AppLocalizations.of(context);
         final palette = MammothPalette.of(context);
         final accounts = appState.accounts;
         final activeId = appState.activeAccount?.id;
@@ -36,9 +38,9 @@ class AccountSwitcherSheet extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Text(
-                      'Accounts',
-                      style: TextStyle(
+                    Text(
+                      l10n.accounts,
+                      style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                       ),
@@ -50,7 +52,7 @@ class AccountSwitcherSheet extends StatelessWidget {
                         onAddAccount();
                       },
                       icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add account'),
+                      label: Text(l10n.addAccount),
                     ),
                   ],
                 ),
@@ -59,7 +61,7 @@ class AccountSwitcherSheet extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 20),
                     child: Text(
-                      'No accounts connected yet. Connect Mastodon.social, Mastodon.ml, Infosec.exchange, or Amic.',
+                      l10n.noAccountsConnected,
                       style: TextStyle(color: palette.textSecondary),
                     ),
                   )
@@ -117,7 +119,7 @@ class AccountSwitcherSheet extends StatelessWidget {
                               ),
                               subtitle: Text(
                                 account.isReadOnly
-                                    ? '${account.host} (browse only)'
+                                    ? '${account.host} (${l10n.browseOnly})'
                                     : account.fullHandle,
                                 style: TextStyle(
                                   fontSize: 12.5,
@@ -134,7 +136,7 @@ class AccountSwitcherSheet extends StatelessWidget {
                                       size: 20,
                                     ),
                                   IconButton(
-                                    tooltip: 'Remove account',
+                                    tooltip: l10n.removeAccount,
                                     icon: Icon(
                                       Icons.delete_outline_rounded,
                                       size: 19,
@@ -159,8 +161,8 @@ class AccountSwitcherSheet extends StatelessWidget {
                                   Expanded(
                                     child: Text(
                                       isSingleAccount
-                                          ? 'Show in main feed (always on)'
-                                          : 'Show in main feed',
+                                          ? l10n.showInMainFeedAlwaysOn
+                                          : l10n.showInMainFeed,
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: palette.textSecondary,

@@ -150,6 +150,12 @@ class AppState extends ChangeNotifier {
     await _storage.saveSettings(_settings);
   }
 
+  Future<void> setInterfaceLanguage(String code) async {
+    _settings = _settings.copyWith(interfaceLanguage: code.trim());
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
   String maybeSanitizeUrl(String url) =>
       _settings.sanitizeLinks ? LinkSanitizer.sanitizeUrl(url) : url;
 

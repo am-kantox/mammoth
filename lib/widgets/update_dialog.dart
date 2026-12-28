@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_localizations.dart';
 import '../services/update_service.dart';
 import '../theme/mammoth_theme.dart';
 
@@ -59,6 +60,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
     final update = widget.update;
     final directInstall =
@@ -67,7 +69,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         update.bestAsset!.name.toLowerCase().endsWith('.apk');
 
     return AlertDialog(
-      title: Text('Update available: ${update.tagName}'),
+      title: Text(l10n.updateAvailable(update.tagName)),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 320, maxWidth: 420),
         child: SingleChildScrollView(
@@ -76,7 +78,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Current version: v${widget.updateService.currentVersion} → ${update.tagName}',
+                l10n.currentVersionArrow(
+                  widget.updateService.currentVersion,
+                  update.tagName,
+                ),
                 style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
               ),
               if (update.bestAsset != null) ...[
@@ -96,8 +101,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                 const SizedBox(height: 6),
                 Text(
                   _progress != null
-                      ? 'Downloading… ${(_progress! * 100).round()}%'
-                      : 'Downloading update…',
+                      ? l10n.downloadingPercent((_progress! * 100).round())
+                      : l10n.downloadingUpdate,
                   style: TextStyle(fontSize: 12, color: palette.textSecondary),
                 ),
               ],
@@ -123,15 +128,15 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                   await widget.updateService.skipVersion(update.version);
                   if (context.mounted) Navigator.of(context).pop();
                 },
-          child: const Text('Skip'),
+          child: Text(l10n.skip),
         ),
         TextButton(
           onPressed: _downloading ? null : () => Navigator.of(context).pop(),
-          child: const Text('Later'),
+          child: Text(l10n.later),
         ),
         FilledButton(
           onPressed: _downloading ? null : _startUpdate,
-          child: Text(directInstall ? 'Update now' : 'Download'),
+          child: Text(directInstall ? l10n.updateNow : l10n.download),
         ),
       ],
     );

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/time_formatter.dart';
+import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../models/notification_item.dart';
 import '../models/status.dart';
@@ -74,6 +75,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([widget.appState, widget.store]),
       builder: (context, _) {
+        final l10n = AppLocalizations.of(context);
         final palette = MammothPalette.of(context);
         final notifAccounts = widget.store.notificationAccounts;
 
@@ -84,8 +86,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               padding: const EdgeInsets.all(24),
               child: Text(
                 active == null
-                    ? 'Sign in to a Mastodon account to view notifications.'
-                    : 'Notifications are available for signed-in Mastodon accounts.',
+                    ? l10n.signInForNotifications
+                    : l10n.notificationsOnlySignedIn,
                 textAlign: TextAlign.center,
                 style: TextStyle(color: palette.textSecondary),
               ),
@@ -111,13 +113,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       key: const Key('notifications_filter_switch'),
                       showSelectedIcon: false,
                       segments: [
-                        const ButtonSegment(value: false, label: Text('All')),
+                        ButtonSegment(value: false, label: Text(l10n.all)),
                         ButtonSegment(
                           value: true,
                           label: Text(
                             unreadCount > 0
-                                ? 'Unread ($unreadCount)'
-                                : 'Unread',
+                                ? '${l10n.unread} ($unreadCount)'
+                                : l10n.unread,
                           ),
                         ),
                       ],
@@ -129,7 +131,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   const SizedBox(width: 6),
                   IconButton(
                     key: const Key('notifications_mark_all_read'),
-                    tooltip: 'Mark all read',
+                    tooltip: l10n.markAllRead,
                     onPressed: unreadCount > 0
                         ? widget.store.markAllRead
                         : null,
@@ -153,7 +155,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                     TextButton(
                       onPressed: widget.store.refresh,
-                      child: const Text('Retry'),
+                      child: Text(l10n.retry),
                     ),
                   ],
                 ),
@@ -168,8 +170,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           Center(
                             child: Text(
                               _unreadOnly
-                                  ? 'No unread notifications.'
-                                  : 'No notifications yet.',
+                                  ? l10n.noUnreadNotifications
+                                  : l10n.noNotificationsYet,
                               style: TextStyle(color: palette.textSecondary),
                             ),
                           ),

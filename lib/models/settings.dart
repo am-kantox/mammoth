@@ -54,6 +54,7 @@ class SpartanSettings {
     this.translationMode = TranslationMode.localFirst,
     this.translationTargetLanguage = 'en',
     this.localTranslationEndpoint = 'http://127.0.0.1:5000',
+    this.interfaceLanguage = '',
   });
 
   /// Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, ...)
@@ -81,6 +82,9 @@ class SpartanSettings {
   /// Local LibreTranslate / Ollama endpoint URL (default `http://127.0.0.1:5000`).
   final String localTranslationEndpoint;
 
+  /// Preferred UI language code (`''` = system default, or `en`, `ru`, `de`, `es`, `ca`).
+  final String interfaceLanguage;
+
   SpartanSettings copyWith({
     bool? sanitizeLinks,
     bool? stripExif,
@@ -90,6 +94,7 @@ class SpartanSettings {
     TranslationMode? translationMode,
     String? translationTargetLanguage,
     String? localTranslationEndpoint,
+    String? interfaceLanguage,
   }) {
     return SpartanSettings(
       sanitizeLinks: sanitizeLinks ?? this.sanitizeLinks,
@@ -102,6 +107,7 @@ class SpartanSettings {
           translationTargetLanguage ?? this.translationTargetLanguage,
       localTranslationEndpoint:
           localTranslationEndpoint ?? this.localTranslationEndpoint,
+      interfaceLanguage: interfaceLanguage ?? this.interfaceLanguage,
     );
   }
 
@@ -114,6 +120,7 @@ class SpartanSettings {
     'translationMode': translationMode.name,
     'translationTargetLanguage': translationTargetLanguage,
     'localTranslationEndpoint': localTranslationEndpoint,
+    'interfaceLanguage': interfaceLanguage,
   };
 
   factory SpartanSettings.fromJson(Map<String, dynamic> json) {
@@ -139,6 +146,7 @@ class SpartanSettings {
       localTranslationEndpoint:
           json['localTranslationEndpoint'] as String? ??
           'http://127.0.0.1:5000',
+      interfaceLanguage: json['interfaceLanguage'] as String? ?? '',
     );
   }
 }

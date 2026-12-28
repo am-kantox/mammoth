@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../models/status.dart';
 import '../models/thread_node.dart';
@@ -244,17 +245,18 @@ class _ThreadScreenState extends State<ThreadScreen> {
     return ListenableBuilder(
       listenable: widget.appState,
       builder: (context, _) {
+        final l10n = AppLocalizations.of(context);
         return Scaffold(
           appBar: AppBar(
-            title: Text('Post by ${_focalStatus.account.effectiveName}'),
+            title: Text(l10n.postBy(_focalStatus.account.effectiveName)),
             actions: [
               IconButton(
-                tooltip: 'Collapse all branches',
+                tooltip: l10n.collapseAllBranches,
                 icon: const Icon(Icons.unfold_less_rounded),
                 onPressed: () => _treeKey.currentState?.collapseAll(),
               ),
               IconButton(
-                tooltip: 'Expand all branches',
+                tooltip: l10n.expandAllBranches,
                 icon: const Icon(Icons.unfold_more_rounded),
                 onPressed: () => _treeKey.currentState?.expandAll(),
               ),
@@ -269,7 +271,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
                   actions: [
                     TextButton(
                       onPressed: _loadContext,
-                      child: const Text('Retry'),
+                      child: Text(l10n.retry),
                     ),
                   ],
                 ),

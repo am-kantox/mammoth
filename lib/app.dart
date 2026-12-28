@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n/app_localizations.dart';
 import 'screens/home_shell.dart';
 import 'state/app_state.dart';
 import 'theme/mammoth_theme.dart';
@@ -16,21 +17,28 @@ class MammothApp extends StatelessWidget {
       builder: (context, _) {
         final settings = appState.settings;
         final accent = Color(settings.accentColorValue);
-        return MaterialApp(
-          title: 'Mammoth',
-          debugShowCheckedModeBanner: false,
-          themeMode: toFlutterThemeMode(settings.themeMode),
-          theme: buildMammothTheme(
-            brightness: Brightness.light,
-            accentColor: accent,
-            threadLineStyle: settings.threadLineStyle,
+        final resolvedLocale = AppLocalizations.resolveLocale(
+          settings.interfaceLanguage,
+          View.maybeOf(context)?.platformDispatcher.locale,
+        );
+        return AppLocalizationsScope(
+          localizations: AppLocalizations(resolvedLocale),
+          child: MaterialApp(
+            title: 'Mammoth',
+            debugShowCheckedModeBanner: false,
+            themeMode: toFlutterThemeMode(settings.themeMode),
+            theme: buildMammothTheme(
+              brightness: Brightness.light,
+              accentColor: accent,
+              threadLineStyle: settings.threadLineStyle,
+            ),
+            darkTheme: buildMammothTheme(
+              brightness: Brightness.dark,
+              accentColor: accent,
+              threadLineStyle: settings.threadLineStyle,
+            ),
+            home: HomeShell(appState: appState),
           ),
-          darkTheme: buildMammothTheme(
-            brightness: Brightness.dark,
-            accentColor: accent,
-            threadLineStyle: settings.threadLineStyle,
-          ),
-          home: HomeShell(appState: appState),
         );
       },
     );
