@@ -80,4 +80,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Image description (ALT)'), findsNothing);
   });
+
+  testWidgets(
+    'Tapping image opens enlarged InteractiveViewer lightbox and shows ALT text',
+    (tester) async {
+      final status = _statusWithMedia(const [
+        MediaAttachment(
+          id: 'm1',
+          type: 'image',
+          url: '',
+          previewUrl: '',
+          description: 'Glacier panorama under northern lights.',
+        ),
+        MediaAttachment(
+          id: 'm2',
+          type: 'image',
+          url: '',
+          previewUrl: '',
+          description: 'Second photo caption.',
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: PostBody(status: status, sanitizeLinks: true),
+            ),
+          ),
+        ),
+      );
+
+      // Tap center of first image tile (not the bottom-left ALT button).
+      await tester.tap(find.byType(NetworkImageWithPlaceholder).first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
+      expect(
+        find.text('Glacier panorama under northern lights.'),
+        findsOneWidget,
+      );
+
+      // Toggle ALT bar off and back on.
+      await tester.tap(find.text('Hide ALT'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Glacier panorama under northern lights.'),
+        findsNothing,
+      );
+
+      await tester.tap(find.text('Show ALT'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Glacier panorama under northern lights.'),
+        findsOneWidget,
+      );
+
+      // Navigate to second image.
+      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.text('Second photo caption.'), findsOneWidget);
+
+      // Close lightbox.
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsNothing);
+    },
+  );
 }

@@ -5,6 +5,7 @@ import '../core/html_text_parser.dart';
 import '../core/link_sanitizer.dart';
 import '../models/status.dart';
 import '../theme/mammoth_theme.dart';
+import 'image_viewer_dialog.dart';
 
 /// Renders ActivityPub HTML body text, optional CW/spoiler toggle, media
 /// attachments, and link preview cards with link sanitization.
@@ -281,18 +282,37 @@ class _MediaGrid extends StatelessWidget {
 
   Widget _buildTile(
     BuildContext context,
-    MediaAttachment item,
+    List<MediaAttachment> visible,
+    int index,
     double aspectRatio,
   ) {
+    final item = visible[index];
     final altText = item.description?.trim() ?? '';
     return AspectRatio(
       aspectRatio: aspectRatio,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          NetworkImageWithPlaceholder(
-            url: item.previewUrl,
-            fit: BoxFit.cover,
+          Semantics(
+            button: true,
+            label: altText.isNotEmpty
+                ? 'Enlarge image: $altText'
+                : 'Enlarge image',
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => showImageViewer(
+                  context,
+                  attachments: visible,
+                  initialIndex: index,
+                ),
+                child: NetworkImageWithPlaceholder(
+                  url: item.previewUrl,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
           ),
           if (altText.isNotEmpty)
             Positioned(
@@ -341,13 +361,13 @@ class _MediaGrid extends StatelessWidget {
 
     Widget grid;
     if (visible.length == 1) {
-      grid = _buildTile(context, visible[0], 16 / 9);
+      grid = _buildTile(context, visible, 0, 16 / 9);
     } else if (visible.length == 2) {
       grid = Row(
         children: [
-          Expanded(child: _buildTile(context, visible[0], 4 / 3)),
+          Expanded(child: _buildTile(context, visible, 0, 4 / 3)),
           const SizedBox(width: 4),
-          Expanded(child: _buildTile(context, visible[1], 4 / 3)),
+          Expanded(child: _buildTile(context, visible, 1, 4 / 3)),
         ],
       );
     } else {
@@ -355,18 +375,18 @@ class _MediaGrid extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: _buildTile(context, visible[0], 4 / 3)),
+              Expanded(child: _buildTile(context, visible, 0, 4 / 3)),
               const SizedBox(width: 4),
-              Expanded(child: _buildTile(context, visible[1], 4 / 3)),
+              Expanded(child: _buildTile(context, visible, 1, 4 / 3)),
             ],
           ),
           const SizedBox(height: 4),
           Row(
             children: [
-              Expanded(child: _buildTile(context, visible[2], 4 / 3)),
+              Expanded(child: _buildTile(context, visible, 2, 4 / 3)),
               if (visible.length > 3) ...[
                 const SizedBox(width: 4),
-                Expanded(child: _buildTile(context, visible[3], 4 / 3)),
+                Expanded(child: _buildTile(context, visible, 3, 4 / 3)),
               ],
             ],
           ),
