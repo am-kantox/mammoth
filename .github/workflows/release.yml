@@ -125,7 +125,7 @@ jobs:
             "release-assets/mammoth-${TAG}-android.aab"
 
       - name: Upload Android release assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-android
           path: release-assets/*
@@ -172,7 +172,7 @@ jobs:
             -C dist "mammoth-${TAG}-linux-x86_64"
 
       - name: Upload Linux release assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-linux
           path: release-assets/*
@@ -213,7 +213,7 @@ jobs:
             dmg-stage/Mammoth.app "release-assets/mammoth-${TAG}-macos.zip"
 
       - name: Upload macOS release assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-macos
           path: release-assets/*
@@ -250,7 +250,7 @@ jobs:
           (cd ipa-stage && zip -r -y "../release-assets/mammoth-${TAG}-ios-unsigned.ipa" Payload)
 
       - name: Upload iOS release assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-ios
           path: release-assets/*
@@ -286,7 +286,7 @@ jobs:
           tar -czf "release-assets/mammoth-${TAG}-web.tar.gz" -C build/web .
 
       - name: Upload Web release assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-web
           path: release-assets/*
