@@ -35,12 +35,17 @@ class TimelineScreen extends StatefulWidget {
 }
 
 class _TimelineScreenState extends State<TimelineScreen> {
+  final ScrollController _scrollController = ScrollController();
   TimelineKind _timelineKind = TimelineKind.home;
+  final List<AccountStatusRef> _rawRefs = [];
+  final Map<String, String> _maxIdByAccountId = {};
+  final Map<String, bool> _hasMoreByAccountId = {};
   List<UnifiedFeedItem> _items = const [];
   final Map<String, StatusContext> _contextsByKey = {};
   final List<String> _accountErrors = [];
   AmicMeResponse? _amicMe;
   bool _loading = false;
+  bool _loadingMore = false;
   bool _resolvingThreads = false;
   String? _error;
   String _loadedAccountsSignature = '';
@@ -49,14 +54,26 @@ class _TimelineScreenState extends State<TimelineScreen> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     widget.appState.addListener(_onStateChanged);
     _refreshIfNeeded(force: true);
   }
 
   @override
   void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
     widget.appState.removeListener(_onStateChanged);
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _loading || _loadingMore) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 320) {
+      _loadMore();
+    }
   }
 
   List<Account> get _mastodonAccounts => widget.appState.accounts
@@ -150,6 +167,8 @@ class _TimelineScreenState extends State<TimelineScreen> {
     // per-account fault isolation.
     final rawRefs = <AccountStatusRef>[];
     final errors = <String>[];
+    final nextMaxIds = <String, String>{};
+    final nextHasMore = <String, bool>{};
 
     await Future.wait(
       feedAccounts.map((account) async {
@@ -163,6 +182,12 @@ class _TimelineScreenState extends State<TimelineScreen> {
           for (final s in statuses) {
             rawRefs.add(AccountStatusRef(account: account, status: s));
           }
+          if (statuses.isNotEmpty) {
+            nextMaxIds[account.id] = statuses.last.id;
+            nextHasMore[account.id] = true;
+          } else {
+            nextHasMore[account.id] = false;
+          }
         } catch (e) {
           errors.add('${account.host}: $e');
         } finally {
@@ -172,16 +197,93 @@ class _TimelineScreenState extends State<TimelineScreen> {
     );
 
     if (!mounted || gen != _loadGeneration) return;
-    final merged = mergeUnifiedFeedItems(rawRefs);
+    _rawRefs
+      ..clear()
+      ..addAll(rawRefs);
+    _maxIdByAccountId
+      ..clear()
+      ..addAll(nextMaxIds);
+    _hasMoreByAccountId
+      ..clear()
+      ..addAll(nextHasMore);
+
+    final merged = mergeUnifiedFeedItems(_rawRefs);
     setState(() {
       _items = merged;
       _accountErrors
         ..clear()
         ..addAll(errors);
       _loading = false;
+      _loadingMore = false;
     });
 
     await _resolveFeedContexts(merged, gen);
+  }
+
+  /// Loads the next page of older messages across all feed-enabled accounts
+  /// that still have older posts available.
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore) return;
+    final feedAccounts = _feedMastodonAccounts
+        .where(
+          (a) =>
+              (_hasMoreByAccountId[a.id] ?? false) &&
+              _maxIdByAccountId[a.id] != null,
+        )
+        .toList(growable: false);
+    if (feedAccounts.isEmpty) return;
+
+    final gen = _loadGeneration;
+    setState(() => _loadingMore = true);
+
+    final existingKeys = _rawRefs.map((r) => r.contextKey).toSet();
+    final newlyAdded = <AccountStatusRef>[];
+
+    await Future.wait(
+      feedAccounts.map((account) async {
+        final maxId = _maxIdByAccountId[account.id];
+        if (maxId == null) return;
+        final kindForAccount =
+            account.isReadOnly && _timelineKind == TimelineKind.home
+            ? TimelineKind.local
+            : _timelineKind;
+        final client = widget.appState.createMastodonClientFor(account);
+        try {
+          final statuses = await client.fetchTimeline(
+            kindForAccount,
+            maxId: maxId,
+          );
+          if (statuses.isEmpty) {
+            _hasMoreByAccountId[account.id] = false;
+            return;
+          }
+          _maxIdByAccountId[account.id] = statuses.last.id;
+          for (final s in statuses) {
+            final ref = AccountStatusRef(account: account, status: s);
+            if (existingKeys.add(ref.contextKey)) {
+              newlyAdded.add(ref);
+            }
+          }
+        } catch (_) {
+          // Keep existing feed intact on transient pagination errors.
+        } finally {
+          client.close();
+        }
+      }),
+    );
+
+    if (!mounted || gen != _loadGeneration) return;
+    if (newlyAdded.isNotEmpty) {
+      _rawRefs.addAll(newlyAdded);
+      final merged = mergeUnifiedFeedItems(_rawRefs);
+      setState(() {
+        _items = merged;
+        _loadingMore = false;
+      });
+      await _resolveFeedContexts(merged, gen);
+    } else {
+      setState(() => _loadingMore = false);
+    }
   }
 
   /// Resolves thread contexts per owning account with bounded concurrency.
@@ -425,7 +527,11 @@ class _TimelineScreenState extends State<TimelineScreen> {
     }
 
     final hasWritableAccount = mastodonAccounts.any((a) => !a.isReadOnly);
+    final mainAccountId = mastodonAccounts.first.id;
     final showRibbons = mastodonAccounts.length > 1;
+    final hasMoreAny = _feedMastodonAccounts.any(
+      (a) => _hasMoreByAccountId[a.id] ?? false,
+    );
     final groups = buildUnifiedFeedThreadGroups(
       items: _items,
       contextsByKey: _contextsByKey,
@@ -496,9 +602,30 @@ class _TimelineScreenState extends State<TimelineScreen> {
                     ],
                   )
                 : ListView.separated(
-                    itemCount: groups.length,
+                    controller: _scrollController,
+                    itemCount:
+                        groups.length + (hasMoreAny || _loadingMore ? 1 : 0),
                     separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, index) {
+                      if (index == groups.length) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Center(
+                            child: _loadingMore
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : TextButton(
+                                    onPressed: _loadMore,
+                                    child: const Text('Load older posts'),
+                                  ),
+                          ),
+                        );
+                      }
                       final group = groups[index];
                       final owner =
                           group.primaryAccount ?? mastodonAccounts.first;
@@ -509,6 +636,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
                         group: group,
                         sanitizeLinks: widget.appState.settings.sanitizeLinks,
                         showAccountRibbon: showRibbons,
+                        mainAccountId: mainAccountId,
                         onOpenThread: (status) => _openThread(owner, status),
                         onReply: (status) => Navigator.of(context).push(
                           MaterialPageRoute(

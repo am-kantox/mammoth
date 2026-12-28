@@ -147,17 +147,24 @@ void main() {
   });
 
   testWidgets(
-    'FeedThreadCard renders colored right-edge ribbons for multi-account items',
+    'FeedThreadCard keeps main account ribbonless and shows top-right corner ribbon for secondary accounts',
     (tester) async {
-      final s = _makeStatus(
+      final mainOnly = _makeStatus(
         '10',
         uri: 'https://mastodon.ml/statuses/10',
         minuteOffset: 5,
-        text: 'Shared across accounts',
+        text: 'Main account post',
+      );
+      final shared = _makeStatus(
+        '11',
+        uri: 'https://mastodon.ml/statuses/11',
+        minuteOffset: 6,
+        text: 'Shared with secondary account',
       );
       final items = mergeUnifiedFeedItems([
-        AccountStatusRef(account: _acctSocial, status: s),
-        AccountStatusRef(account: _acctInfosec, status: s),
+        AccountStatusRef(account: _acctSocial, status: mainOnly),
+        AccountStatusRef(account: _acctSocial, status: shared),
+        AccountStatusRef(account: _acctInfosec, status: shared),
       ]);
       final groups = buildUnifiedFeedThreadGroups(
         items: items,
@@ -168,23 +175,35 @@ void main() {
         MaterialApp(
           theme: buildMammothTheme(),
           home: Scaffold(
-            body: FeedThreadCard(
-              group: groups.first,
-              sanitizeLinks: true,
-              showAccountRibbon: true,
-              onOpenThread: (_) {},
+            body: Column(
+              children: [
+                for (final g in groups)
+                  FeedThreadCard(
+                    group: g,
+                    sanitizeLinks: true,
+                    showAccountRibbon: true,
+                    mainAccountId: _acctSocial.id,
+                    onOpenThread: (_) {},
+                  ),
+              ],
             ),
           ),
         ),
       );
 
+      // Main-only post has no ribbon at all.
       expect(
         find.byKey(Key('account_ribbon_10_${_acctSocial.id}')),
+        findsNothing,
+      );
+      // Shared post shows corner ribbon for the secondary account only.
+      expect(
+        find.byKey(Key('account_ribbon_11_${_acctInfosec.id}')),
         findsOneWidget,
       );
       expect(
-        find.byKey(Key('account_ribbon_10_${_acctInfosec.id}')),
-        findsOneWidget,
+        find.byKey(Key('account_ribbon_11_${_acctSocial.id}')),
+        findsNothing,
       );
     },
   );

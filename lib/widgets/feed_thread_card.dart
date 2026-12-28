@@ -20,6 +20,7 @@ class FeedThreadCard extends StatefulWidget {
     required this.sanitizeLinks,
     required this.onOpenThread,
     this.showAccountRibbon = false,
+    this.mainAccountId,
     this.onReply,
     this.onBoost,
     this.onFavourite,
@@ -31,6 +32,9 @@ class FeedThreadCard extends StatefulWidget {
   final FeedThreadGroup group;
   final bool sanitizeLinks;
   final bool showAccountRibbon;
+
+  /// ID of the first/main account, which is rendered ribbonless.
+  final String? mainAccountId;
   final void Function(Status status) onOpenThread;
   final void Function(Status status)? onReply;
   final void Function(Status status)? onBoost;
@@ -65,6 +69,8 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
     final isThreaded = widget.group.isThreaded;
     final ribbonAccounts = widget.showAccountRibbon
         ? widget.group.sourceAccounts
+              .where((a) => a.id != widget.mainAccountId)
+              .toList(growable: false)
         : const [];
 
     final column = Column(
@@ -149,32 +155,64 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
     final tooltipText = ribbonAccounts.map((a) => a.fullHandle).join(', ');
     return Stack(
       children: [
-        Padding(padding: const EdgeInsets.only(right: 4), child: column),
+        column,
         Positioned(
           top: 0,
-          bottom: 0,
           right: 0,
-          width: 3.5,
           child: Tooltip(
             message: tooltipText,
-            child: Column(
-              children: [
-                for (final account in ribbonAccounts)
-                  Expanded(
-                    child: Container(
-                      key: Key(
-                        'account_ribbon_${widget.group.rootId}_${account.id}',
-                      ),
-                      color: Color(account.ribbonColorValue),
-                    ),
-                  ),
-              ],
+            child: SizedBox(
+              key: Key(
+                'account_ribbon_${widget.group.rootId}_${ribbonAccounts.first.id}',
+              ),
+              width: 16,
+              height: 16,
+              child: CustomPaint(
+                painter: _CornerRibbonPainter(
+                  colors: [
+                    for (final a in ribbonAccounts)
+                      Color(a.ribbonColorValue).withValues(alpha: 0.78),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ],
     );
   }
+}
+
+class _CornerRibbonPainter extends CustomPainter {
+  const _CornerRibbonPainter({required this.colors});
+
+  final List<Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (colors.isEmpty) return;
+    final clipPath = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height)
+      ..close();
+
+    canvas.save();
+    canvas.clipPath(clipPath);
+    final bandHeight = size.height / colors.length;
+    for (var i = 0; i < colors.length; i++) {
+      final paint = Paint()..color = colors[i];
+      canvas.drawRect(
+        Rect.fromLTWH(0, i * bandHeight, size.width, bandHeight + 0.5),
+        paint,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _CornerRibbonPainter oldDelegate) =>
+      oldDelegate.colors != colors;
 }
 
 class _ExpanderRow extends StatelessWidget {
