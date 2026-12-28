@@ -34,6 +34,111 @@ class StatusAccount {
   }
 }
 
+/// A custom profile metadata field (key/value pair) on a Mastodon account.
+class ProfileField {
+  const ProfileField({
+    required this.name,
+    required this.valueHtml,
+    this.verifiedAt,
+  });
+
+  final String name;
+  final String valueHtml;
+  final DateTime? verifiedAt;
+
+  bool get isVerified => verifiedAt != null;
+
+  factory ProfileField.fromMastodonJson(Map<String, dynamic> json) {
+    return ProfileField(
+      name: json['name'] as String? ?? '',
+      valueHtml: json['value'] as String? ?? '',
+      verifiedAt: json['verified_at'] is String
+          ? DateTime.tryParse(json['verified_at'] as String)
+          : null,
+    );
+  }
+}
+
+/// Full profile details returned by Mastodon `/api/v1/accounts/:id`.
+class AccountProfile {
+  const AccountProfile({
+    required this.account,
+    this.headerUrl = '',
+    this.noteHtml = '',
+    this.followersCount = 0,
+    this.followingCount = 0,
+    this.statusesCount = 0,
+    this.locked = false,
+    this.bot = false,
+    this.fields = const [],
+    this.createdAt,
+  });
+
+  final StatusAccount account;
+  final String headerUrl;
+  final String noteHtml;
+  final int followersCount;
+  final int followingCount;
+  final int statusesCount;
+  final bool locked;
+  final bool bot;
+  final List<ProfileField> fields;
+  final DateTime? createdAt;
+
+  factory AccountProfile.fromMastodonJson(Map<String, dynamic> json) {
+    final fields = (json['fields'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ProfileField.fromMastodonJson)
+        .toList(growable: false);
+    final rawHeader =
+        json['header_static'] as String? ?? json['header'] as String? ?? '';
+    return AccountProfile(
+      account: StatusAccount.fromMastodonJson(json),
+      headerUrl: rawHeader.endsWith('/missing.png') ? '' : rawHeader,
+      noteHtml: json['note'] as String? ?? '',
+      followersCount: (json['followers_count'] as num?)?.toInt() ?? 0,
+      followingCount: (json['following_count'] as num?)?.toInt() ?? 0,
+      statusesCount: (json['statuses_count'] as num?)?.toInt() ?? 0,
+      locked: json['locked'] as bool? ?? false,
+      bot: json['bot'] as bool? ?? false,
+      fields: fields,
+      createdAt: json['created_at'] is String
+          ? DateTime.tryParse(json['created_at'] as String)
+          : null,
+    );
+  }
+}
+
+/// Relationship state between the authenticated user and another account.
+class AccountRelationship {
+  const AccountRelationship({
+    required this.id,
+    this.following = false,
+    this.followedBy = false,
+    this.requested = false,
+    this.muting = false,
+    this.blocking = false,
+  });
+
+  final String id;
+  final bool following;
+  final bool followedBy;
+  final bool requested;
+  final bool muting;
+  final bool blocking;
+
+  factory AccountRelationship.fromMastodonJson(Map<String, dynamic> json) {
+    return AccountRelationship(
+      id: '${json['id'] ?? ''}',
+      following: json['following'] as bool? ?? false,
+      followedBy: json['followed_by'] as bool? ?? false,
+      requested: json['requested'] as bool? ?? false,
+      muting: json['muting'] as bool? ?? false,
+      blocking: json['blocking'] as bool? ?? false,
+    );
+  }
+}
+
 class MediaAttachment {
   const MediaAttachment({
     required this.id,

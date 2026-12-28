@@ -15,6 +15,7 @@ import '../widgets/feed_thread_card.dart';
 import '../widgets/post_body.dart';
 import 'add_account_screen.dart';
 import 'compose_screen.dart';
+import 'profile_screen.dart';
 import 'thread_screen.dart';
 
 /// Main unified feed screen:
@@ -531,6 +532,18 @@ class _TimelineScreenState extends State<TimelineScreen>
     );
   }
 
+  void _openProfile(Account account, StatusAccount target) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileScreen(
+          appState: widget.appState,
+          viewerAccount: account,
+          initialAccount: target,
+        ),
+      ),
+    );
+  }
+
   Future<void> _followOnAmicDialog() async {
     final controller = TextEditingController();
     final actor = await showDialog<String>(
@@ -645,6 +658,7 @@ class _TimelineScreenState extends State<TimelineScreen>
           },
           onShare: _shareStatus,
           onOpenUrl: _openUrl,
+          onOpenProfile: (acct) => _openProfile(owner, acct),
         ),
       );
     }

@@ -25,6 +25,7 @@ class ThreadTreeView extends StatefulWidget {
     this.onBookmark,
     this.onShare,
     this.onOpenUrl,
+    this.onOpenProfile,
     this.onSelectStatus,
     this.onRefresh,
   });
@@ -39,6 +40,7 @@ class ThreadTreeView extends StatefulWidget {
   final void Function(Status status)? onBookmark;
   final void Function(Status status)? onShare;
   final void Function(String url)? onOpenUrl;
+  final void Function(StatusAccount account)? onOpenProfile;
   final void Function(Status status)? onSelectStatus;
   final Future<void> Function()? onRefresh;
 
@@ -115,6 +117,7 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
                     ? null
                     : () => widget.onSelectStatus!(ancestor),
                 onOpenUrl: widget.onOpenUrl,
+                onOpenProfile: widget.onOpenProfile,
               );
             }, childCount: ancestors.length),
           ),
@@ -140,6 +143,7 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
                 ? null
                 : () => widget.onShare!(focal),
             onOpenUrl: widget.onOpenUrl,
+            onOpenProfile: widget.onOpenProfile,
           ),
         ),
         if (visibleNodes.isNotEmpty)
@@ -172,6 +176,7 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
                     ? null
                     : () => widget.onShare!(node.status),
                 onOpenUrl: widget.onOpenUrl,
+                onOpenProfile: widget.onOpenProfile,
               );
             }, childCount: visibleNodes.length),
           ),
@@ -206,12 +211,14 @@ class _AncestorTile extends StatelessWidget {
     required this.sanitizeLinks,
     this.onTap,
     this.onOpenUrl,
+    this.onOpenProfile,
   });
 
   final Status status;
   final bool sanitizeLinks;
   final VoidCallback? onTap;
   final void Function(String url)? onOpenUrl;
+  final void Function(StatusAccount account)? onOpenProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -227,12 +234,23 @@ class _AncestorTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${status.account.effectiveName} · ${formatRelativeTime(status.createdAt)}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textSecondary,
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpenProfile == null
+                        ? null
+                        : () => onOpenProfile!(status.account),
+                    child: MouseRegion(
+                      cursor: onOpenProfile != null
+                          ? SystemMouseCursors.click
+                          : MouseCursor.defer,
+                      child: Text(
+                        '${status.account.effectiveName} · ${formatRelativeTime(status.createdAt)}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textSecondary,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -252,10 +270,21 @@ class _AncestorTile extends StatelessWidget {
               width: 34,
               child: Column(
                 children: [
-                  AccountAvatar(
-                    name: status.account.effectiveName,
-                    imageUrl: status.account.avatarUrl,
-                    radius: 17,
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpenProfile == null
+                        ? null
+                        : () => onOpenProfile!(status.account),
+                    child: MouseRegion(
+                      cursor: onOpenProfile != null
+                          ? SystemMouseCursors.click
+                          : MouseCursor.defer,
+                      child: AccountAvatar(
+                        name: status.account.effectiveName,
+                        imageUrl: status.account.avatarUrl,
+                        radius: 17,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Expanded(
@@ -285,6 +314,7 @@ class _FocalPostCard extends StatelessWidget {
     this.onBookmark,
     this.onShare,
     this.onOpenUrl,
+    this.onOpenProfile,
   });
 
   final Status status;
@@ -295,6 +325,7 @@ class _FocalPostCard extends StatelessWidget {
   final VoidCallback? onBookmark;
   final VoidCallback? onShare;
   final void Function(String url)? onOpenUrl;
+  final void Function(StatusAccount account)? onOpenProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -307,32 +338,54 @@ class _FocalPostCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              AccountAvatar(
-                name: status.account.effectiveName,
-                imageUrl: status.account.avatarUrl,
-                radius: 21,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onOpenProfile == null
+                    ? null
+                    : () => onOpenProfile!(status.account),
+                child: MouseRegion(
+                  cursor: onOpenProfile != null
+                      ? SystemMouseCursors.click
+                      : MouseCursor.defer,
+                  child: AccountAvatar(
+                    name: status.account.effectiveName,
+                    imageUrl: status.account.avatarUrl,
+                    radius: 21,
+                  ),
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      status.account.effectiveName,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
-                      ),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onOpenProfile == null
+                      ? null
+                      : () => onOpenProfile!(status.account),
+                  child: MouseRegion(
+                    cursor: onOpenProfile != null
+                        ? SystemMouseCursors.click
+                        : MouseCursor.defer,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          status.account.effectiveName,
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],

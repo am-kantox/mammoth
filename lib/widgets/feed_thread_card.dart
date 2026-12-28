@@ -27,6 +27,7 @@ class FeedThreadCard extends StatefulWidget {
     this.onBookmark,
     this.onShare,
     this.onOpenUrl,
+    this.onOpenProfile,
   });
 
   final FeedThreadGroup group;
@@ -42,6 +43,7 @@ class FeedThreadCard extends StatefulWidget {
   final void Function(Status status)? onBookmark;
   final void Function(Status status)? onShare;
   final void Function(String url)? onOpenUrl;
+  final void Function(StatusAccount account)? onOpenProfile;
 
   @override
   State<FeedThreadCard> createState() => _FeedThreadCardState();
@@ -143,6 +145,7 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
                   ? null
                   : () => widget.onShare!(visible.node.status),
               onOpenUrl: widget.onOpenUrl,
+              onOpenProfile: widget.onOpenProfile,
             ),
           },
       ],
@@ -305,6 +308,7 @@ class _FeedNodeRow extends StatelessWidget {
     this.onBookmark,
     this.onShare,
     this.onOpenUrl,
+    this.onOpenProfile,
   });
 
   final ThreadNode node;
@@ -319,6 +323,7 @@ class _FeedNodeRow extends StatelessWidget {
   final VoidCallback? onBookmark;
   final VoidCallback? onShare;
   final void Function(String url)? onOpenUrl;
+  final void Function(StatusAccount account)? onOpenProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -345,11 +350,22 @@ class _FeedNodeRow extends StatelessWidget {
                 children: [
                   Icon(Icons.repeat_rounded, size: 14, color: palette.accent),
                   const SizedBox(width: 6),
-                  Text(
-                    '${status.rebloggedBy!.effectiveName} boosted',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: palette.textSecondary,
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpenProfile == null
+                        ? null
+                        : () => onOpenProfile!(status.rebloggedBy!),
+                    child: MouseRegion(
+                      cursor: onOpenProfile != null
+                          ? SystemMouseCursors.click
+                          : MouseCursor.defer,
+                      child: Text(
+                        '${status.rebloggedBy!.effectiveName} boosted',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: palette.textSecondary,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -373,21 +389,38 @@ class _FeedNodeRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  AccountAvatar(
-                    name: node.parent!.status.account.effectiveName,
-                    imageUrl: node.parent!.status.account.avatarUrl,
-                    radius: 8,
-                  ),
-                  const SizedBox(width: 5),
                   Expanded(
-                    child: Text(
-                      node.parent!.status.account.effectiveName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: palette.textSecondary,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onOpenProfile == null
+                          ? null
+                          : () => onOpenProfile!(node.parent!.status.account),
+                      child: MouseRegion(
+                        cursor: onOpenProfile != null
+                            ? SystemMouseCursors.click
+                            : MouseCursor.defer,
+                        child: Row(
+                          children: [
+                            AccountAvatar(
+                              name: node.parent!.status.account.effectiveName,
+                              imageUrl: node.parent!.status.account.avatarUrl,
+                              radius: 8,
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                node.parent!.status.account.effectiveName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -397,32 +430,54 @@ class _FeedNodeRow extends StatelessWidget {
             ],
             Row(
               children: [
-                AccountAvatar(
-                  name: status.account.effectiveName,
-                  imageUrl: status.account.avatarUrl,
-                  radius: 17,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onOpenProfile == null
+                      ? null
+                      : () => onOpenProfile!(status.account),
+                  child: MouseRegion(
+                    cursor: onOpenProfile != null
+                        ? SystemMouseCursors.click
+                        : MouseCursor.defer,
+                    child: AccountAvatar(
+                      name: status.account.effectiveName,
+                      imageUrl: status.account.avatarUrl,
+                      radius: 17,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        status.account.effectiveName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpenProfile == null
+                        ? null
+                        : () => onOpenProfile!(status.account),
+                    child: MouseRegion(
+                      cursor: onOpenProfile != null
+                          ? SystemMouseCursors.click
+                          : MouseCursor.defer,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            status.account.effectiveName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ],

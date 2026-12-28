@@ -29,6 +29,7 @@ class ThreadPostTile extends StatelessWidget {
     this.onBookmark,
     this.onShare,
     this.onOpenUrl,
+    this.onOpenProfile,
   });
 
   final ThreadNode node;
@@ -43,6 +44,7 @@ class ThreadPostTile extends StatelessWidget {
   final VoidCallback? onBookmark;
   final VoidCallback? onShare;
   final void Function(String url)? onOpenUrl;
+  final void Function(StatusAccount account)? onOpenProfile;
 
   /// Caps visible horizontal rails so very deep threads remain readable.
   static const int maxVisualDepth = 6;
@@ -73,7 +75,10 @@ class ThreadPostTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (node.showReplyContext) ...[
-                    _ReplyContextRow(target: replyTargetAuthor),
+                    _ReplyContextRow(
+                      target: replyTargetAuthor,
+                      onOpenProfile: onOpenProfile,
+                    ),
                     const SizedBox(height: 6),
                   ],
                   _AuthorHeader(
@@ -82,6 +87,7 @@ class ThreadPostTile extends StatelessWidget {
                     isCollapsed: isCollapsed,
                     onToggleCollapse: onToggleCollapse,
                     onShare: onShare,
+                    onOpenProfile: onOpenProfile,
                   ),
                   const SizedBox(height: 6),
                   PostBody(
@@ -144,9 +150,10 @@ class ThreadPostTile extends StatelessWidget {
 }
 
 class _ReplyContextRow extends StatelessWidget {
-  const _ReplyContextRow({required this.target});
+  const _ReplyContextRow({required this.target, this.onOpenProfile});
 
   final StatusAccount target;
+  final void Function(StatusAccount account)? onOpenProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -164,21 +171,36 @@ class _ReplyContextRow extends StatelessWidget {
           style: TextStyle(fontSize: 12, color: palette.textSecondary),
         ),
         const SizedBox(width: 6),
-        AccountAvatar(
-          name: target.effectiveName,
-          imageUrl: target.avatarUrl,
-          radius: 8,
-        ),
-        const SizedBox(width: 5),
         Expanded(
-          child: Text(
-            target.effectiveName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: palette.textSecondary,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onOpenProfile == null ? null : () => onOpenProfile!(target),
+            child: MouseRegion(
+              cursor: onOpenProfile != null
+                  ? SystemMouseCursors.click
+                  : MouseCursor.defer,
+              child: Row(
+                children: [
+                  AccountAvatar(
+                    name: target.effectiveName,
+                    imageUrl: target.avatarUrl,
+                    radius: 8,
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      target.effectiveName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -194,6 +216,7 @@ class _AuthorHeader extends StatelessWidget {
     required this.isCollapsed,
     required this.onToggleCollapse,
     this.onShare,
+    this.onOpenProfile,
   });
 
   final Status status;
@@ -201,6 +224,7 @@ class _AuthorHeader extends StatelessWidget {
   final bool isCollapsed;
   final VoidCallback onToggleCollapse;
   final VoidCallback? onShare;
+  final void Function(StatusAccount account)? onOpenProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -208,33 +232,55 @@ class _AuthorHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        AccountAvatar(
-          name: status.account.effectiveName,
-          imageUrl: status.account.avatarUrl,
-          radius: 17,
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onOpenProfile == null
+              ? null
+              : () => onOpenProfile!(status.account),
+          child: MouseRegion(
+            cursor: onOpenProfile != null
+                ? SystemMouseCursors.click
+                : MouseCursor.defer,
+            child: AccountAvatar(
+              name: status.account.effectiveName,
+              imageUrl: status.account.avatarUrl,
+              radius: 17,
+            ),
+          ),
         ),
         const SizedBox(width: 9),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                status.account.effectiveName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
-                ),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onOpenProfile == null
+                ? null
+                : () => onOpenProfile!(status.account),
+            child: MouseRegion(
+              cursor: onOpenProfile != null
+                  ? SystemMouseCursors.click
+                  : MouseCursor.defer,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    status.account.effectiveName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                  ),
+                ],
               ),
-              Text(
-                '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: palette.textSecondary),
-              ),
-            ],
+            ),
           ),
         ),
         if (hasChildren)

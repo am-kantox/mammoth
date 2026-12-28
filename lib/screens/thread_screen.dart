@@ -8,6 +8,7 @@ import '../models/thread_node.dart';
 import '../state/app_state.dart';
 import '../widgets/thread_tree_view.dart';
 import 'compose_screen.dart';
+import 'profile_screen.dart';
 
 /// Dedicated Thread Screen ("Post by author") featuring full nested tree
 /// visualization, branch collapse/expand, and sticky quick-reply bar.
@@ -180,6 +181,18 @@ class _ThreadScreenState extends State<ThreadScreen> {
     }
   }
 
+  void _openProfile(StatusAccount target) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileScreen(
+          appState: widget.appState,
+          viewerAccount: _effectiveAccount,
+          initialAccount: target,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openReply(Status target) async {
     final posted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -245,6 +258,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
                   onBookmark: _toggleBookmark,
                   onShare: _shareStatus,
                   onOpenUrl: _openUrl,
+                  onOpenProfile: _openProfile,
                   onRefresh: widget.isSample ? null : _loadContext,
                   onSelectStatus: (status) {
                     if (status.id == _focalStatus.id) return;

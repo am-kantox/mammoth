@@ -386,6 +386,89 @@ class MastodonClient {
     );
   }
 
+  /// Fetches full profile details for an account by ID (`GET /api/v1/accounts/:id`).
+  Future<AccountProfile> fetchAccount(String accountId) async {
+    final resp = await _http.get(
+      _uri('/api/v1/accounts/$accountId'),
+      headers: _headers(),
+    );
+    return AccountProfile.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  /// Looks up an account by `acct` handle (`GET /api/v1/accounts/lookup`).
+  Future<AccountProfile> lookupAccount(String acct) async {
+    final cleaned = acct.trim().replaceFirst(RegExp(r'^@'), '');
+    final resp = await _http.get(
+      _uri('/api/v1/accounts/lookup', {'acct': cleaned}),
+      headers: _headers(),
+    );
+    return AccountProfile.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  /// Fetches statuses authored by [accountId] (`GET /api/v1/accounts/:id/statuses`).
+  Future<List<Status>> fetchAccountStatuses(
+    String accountId, {
+    int limit = 20,
+    String? maxId,
+    bool excludeReplies = false,
+    bool onlyMedia = false,
+  }) async {
+    final query = <String, String>{
+      'limit': '$limit',
+      'max_id': ?maxId,
+      if (excludeReplies) 'exclude_replies': 'true',
+      if (onlyMedia) 'only_media': 'true',
+    };
+    final resp = await _http.get(
+      _uri('/api/v1/accounts/$accountId/statuses', query),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(Status.fromMastodonJson)
+        .toList();
+  }
+
+  /// Fetches the authenticated user's relationship with [accountId].
+  Future<AccountRelationship?> fetchRelationship(String accountId) async {
+    final resp = await _http.get(
+      _uri('/api/v1/accounts/relationships', {'id[]': accountId}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    if (data.isEmpty || data.first is! Map<String, dynamic>) return null;
+    return AccountRelationship.fromMastodonJson(
+      data.first as Map<String, dynamic>,
+    );
+  }
+
+  /// Follows [accountId] (`POST /api/v1/accounts/:id/follow`).
+  Future<AccountRelationship> followAccount(String accountId) async {
+    final resp = await _http.post(
+      _uri('/api/v1/accounts/$accountId/follow'),
+      headers: _headers(),
+    );
+    return AccountRelationship.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  /// Unfollows [accountId] (`POST /api/v1/accounts/:id/unfollow`).
+  Future<AccountRelationship> unfollowAccount(String accountId) async {
+    final resp = await _http.post(
+      _uri('/api/v1/accounts/$accountId/unfollow'),
+      headers: _headers(),
+    );
+    return AccountRelationship.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
   /// Fetches notifications for the authenticated account (`GET /api/v1/notifications`).
   Future<List<ActivityNotification>> fetchNotifications({
     int limit = 30,

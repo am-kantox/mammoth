@@ -8,6 +8,7 @@ import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/post_body.dart';
+import 'profile_screen.dart';
 import 'thread_screen.dart';
 
 class _BookmarkEntry {
@@ -225,6 +226,19 @@ class _ToolsScreenState extends State<ToolsScreen>
     );
   }
 
+  void _openProfile(Account? viewer, StatusAccount target) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileScreen(
+          appState: widget.appState,
+          viewerAccount: viewer,
+          initialAccount: target,
+          clientFactory: widget.clientFactory,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -326,36 +340,56 @@ class _ToolsScreenState extends State<ToolsScreen>
                             children: [
                               Row(
                                 children: [
-                                  AccountAvatar(
-                                    name: status.account.effectiveName,
-                                    imageUrl: status.account.avatarUrl,
-                                    radius: 15,
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _openProfile(
+                                      entry.account,
+                                      status.account,
+                                    ),
+                                    child: MouseRegion(
+                                      cursor: SystemMouseCursors.click,
+                                      child: AccountAvatar(
+                                        name: status.account.effectiveName,
+                                        imageUrl: status.account.avatarUrl,
+                                        radius: 15,
+                                      ),
+                                    ),
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          status.account.effectiveName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13.5,
-                                          ),
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => _openProfile(
+                                        entry.account,
+                                        status.account,
+                                      ),
+                                      child: MouseRegion(
+                                        cursor: SystemMouseCursors.click,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              status.account.effectiveName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                            Text(
+                                              '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: palette.textSecondary,
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        Text(
-                                          '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            color: palette.textSecondary,
-                                          ),
-                                        ),
-                                      ],
+                                      ),
                                     ),
                                   ),
                                   IconButton(
@@ -569,9 +603,7 @@ class _ToolsScreenState extends State<ToolsScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          onTap: acct.url.isNotEmpty
-                              ? () => _openUrl(acct.url)
-                              : () => _runSearch(acct.handle),
+                          onTap: () => _openProfile(_searchAccount, acct),
                         ),
                     ],
                     if (result.statuses.isNotEmpty) ...[
@@ -596,21 +628,41 @@ class _ToolsScreenState extends State<ToolsScreen>
                               children: [
                                 Row(
                                   children: [
-                                    AccountAvatar(
-                                      name: status.account.effectiveName,
-                                      imageUrl: status.account.avatarUrl,
-                                      radius: 14,
+                                    GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => _openProfile(
+                                        _searchAccount,
+                                        status.account,
+                                      ),
+                                      child: MouseRegion(
+                                        cursor: SystemMouseCursors.click,
+                                        child: AccountAvatar(
+                                          name: status.account.effectiveName,
+                                          imageUrl: status.account.avatarUrl,
+                                          radius: 14,
+                                        ),
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
-                                      child: Text(
-                                        '${status.account.effectiveName} · ${formatRelativeTime(status.createdAt)}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: palette.textSecondary,
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () => _openProfile(
+                                          _searchAccount,
+                                          status.account,
+                                        ),
+                                        child: MouseRegion(
+                                          cursor: SystemMouseCursors.click,
+                                          child: Text(
+                                            '${status.account.effectiveName} · ${formatRelativeTime(status.createdAt)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: palette.textSecondary,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),

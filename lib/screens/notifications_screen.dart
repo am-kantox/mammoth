@@ -2,11 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/time_formatter.dart';
+import '../models/account.dart';
 import '../models/notification_item.dart';
+import '../models/status.dart';
 import '../state/app_state.dart';
 import '../state/notification_store.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/post_body.dart';
+import 'profile_screen.dart';
 import 'thread_screen.dart';
 
 /// Displays server notifications with an All / Unread switch, mark-all-read,
@@ -36,6 +39,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
+  void _openProfile(Account? owner, StatusAccount target) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileScreen(
+          appState: widget.appState,
+          viewerAccount: owner,
+          initialAccount: target,
+        ),
+      ),
+    );
+  }
+
   Future<void> _onTapNotification(ActivityNotification item) async {
     await widget.store.markReadUpTo(item.id, accountId: item.ownerAccount?.id);
     if (!mounted) return;
@@ -49,6 +64,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ),
       );
+    } else {
+      _openProfile(item.ownerAccount, item.account);
     }
   }
 
@@ -175,6 +192,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                 widget.appState.settings.sanitizeLinks,
                             onTap: () => _onTapNotification(item),
                             onOpenUrl: _openUrl,
+                            onOpenProfile: () =>
+                                _openProfile(item.ownerAccount, item.account),
                           );
                         },
                       ),
@@ -195,6 +214,7 @@ class _NotificationTile extends StatelessWidget {
     required this.sanitizeLinks,
     required this.onTap,
     required this.onOpenUrl,
+    required this.onOpenProfile,
   });
 
   final ActivityNotification item;
@@ -203,6 +223,7 @@ class _NotificationTile extends StatelessWidget {
   final bool sanitizeLinks;
   final VoidCallback onTap;
   final void Function(String url) onOpenUrl;
+  final VoidCallback onOpenProfile;
 
   IconData _typeIcon() {
     switch (item.type) {
@@ -262,31 +283,47 @@ class _NotificationTile extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      AccountAvatar(
-                        name: item.account.effectiveName,
-                        imageUrl: item.account.avatarUrl,
-                        radius: 14,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onOpenProfile,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: AccountAvatar(
+                            name: item.account.effectiveName,
+                            imageUrl: item.account.avatarUrl,
+                            radius: 14,
+                          ),
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onOpenProfile,
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: Text.rich(
                               TextSpan(
-                                text: item.account.effectiveName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                children: [
+                                  TextSpan(
+                                    text: item.account.effectiveName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: ' ${item.actionSummary}',
+                                    style: TextStyle(
+                                      color: palette.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              TextSpan(
-                                text: ' ${item.actionSummary}',
-                                style: TextStyle(color: palette.textSecondary),
-                              ),
-                            ],
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13.5),
+                            ),
                           ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13.5),
                         ),
                       ),
                       const SizedBox(width: 6),
