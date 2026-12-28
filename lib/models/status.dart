@@ -216,6 +216,7 @@ class Status {
     this.favourited = false,
     this.bookmarked = false,
     this.visibility = 'public',
+    this.language,
     this.mediaAttachments = const [],
     this.card,
     this.rebloggedBy,
@@ -237,6 +238,7 @@ class Status {
   final bool favourited;
   final bool bookmarked;
   final String visibility;
+  final String? language;
   final List<MediaAttachment> mediaAttachments;
   final PreviewCard? card;
 
@@ -270,6 +272,7 @@ class Status {
       favourited: favourited ?? this.favourited,
       bookmarked: bookmarked ?? this.bookmarked,
       visibility: visibility,
+      language: language,
       mediaAttachments: mediaAttachments,
       card: card,
       rebloggedBy: rebloggedBy,
@@ -300,6 +303,7 @@ class Status {
         favourited: inner.favourited,
         bookmarked: inner.bookmarked,
         visibility: inner.visibility,
+        language: inner.language,
         mediaAttachments: inner.mediaAttachments,
         card: inner.card,
         rebloggedBy: booster,
@@ -334,6 +338,7 @@ class Status {
       favourited: json['favourited'] as bool? ?? false,
       bookmarked: json['bookmarked'] as bool? ?? false,
       visibility: json['visibility'] as String? ?? 'public',
+      language: json['language'] as String?,
       mediaAttachments: mediaList,
       card: cardJson != null && (cardJson['title'] as String? ?? '').isNotEmpty
           ? PreviewCard.fromMastodonJson(cardJson)

@@ -7,6 +7,7 @@ import '../models/status.dart';
 import '../models/thread_node.dart';
 import '../state/app_state.dart';
 import '../widgets/thread_tree_view.dart';
+import '../widgets/translation_panel.dart';
 import 'compose_screen.dart';
 import 'profile_screen.dart';
 
@@ -181,6 +182,33 @@ class _ThreadScreenState extends State<ThreadScreen> {
     }
   }
 
+  Future<void> _translateStatus(
+    Status status, {
+    bool pickLanguage = false,
+  }) async {
+    final service = widget.appState.translationService;
+    final existing = service.stateFor(status.id);
+    if (!pickLanguage && existing != null && existing.hasOutput) {
+      service.clearTranslation(status.id);
+      return;
+    }
+    var targetLang = widget.appState.settings.translationTargetLanguage;
+    if (pickLanguage) {
+      final chosen = await showTranslationLanguagePicker(
+        context,
+        currentCode: existing?.targetLang ?? targetLang,
+      );
+      if (chosen == null || !mounted) return;
+      targetLang = chosen;
+    }
+    await service.translateStatus(
+      status: status,
+      targetLang: targetLang,
+      settings: widget.appState.settings,
+      account: _effectiveAccount,
+    );
+  }
+
   void _openProfile(StatusAccount target) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -257,6 +285,10 @@ class _ThreadScreenState extends State<ThreadScreen> {
                   onFavourite: _toggleFavourite,
                   onBookmark: _toggleBookmark,
                   onShare: _shareStatus,
+                  onTranslate: (status) => _translateStatus(status),
+                  onTranslatePickLanguage: (status) =>
+                      _translateStatus(status, pickLanguage: true),
+                  translationService: widget.appState.translationService,
                   onOpenUrl: _openUrl,
                   onOpenProfile: _openProfile,
                   onRefresh: widget.isSample ? null : _loadContext,

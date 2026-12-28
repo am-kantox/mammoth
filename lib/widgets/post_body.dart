@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../core/html_text_parser.dart';
 import '../core/link_sanitizer.dart';
 import '../models/status.dart';
+import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
 import 'image_viewer_dialog.dart';
+import 'translation_panel.dart';
 
 /// Renders ActivityPub HTML body text, optional CW/spoiler toggle, media
 /// attachments, and link preview cards with link sanitization.
@@ -16,12 +18,16 @@ class PostBody extends StatefulWidget {
     required this.sanitizeLinks,
     this.onOpenUrl,
     this.fontSize = 14.5,
+    this.translationService,
+    this.onPickTranslationLanguage,
   });
 
   final Status status;
   final bool sanitizeLinks;
   final void Function(String url)? onOpenUrl;
   final double fontSize;
+  final TranslationService? translationService;
+  final VoidCallback? onPickTranslationLanguage;
 
   @override
   State<PostBody> createState() => _PostBodyState();
@@ -80,6 +86,29 @@ class _PostBodyState extends State<PostBody> {
         ],
         if (!hasSpoiler || _spoilerRevealed) ...[
           _buildRichHtml(palette),
+          if (widget.translationService != null)
+            ListenableBuilder(
+              listenable: widget.translationService!,
+              builder: (context, _) {
+                final trState = widget.translationService!.stateFor(
+                  widget.status.id,
+                );
+                if (trState == null || !trState.hasOutput) {
+                  return const SizedBox.shrink();
+                }
+                return PostTranslationPanel(
+                  state: trState,
+                  sanitizeLinks: widget.sanitizeLinks,
+                  fontSize: widget.fontSize,
+                  onOpenUrl: widget.onOpenUrl,
+                  onChangeLanguage:
+                      widget.onPickTranslationLanguage ?? () {},
+                  onDismiss: () => widget.translationService!.clearTranslation(
+                    widget.status.id,
+                  ),
+                );
+              },
+            ),
           if (widget.status.mediaAttachments.isNotEmpty) ...[
             const SizedBox(height: 8),
             _MediaGrid(attachments: widget.status.mediaAttachments),

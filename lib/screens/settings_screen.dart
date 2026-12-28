@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/settings.dart';
+import '../services/translation_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
@@ -20,12 +21,22 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late final UpdateService _updateService;
+  late final TextEditingController _endpointController;
   bool _checkingUpdate = false;
 
   @override
   void initState() {
     super.initState();
     _updateService = widget.updateService ?? UpdateService();
+    _endpointController = TextEditingController(
+      text: widget.appState.settings.localTranslationEndpoint,
+    );
+  }
+
+  @override
+  void dispose() {
+    _endpointController.dispose();
+    super.dispose();
   }
 
   Future<void> _checkNow() async {
@@ -207,6 +218,90 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               appState.setThreadLineStyle(set.first),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Translation',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<TranslationMode>(
+                          key: const Key('setting_translation_mode'),
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: TranslationMode.localFirst,
+                              label: Text('Local first'),
+                            ),
+                            ButtonSegment(
+                              value: TranslationMode.localOnly,
+                              label: Text('Local only'),
+                            ),
+                            ButtonSegment(
+                              value: TranslationMode.instance,
+                              label: Text('Instance'),
+                            ),
+                          ],
+                          selected: {settings.translationMode},
+                          onSelectionChanged: (set) =>
+                              appState.setTranslationMode(set.first),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        key: const Key('setting_translation_lang'),
+                        initialValue:
+                            kTranslationLanguages.any(
+                              (l) => l.code == settings.translationTargetLanguage,
+                            )
+                            ? settings.translationTargetLanguage
+                            : 'en',
+                        decoration: const InputDecoration(
+                          labelText: 'Default target language',
+                          isDense: true,
+                        ),
+                        items: [
+                          for (final lang in kTranslationLanguages)
+                            DropdownMenuItem(
+                              value: lang.code,
+                              child: Text(lang.displayLabel),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            appState.setTranslationTargetLanguage(value);
+                          }
+                        },
+                      ),
+                      if (settings.translationMode !=
+                          TranslationMode.instance) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          key: const Key('setting_translation_endpoint'),
+                          controller: _endpointController,
+                          decoration: const InputDecoration(
+                            labelText: 'Local endpoint (LibreTranslate / Ollama)',
+                            hintText: 'http://127.0.0.1:5000',
+                            isDense: true,
+                          ),
+                          onSubmitted: appState.setLocalTranslationEndpoint,
+                          onChanged: appState.setLocalTranslationEndpoint,
+                        ),
+                      ],
                     ],
                   ),
                 ),

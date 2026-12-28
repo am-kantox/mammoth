@@ -7,11 +7,13 @@ import '../core/time_formatter.dart';
 import '../models/account.dart';
 import '../models/status.dart';
 import '../services/mastodon_client.dart';
+import '../services/translation_service.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/image_viewer_dialog.dart';
 import '../widgets/post_body.dart';
 import '../widgets/thread_post_tile.dart';
+import '../widgets/translation_panel.dart';
 import 'compose_screen.dart';
 import 'thread_screen.dart';
 
@@ -339,6 +341,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ).showSnackBar(SnackBar(content: Text('Copied clean link: $clean')));
   }
 
+  Future<void> _translateStatus(
+    Status status, {
+    bool pickLanguage = false,
+  }) async {
+    final service = widget.appState.translationService;
+    final existing = service.stateFor(status.id);
+    if (!pickLanguage && existing != null && existing.hasOutput) {
+      service.clearTranslation(status.id);
+      return;
+    }
+    var targetLang = widget.appState.settings.translationTargetLanguage;
+    if (pickLanguage) {
+      final chosen = await showTranslationLanguagePicker(
+        context,
+        currentCode: existing?.targetLang ?? targetLang,
+      );
+      if (chosen == null || !mounted) return;
+      targetLang = chosen;
+    }
+    await service.translateStatus(
+      status: status,
+      targetLang: targetLang,
+      settings: widget.appState.settings,
+      account: _effectiveViewer,
+    );
+  }
+
   void _openThread(Status status) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -507,6 +536,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           onFavourite: () => _toggleFavourite(status),
                           onBookmark: () => _toggleBookmark(status),
                           onShare: () => _shareStatus(status),
+                          onTranslate: () => _translateStatus(status),
+                          onTranslatePickLanguage: () =>
+                              _translateStatus(status, pickLanguage: true),
+                          translationService:
+                              widget.appState.translationService,
                           onOpenUrl: _openUrl,
                         ),
                         const Divider(height: 1),
@@ -843,6 +877,9 @@ class _ProfileStatusTile extends StatelessWidget {
     this.onFavourite,
     this.onBookmark,
     this.onShare,
+    this.onTranslate,
+    this.onTranslatePickLanguage,
+    this.translationService,
     this.onOpenUrl,
   });
 
@@ -855,6 +892,9 @@ class _ProfileStatusTile extends StatelessWidget {
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
   final VoidCallback? onShare;
+  final VoidCallback? onTranslate;
+  final VoidCallback? onTranslatePickLanguage;
+  final TranslationService? translationService;
   final void Function(String url)? onOpenUrl;
 
   @override
@@ -931,6 +971,8 @@ class _ProfileStatusTile extends StatelessWidget {
               status: status,
               sanitizeLinks: sanitizeLinks,
               onOpenUrl: onOpenUrl,
+              translationService: translationService,
+              onPickTranslationLanguage: onTranslatePickLanguage,
             ),
             const SizedBox(height: 6),
             PostActionBar(
@@ -939,6 +981,10 @@ class _ProfileStatusTile extends StatelessWidget {
               onBoost: onBoost,
               onFavourite: onFavourite,
               onBookmark: onBookmark,
+              onTranslate: onTranslate,
+              onTranslatePickLanguage: onTranslatePickLanguage,
+              isTranslated:
+                  translationService?.stateFor(status.id)?.hasOutput ?? false,
               onShare: onShare,
             ),
           ],

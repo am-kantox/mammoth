@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/time_formatter.dart';
 import '../models/status.dart';
 import '../models/thread_node.dart';
+import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
 import 'post_body.dart';
 
@@ -28,6 +29,9 @@ class ThreadPostTile extends StatelessWidget {
     this.onFavourite,
     this.onBookmark,
     this.onShare,
+    this.onTranslate,
+    this.onTranslatePickLanguage,
+    this.translationService,
     this.onOpenUrl,
     this.onOpenProfile,
   });
@@ -43,6 +47,9 @@ class ThreadPostTile extends StatelessWidget {
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
   final VoidCallback? onShare;
+  final VoidCallback? onTranslate;
+  final VoidCallback? onTranslatePickLanguage;
+  final TranslationService? translationService;
   final void Function(String url)? onOpenUrl;
   final void Function(StatusAccount account)? onOpenProfile;
 
@@ -94,6 +101,8 @@ class ThreadPostTile extends StatelessWidget {
                     status: status,
                     sanitizeLinks: sanitizeLinks,
                     onOpenUrl: onOpenUrl,
+                    translationService: translationService,
+                    onPickTranslationLanguage: onTranslatePickLanguage,
                   ),
                   const SizedBox(height: 6),
                   PostActionBar(
@@ -102,6 +111,11 @@ class ThreadPostTile extends StatelessWidget {
                     onBoost: onBoost,
                     onFavourite: onFavourite,
                     onBookmark: onBookmark,
+                    onTranslate: onTranslate,
+                    onTranslatePickLanguage: onTranslatePickLanguage,
+                    isTranslated:
+                        translationService?.stateFor(status.id)?.hasOutput ??
+                        false,
                     onShare: onShare,
                   ),
                   if (isCollapsed && node.hasChildren) ...[
@@ -371,7 +385,7 @@ class _CollapsedRepliesBanner extends StatelessWidget {
   }
 }
 
-/// Shared 5-action bar (Reply, Boost, Favourite, Bookmark, Share).
+/// Shared action bar (Reply, Boost, Favourite, Bookmark, Translate, Share).
 class PostActionBar extends StatelessWidget {
   const PostActionBar({
     super.key,
@@ -380,6 +394,9 @@ class PostActionBar extends StatelessWidget {
     this.onBoost,
     this.onFavourite,
     this.onBookmark,
+    this.onTranslate,
+    this.onTranslatePickLanguage,
+    this.isTranslated = false,
     this.onShare,
   });
 
@@ -388,6 +405,9 @@ class PostActionBar extends StatelessWidget {
   final VoidCallback? onBoost;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
+  final VoidCallback? onTranslate;
+  final VoidCallback? onTranslatePickLanguage;
+  final bool isTranslated;
   final VoidCallback? onShare;
 
   @override
@@ -427,6 +447,17 @@ class PostActionBar extends StatelessWidget {
           color: status.bookmarked ? palette.bookmark : palette.textSecondary,
           onTap: onBookmark,
         ),
+        if (onTranslate != null || onTranslatePickLanguage != null)
+          Tooltip(
+            message: 'Translate (hold to choose language)',
+            child: _ActionIconButton(
+              key: Key('translate_button_${status.id}'),
+              icon: Icons.translate_rounded,
+              color: isTranslated ? palette.accent : palette.textSecondary,
+              onTap: onTranslate ?? onTranslatePickLanguage,
+              onLongPress: onTranslatePickLanguage,
+            ),
+          ),
         _ActionIconButton(
           icon: Icons.ios_share_rounded,
           color: palette.textSecondary,
@@ -439,22 +470,26 @@ class PostActionBar extends StatelessWidget {
 
 class _ActionIconButton extends StatelessWidget {
   const _ActionIconButton({
+    super.key,
     required this.icon,
     required this.color,
     this.count = 0,
     this.onTap,
+    this.onLongPress,
   });
 
   final IconData icon;
   final Color color;
   final int count;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       borderRadius: BorderRadius.circular(20),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Row(

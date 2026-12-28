@@ -13,6 +13,7 @@ import '../state/feed_read_tracker.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/feed_thread_card.dart';
 import '../widgets/post_body.dart';
+import '../widgets/translation_panel.dart';
 import 'add_account_screen.dart';
 import 'compose_screen.dart';
 import 'profile_screen.dart';
@@ -748,6 +749,34 @@ class TimelineScreenState extends State<TimelineScreen>
     );
   }
 
+  Future<void> _translateStatus(
+    Account account,
+    Status status, {
+    bool pickLanguage = false,
+  }) async {
+    final service = widget.appState.translationService;
+    final existing = service.stateFor(status.id);
+    if (!pickLanguage && existing != null && existing.hasOutput) {
+      service.clearTranslation(status.id);
+      return;
+    }
+    var targetLang = widget.appState.settings.translationTargetLanguage;
+    if (pickLanguage) {
+      final chosen = await showTranslationLanguagePicker(
+        context,
+        currentCode: existing?.targetLang ?? targetLang,
+      );
+      if (chosen == null || !mounted) return;
+      targetLang = chosen;
+    }
+    await service.translateStatus(
+      status: status,
+      targetLang: targetLang,
+      settings: widget.appState.settings,
+      account: account,
+    );
+  }
+
   void _openProfile(Account account, StatusAccount target) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -891,6 +920,10 @@ class TimelineScreenState extends State<TimelineScreen>
             _toggleBookmark(owner, status);
           },
           onShare: _shareStatus,
+          onTranslate: (status) => _translateStatus(owner, status),
+          onTranslatePickLanguage: (status) =>
+              _translateStatus(owner, status, pickLanguage: true),
+          translationService: widget.appState.translationService,
           onOpenUrl: _openUrl,
           onOpenProfile: (acct) => _openProfile(owner, acct),
         ),

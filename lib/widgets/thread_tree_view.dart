@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/time_formatter.dart';
 import '../models/status.dart';
 import '../models/thread_node.dart';
+import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
 import 'post_body.dart';
 import 'thread_post_tile.dart';
@@ -24,6 +25,9 @@ class ThreadTreeView extends StatefulWidget {
     this.onFavourite,
     this.onBookmark,
     this.onShare,
+    this.onTranslate,
+    this.onTranslatePickLanguage,
+    this.translationService,
     this.onOpenUrl,
     this.onOpenProfile,
     this.onSelectStatus,
@@ -39,6 +43,9 @@ class ThreadTreeView extends StatefulWidget {
   final void Function(Status status)? onFavourite;
   final void Function(Status status)? onBookmark;
   final void Function(Status status)? onShare;
+  final void Function(Status status)? onTranslate;
+  final void Function(Status status)? onTranslatePickLanguage;
+  final TranslationService? translationService;
   final void Function(String url)? onOpenUrl;
   final void Function(StatusAccount account)? onOpenProfile;
   final void Function(Status status)? onSelectStatus;
@@ -142,6 +149,13 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
             onShare: widget.onShare == null
                 ? null
                 : () => widget.onShare!(focal),
+            onTranslate: widget.onTranslate == null
+                ? null
+                : () => widget.onTranslate!(focal),
+            onTranslatePickLanguage: widget.onTranslatePickLanguage == null
+                ? null
+                : () => widget.onTranslatePickLanguage!(focal),
+            translationService: widget.translationService,
             onOpenUrl: widget.onOpenUrl,
             onOpenProfile: widget.onOpenProfile,
           ),
@@ -175,6 +189,13 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
                 onShare: widget.onShare == null
                     ? null
                     : () => widget.onShare!(node.status),
+                onTranslate: widget.onTranslate == null
+                    ? null
+                    : () => widget.onTranslate!(node.status),
+                onTranslatePickLanguage: widget.onTranslatePickLanguage == null
+                    ? null
+                    : () => widget.onTranslatePickLanguage!(node.status),
+                translationService: widget.translationService,
                 onOpenUrl: widget.onOpenUrl,
                 onOpenProfile: widget.onOpenProfile,
               );
@@ -313,6 +334,9 @@ class _FocalPostCard extends StatelessWidget {
     this.onFavourite,
     this.onBookmark,
     this.onShare,
+    this.onTranslate,
+    this.onTranslatePickLanguage,
+    this.translationService,
     this.onOpenUrl,
     this.onOpenProfile,
   });
@@ -324,6 +348,9 @@ class _FocalPostCard extends StatelessWidget {
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
   final VoidCallback? onShare;
+  final VoidCallback? onTranslate;
+  final VoidCallback? onTranslatePickLanguage;
+  final TranslationService? translationService;
   final void Function(String url)? onOpenUrl;
   final void Function(StatusAccount account)? onOpenProfile;
 
@@ -396,6 +423,8 @@ class _FocalPostCard extends StatelessWidget {
             sanitizeLinks: sanitizeLinks,
             onOpenUrl: onOpenUrl,
             fontSize: 15.5,
+            translationService: translationService,
+            onPickTranslationLanguage: onTranslatePickLanguage,
           ),
           const SizedBox(height: 10),
           const Divider(),
@@ -405,6 +434,10 @@ class _FocalPostCard extends StatelessWidget {
             onBoost: onBoost,
             onFavourite: onFavourite,
             onBookmark: onBookmark,
+            onTranslate: onTranslate,
+            onTranslatePickLanguage: onTranslatePickLanguage,
+            isTranslated:
+                translationService?.stateFor(status.id)?.hasOutput ?? false,
             onShare: onShare,
           ),
           const Divider(),

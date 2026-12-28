@@ -469,6 +469,23 @@ class MastodonClient {
     );
   }
 
+  /// Translates a status using the instance's `/api/v1/statuses/:id/translate`
+  /// endpoint (Mastodon 4.0+).
+  Future<({String contentHtml, String? detectedSourceLanguage, String provider})>
+  translateStatus(String statusId, {required String targetLang}) async {
+    final resp = await _http.post(
+      _uri('/api/v1/statuses/$statusId/translate'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({'lang': targetLang}),
+    );
+    final data = _decodeResponse(resp) as Map<String, dynamic>;
+    return (
+      contentHtml: data['content'] as String? ?? '',
+      detectedSourceLanguage: data['detected_source_language'] as String?,
+      provider: data['provider'] as String? ?? Uri.parse(instanceUrl).host,
+    );
+  }
+
   /// Fetches notifications for the authenticated account (`GET /api/v1/notifications`).
   Future<List<ActivityNotification>> fetchNotifications({
     int limit = 30,

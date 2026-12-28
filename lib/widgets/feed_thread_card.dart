@@ -4,6 +4,7 @@ import '../core/time_formatter.dart';
 import '../models/feed_thread_group.dart';
 import '../models/status.dart';
 import '../models/thread_node.dart';
+import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
 import 'post_body.dart';
 import 'thread_post_tile.dart';
@@ -26,6 +27,9 @@ class FeedThreadCard extends StatefulWidget {
     this.onFavourite,
     this.onBookmark,
     this.onShare,
+    this.onTranslate,
+    this.onTranslatePickLanguage,
+    this.translationService,
     this.onOpenUrl,
     this.onOpenProfile,
   });
@@ -42,6 +46,9 @@ class FeedThreadCard extends StatefulWidget {
   final void Function(Status status)? onFavourite;
   final void Function(Status status)? onBookmark;
   final void Function(Status status)? onShare;
+  final void Function(Status status)? onTranslate;
+  final void Function(Status status)? onTranslatePickLanguage;
+  final TranslationService? translationService;
   final void Function(String url)? onOpenUrl;
   final void Function(StatusAccount account)? onOpenProfile;
 
@@ -144,6 +151,13 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
               onShare: widget.onShare == null
                   ? null
                   : () => widget.onShare!(visible.node.status),
+              onTranslate: widget.onTranslate == null
+                  ? null
+                  : () => widget.onTranslate!(visible.node.status),
+              onTranslatePickLanguage: widget.onTranslatePickLanguage == null
+                  ? null
+                  : () => widget.onTranslatePickLanguage!(visible.node.status),
+              translationService: widget.translationService,
               onOpenUrl: widget.onOpenUrl,
               onOpenProfile: widget.onOpenProfile,
             ),
@@ -307,6 +321,9 @@ class _FeedNodeRow extends StatelessWidget {
     this.onFavourite,
     this.onBookmark,
     this.onShare,
+    this.onTranslate,
+    this.onTranslatePickLanguage,
+    this.translationService,
     this.onOpenUrl,
     this.onOpenProfile,
   });
@@ -322,6 +339,9 @@ class _FeedNodeRow extends StatelessWidget {
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
   final VoidCallback? onShare;
+  final VoidCallback? onTranslate;
+  final VoidCallback? onTranslatePickLanguage;
+  final TranslationService? translationService;
   final void Function(String url)? onOpenUrl;
   final void Function(StatusAccount account)? onOpenProfile;
 
@@ -487,6 +507,8 @@ class _FeedNodeRow extends StatelessWidget {
               status: status,
               sanitizeLinks: sanitizeLinks,
               onOpenUrl: onOpenUrl,
+              translationService: translationService,
+              onPickTranslationLanguage: onTranslatePickLanguage,
             ),
             const SizedBox(height: 6),
             PostActionBar(
@@ -495,6 +517,10 @@ class _FeedNodeRow extends StatelessWidget {
               onBoost: onBoost,
               onFavourite: onFavourite,
               onBookmark: onBookmark,
+              onTranslate: onTranslate,
+              onTranslatePickLanguage: onTranslatePickLanguage,
+              isTranslated:
+                  translationService?.stateFor(status.id)?.hasOutput ?? false,
               onShare: onShare,
             ),
           ],

@@ -7,13 +7,17 @@ import '../models/status.dart';
 import '../services/amic_client.dart';
 import '../services/mastodon_client.dart';
 import '../services/storage_service.dart';
+import '../services/translation_service.dart';
 
 /// Central application state managing spartan settings, multi-account list,
 /// active account switching, and API clients.
 class AppState extends ChangeNotifier {
-  AppState({StorageService? storage}) : _storage = storage ?? StorageService();
+  AppState({StorageService? storage, TranslationService? translationService})
+    : _storage = storage ?? StorageService(),
+      translationService = translationService ?? TranslationService();
 
   final StorageService _storage;
+  final TranslationService translationService;
 
   SpartanSettings _settings = const SpartanSettings();
   List<Account> _accounts = [];
@@ -124,6 +128,24 @@ class AppState extends ChangeNotifier {
 
   Future<void> setThreadLineStyle(ThreadLineStyle value) async {
     _settings = _settings.copyWith(threadLineStyle: value);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
+  Future<void> setTranslationMode(TranslationMode value) async {
+    _settings = _settings.copyWith(translationMode: value);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
+  Future<void> setTranslationTargetLanguage(String code) async {
+    _settings = _settings.copyWith(translationTargetLanguage: code);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
+  Future<void> setLocalTranslationEndpoint(String url) async {
+    _settings = _settings.copyWith(localTranslationEndpoint: url.trim());
     notifyListeners();
     await _storage.saveSettings(_settings);
   }

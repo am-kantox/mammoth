@@ -1,6 +1,18 @@
 /// Application theme preference.
 enum AppThemeMode { dark, light, system }
 
+/// Local-first toot translation strategy.
+enum TranslationMode {
+  /// Try local endpoint first, then fall back to the Mastodon instance API.
+  localFirst,
+
+  /// Strictly local endpoint only (never sends toot text to remote servers).
+  localOnly,
+
+  /// Use the Mastodon instance's built-in `/api/v1/statuses/:id/translate`.
+  instance,
+}
+
 /// Visual style for vertical thread nesting lines.
 enum ThreadLineStyle {
   /// Monochrome black-and-white / neutral grey lines (default).
@@ -39,6 +51,9 @@ class SpartanSettings {
     this.themeMode = AppThemeMode.dark,
     this.accentColorValue = 0xFF59C98E,
     this.threadLineStyle = ThreadLineStyle.monochrome,
+    this.translationMode = TranslationMode.localFirst,
+    this.translationTargetLanguage = 'en',
+    this.localTranslationEndpoint = 'http://127.0.0.1:5000',
   });
 
   /// Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, ...)
@@ -57,12 +72,24 @@ class SpartanSettings {
   /// Thread nesting line style (default: monochrome black-and-white).
   final ThreadLineStyle threadLineStyle;
 
+  /// Local-first translation backend preference.
+  final TranslationMode translationMode;
+
+  /// Default target ISO 639-1 language code for toot translations.
+  final String translationTargetLanguage;
+
+  /// Local LibreTranslate / Ollama endpoint URL (default `http://127.0.0.1:5000`).
+  final String localTranslationEndpoint;
+
   SpartanSettings copyWith({
     bool? sanitizeLinks,
     bool? stripExif,
     AppThemeMode? themeMode,
     int? accentColorValue,
     ThreadLineStyle? threadLineStyle,
+    TranslationMode? translationMode,
+    String? translationTargetLanguage,
+    String? localTranslationEndpoint,
   }) {
     return SpartanSettings(
       sanitizeLinks: sanitizeLinks ?? this.sanitizeLinks,
@@ -70,6 +97,11 @@ class SpartanSettings {
       themeMode: themeMode ?? this.themeMode,
       accentColorValue: accentColorValue ?? this.accentColorValue,
       threadLineStyle: threadLineStyle ?? this.threadLineStyle,
+      translationMode: translationMode ?? this.translationMode,
+      translationTargetLanguage:
+          translationTargetLanguage ?? this.translationTargetLanguage,
+      localTranslationEndpoint:
+          localTranslationEndpoint ?? this.localTranslationEndpoint,
     );
   }
 
@@ -79,6 +111,9 @@ class SpartanSettings {
     'themeMode': themeMode.name,
     'accentColorValue': accentColorValue,
     'threadLineStyle': threadLineStyle.name,
+    'translationMode': translationMode.name,
+    'translationTargetLanguage': translationTargetLanguage,
+    'localTranslationEndpoint': localTranslationEndpoint,
   };
 
   factory SpartanSettings.fromJson(Map<String, dynamic> json) {
@@ -95,6 +130,15 @@ class SpartanSettings {
         (s) => s.name == json['threadLineStyle'],
         orElse: () => ThreadLineStyle.monochrome,
       ),
+      translationMode: TranslationMode.values.firstWhere(
+        (m) => m.name == json['translationMode'],
+        orElse: () => TranslationMode.localFirst,
+      ),
+      translationTargetLanguage:
+          json['translationTargetLanguage'] as String? ?? 'en',
+      localTranslationEndpoint:
+          json['localTranslationEndpoint'] as String? ??
+          'http://127.0.0.1:5000',
     );
   }
 }
