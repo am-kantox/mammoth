@@ -19,117 +19,184 @@ class AccountSwitcherSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MammothPalette.of(context);
-    final accounts = appState.accounts;
-    final activeId = appState.activeAccount?.id;
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final palette = MammothPalette.of(context);
+        final accounts = appState.accounts;
+        final activeId = appState.activeAccount?.id;
+        final isSingleAccount = accounts.length <= 1;
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Accounts',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    onAddAccount();
-                  },
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Add account'),
-                ),
-              ],
-            ),
-            const Divider(),
-            if (accounts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Text(
-                  'No accounts connected yet. Connect Mastodon.social, Mastodon.ml, Infosec.exchange, or Amic.',
-                  style: TextStyle(color: MammothColors.textSecondary),
-                ),
-              )
-            else
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: accounts.length,
-                  itemBuilder: (context, index) {
-                    final account = accounts[index];
-                    final selected = account.id == activeId;
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: AccountAvatar(
-                        name: account.displayName.isNotEmpty
-                            ? account.displayName
-                            : account.username,
-                        imageUrl: account.avatarUrl,
-                        radius: 20,
+                Row(
+                  children: [
+                    const Text(
+                      'Accounts',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
                       ),
-                      title: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              account.displayName.isNotEmpty
-                                  ? account.displayName
-                                  : account.username,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+                    ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        onAddAccount();
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add account'),
+                    ),
+                  ],
+                ),
+                const Divider(),
+                if (accounts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      'No accounts connected yet. Connect Mastodon.social, Mastodon.ml, Infosec.exchange, or Amic.',
+                      style: TextStyle(color: palette.textSecondary),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: accounts.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final account = accounts[index];
+                        final selected = account.id == activeId;
+                        final showInFeed = isSingleAccount
+                            ? true
+                            : account.showInMainFeed;
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              leading: AccountAvatar(
+                                name: account.displayName.isNotEmpty
+                                    ? account.displayName
+                                    : account.username,
+                                imageUrl: account.avatarUrl,
+                                radius: 20,
+                              ),
+                              title: Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    margin: const EdgeInsets.only(right: 6),
+                                    decoration: BoxDecoration(
+                                      color: Color(account.ribbonColorValue),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  Flexible(
+                                    child: Text(
+                                      account.displayName.isNotEmpty
+                                          ? account.displayName
+                                          : account.username,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  _KindBadge(kind: account.kind),
+                                ],
+                              ),
+                              subtitle: Text(
+                                account.isReadOnly
+                                    ? '${account.host} (browse only)'
+                                    : account.fullHandle,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (selected)
+                                    Icon(
+                                      Icons.check_circle_rounded,
+                                      color: palette.accent,
+                                      size: 20,
+                                    ),
+                                  IconButton(
+                                    tooltip: 'Remove account',
+                                    icon: Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 19,
+                                      color: palette.textSecondary,
+                                    ),
+                                    onPressed: () =>
+                                        appState.removeAccount(account.id),
+                                  ),
+                                ],
+                              ),
+                              onTap: () async {
+                                await appState.switchAccount(account.id);
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                }
+                              },
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(56, 0, 4, 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      isSingleAccount
+                                          ? 'Show in main feed (always on)'
+                                          : 'Show in main feed',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: palette.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  Transform.scale(
+                                    scale: 0.82,
+                                    alignment: Alignment.centerRight,
+                                    child: Switch(
+                                      key: Key(
+                                        'account_show_in_feed_${account.id}',
+                                      ),
+                                      value: showInFeed,
+                                      onChanged: isSingleAccount
+                                          ? null
+                                          : (v) => appState
+                                                .setAccountShowInMainFeed(
+                                                  account.id,
+                                                  v,
+                                                ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          _KindBadge(kind: account.kind),
-                        ],
-                      ),
-                      subtitle: Text(
-                        account.isReadOnly
-                            ? '${account.host} (browse only)'
-                            : account.fullHandle,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: MammothColors.textSecondary,
-                        ),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (selected)
-                            Icon(
-                              Icons.check_circle_rounded,
-                              color: palette.accent,
-                              size: 20,
-                            ),
-                          IconButton(
-                            tooltip: 'Remove account',
-                            icon: const Icon(
-                              Icons.delete_outline_rounded,
-                              size: 19,
-                              color: MammothColors.textSecondary,
-                            ),
-                            onPressed: () => appState.removeAccount(account.id),
-                          ),
-                        ],
-                      ),
-                      onTap: () async {
-                        await appState.switchAccount(account.id);
-                        if (context.mounted) Navigator.of(context).pop();
+                          ],
+                        );
                       },
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

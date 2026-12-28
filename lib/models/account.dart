@@ -61,6 +61,7 @@ class Account {
     this.clientId,
     this.clientSecret,
     this.isReadOnly = false,
+    this.showInMainFeed = true,
   });
 
   /// Unique local account identifier (e.g. `mastodon:alice@mastodon.social`).
@@ -92,6 +93,9 @@ class Account {
   /// True for guest/browse-only Mastodon instances without OAuth token.
   final bool isReadOnly;
 
+  /// Whether this account's posts appear in the unified main feed (default true).
+  final bool showInMainFeed;
+
   String get host {
     final uri = Uri.tryParse(instanceUrl);
     return uri?.host.isNotEmpty == true ? uri!.host : instanceUrl;
@@ -107,6 +111,23 @@ class Account {
   /// Best ActivityPub handle or URI to query Amic discovery with.
   String get amicIdentity => actorId.isNotEmpty ? actorId : fullHandle;
 
+  /// Deterministic ARGB ribbon color for distinguishing accounts in the unified feed.
+  int get ribbonColorValue {
+    const palette = [
+      0xFF59C98E, // emerald
+      0xFF4CA6D9, // cobalt
+      0xFFE89A3C, // amber
+      0xFFE06C75, // coral
+      0xFF9B87F5, // violet
+      0xFFE879A9, // rose
+    ];
+    var hash = 0;
+    for (final unit in id.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7FFFFFFF;
+    }
+    return palette[hash % palette.length];
+  }
+
   Account copyWith({
     String? displayName,
     String? avatarUrl,
@@ -115,6 +136,7 @@ class Account {
     String? sessionCookie,
     String? csrfToken,
     bool? isReadOnly,
+    bool? showInMainFeed,
   }) {
     return Account(
       id: id,
@@ -131,6 +153,7 @@ class Account {
       clientId: clientId,
       clientSecret: clientSecret,
       isReadOnly: isReadOnly ?? this.isReadOnly,
+      showInMainFeed: showInMainFeed ?? this.showInMainFeed,
     );
   }
 
@@ -149,6 +172,7 @@ class Account {
     'clientId': clientId,
     'clientSecret': clientSecret,
     'isReadOnly': isReadOnly,
+    'showInMainFeed': showInMainFeed,
   };
 
   factory Account.fromJson(Map<String, dynamic> json) {
@@ -170,6 +194,7 @@ class Account {
       clientId: json['clientId'] as String?,
       clientSecret: json['clientSecret'] as String?,
       isReadOnly: json['isReadOnly'] as bool? ?? false,
+      showInMainFeed: json['showInMainFeed'] as bool? ?? true,
     );
   }
 }

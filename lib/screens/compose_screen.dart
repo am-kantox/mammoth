@@ -31,11 +31,15 @@ class ComposeScreen extends StatefulWidget {
   const ComposeScreen({
     super.key,
     required this.appState,
+    this.account,
     this.replyTo,
     this.readClipboardImage,
   });
 
   final AppState appState;
+
+  /// Account to publish from (defaults to `appState.activeAccount`).
+  final Account? account;
   final Status? replyTo;
 
   /// Optional override for reading an image from the clipboard (useful in tests).
@@ -107,8 +111,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
     _attachPhotoBytes(filename: image.filename, bytes: image.bytes);
   }
 
+  Account? get _effectiveAccount =>
+      widget.account ?? widget.appState.activeAccount;
+
   Future<void> _publish() async {
-    final account = widget.appState.activeAccount;
+    final account = _effectiveAccount;
     final rawText = _textController.text.trim();
     if (rawText.isEmpty) return;
 
@@ -127,14 +134,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
     try {
       final sanitize = widget.appState.settings.sanitizeLinks;
       if (account.kind == ServerKind.amic) {
-        final client = widget.appState.createAmicClient();
+        final client = widget.appState.createAmicClientFor(account);
         try {
           await client.publishNote(content: rawText, sanitizeLinks: sanitize);
         } finally {
           client.close();
         }
       } else {
-        final client = widget.appState.createMastodonClient();
+        final client = widget.appState.createMastodonClientFor(account);
         try {
           final mediaIds = <String>[];
           for (final photo in _photos) {
@@ -168,7 +175,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final account = widget.appState.activeAccount;
+    final account = _effectiveAccount;
     final isAmic = account?.kind == ServerKind.amic;
     final sanitize = widget.appState.settings.sanitizeLinks;
     final raw = _textController.text;
@@ -204,12 +211,25 @@ class _ComposeScreenState extends State<ComposeScreen> {
           if (account != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                'Posting as ${account.fullHandle}',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: MammothColors.textSecondary,
-                ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.only(right: 6),
+                    decoration: BoxDecoration(
+                      color: Color(account.ribbonColorValue),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  Text(
+                    '${widget.replyTo != null ? "Replying" : "Posting"} as ${account.fullHandle}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: MammothPalette.of(context).textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
           if (_error != null) ...[

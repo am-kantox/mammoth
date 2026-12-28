@@ -16,12 +16,16 @@ class ThreadScreen extends StatefulWidget {
     super.key,
     required this.appState,
     required this.focalStatus,
+    this.account,
     this.initialContext,
     this.isSample = false,
   });
 
   final AppState appState;
   final Status focalStatus;
+
+  /// Specific account that owns this thread view (defaults to `appState.activeAccount`).
+  final Account? account;
   final StatusContext? initialContext;
   final bool isSample;
 
@@ -48,15 +52,18 @@ class _ThreadScreenState extends State<ThreadScreen> {
     }
   }
 
+  Account? get _effectiveAccount =>
+      widget.account ?? widget.appState.activeAccount;
+
   Future<void> _loadContext() async {
-    final active = widget.appState.activeAccount;
+    final active = _effectiveAccount;
     if (active == null || active.kind != ServerKind.mastodon) return;
 
     setState(() {
       _loading = true;
       _error = null;
     });
-    final client = widget.appState.createMastodonClient();
+    final client = widget.appState.createMastodonClientFor(active);
     try {
       final ctx = await client.fetchStatusContext(_focalStatus.id);
       if (mounted) {
@@ -97,13 +104,13 @@ class _ThreadScreenState extends State<ThreadScreen> {
       );
       return;
     }
-    final active = widget.appState.activeAccount;
+    final active = _effectiveAccount;
     if (active == null ||
         active.isReadOnly ||
         active.kind != ServerKind.mastodon) {
       return;
     }
-    final client = widget.appState.createMastodonClient();
+    final client = widget.appState.createMastodonClientFor(active);
     try {
       final updated = await client.toggleFavourite(status);
       _replaceStatusInMemory(updated);
@@ -122,13 +129,13 @@ class _ThreadScreenState extends State<ThreadScreen> {
       );
       return;
     }
-    final active = widget.appState.activeAccount;
+    final active = _effectiveAccount;
     if (active == null ||
         active.isReadOnly ||
         active.kind != ServerKind.mastodon) {
       return;
     }
-    final client = widget.appState.createMastodonClient();
+    final client = widget.appState.createMastodonClientFor(active);
     try {
       final updated = await client.toggleReblog(status);
       _replaceStatusInMemory(updated);
@@ -142,13 +149,13 @@ class _ThreadScreenState extends State<ThreadScreen> {
       _replaceStatusInMemory(status.copyWith(bookmarked: !status.bookmarked));
       return;
     }
-    final active = widget.appState.activeAccount;
+    final active = _effectiveAccount;
     if (active == null ||
         active.isReadOnly ||
         active.kind != ServerKind.mastodon) {
       return;
     }
-    final client = widget.appState.createMastodonClient();
+    final client = widget.appState.createMastodonClientFor(active);
     try {
       final updated = await client.toggleBookmark(status);
       _replaceStatusInMemory(updated);
@@ -176,8 +183,11 @@ class _ThreadScreenState extends State<ThreadScreen> {
   Future<void> _openReply(Status target) async {
     final posted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            ComposeScreen(appState: widget.appState, replyTo: target),
+        builder: (_) => ComposeScreen(
+          appState: widget.appState,
+          account: _effectiveAccount,
+          replyTo: target,
+        ),
       ),
     );
     if (posted == true && !widget.isSample) {
@@ -188,7 +198,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
   @override
   Widget build(BuildContext context) {
     final tree = buildThreadTree(focalStatus: _focalStatus, context: _context);
-    final active = widget.appState.activeAccount;
+    final active = _effectiveAccount;
 
     return ListenableBuilder(
       listenable: widget.appState,
@@ -242,6 +252,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
                       MaterialPageRoute(
                         builder: (_) => ThreadScreen(
                           appState: widget.appState,
+                          account: _effectiveAccount,
                           focalStatus: status,
                           initialContext: widget.isSample ? _context : null,
                           isSample: widget.isSample,

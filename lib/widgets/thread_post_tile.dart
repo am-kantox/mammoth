@@ -368,8 +368,8 @@ class PostActionBar extends StatelessWidget {
         ),
         _ActionIconButton(
           icon: status.favourited
-              ? Icons.star_rounded
-              : Icons.star_outline_rounded,
+              ? Icons.favorite_rounded
+              : Icons.favorite_outline_rounded,
           count: status.favouritesCount,
           color: status.favourited ? palette.star : palette.textSecondary,
           onTap: onFavourite,

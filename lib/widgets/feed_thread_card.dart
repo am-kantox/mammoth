@@ -19,6 +19,7 @@ class FeedThreadCard extends StatefulWidget {
     required this.group,
     required this.sanitizeLinks,
     required this.onOpenThread,
+    this.showAccountRibbon = false,
     this.onReply,
     this.onBoost,
     this.onFavourite,
@@ -29,6 +30,7 @@ class FeedThreadCard extends StatefulWidget {
 
   final FeedThreadGroup group;
   final bool sanitizeLinks;
+  final bool showAccountRibbon;
   final void Function(Status status) onOpenThread;
   final void Function(Status status)? onReply;
   final void Function(Status status)? onBoost;
@@ -61,8 +63,11 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
     final palette = MammothPalette.of(context);
     final slots = widget.group.buildSlots(_expandedIds);
     final isThreaded = widget.group.isThreaded;
+    final ribbonAccounts = widget.showAccountRibbon
+        ? widget.group.sourceAccounts
+        : const [];
 
-    return Column(
+    final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_expandedIds.isNotEmpty)
@@ -134,6 +139,39 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
               onOpenUrl: widget.onOpenUrl,
             ),
           },
+      ],
+    );
+
+    if (ribbonAccounts.isEmpty) {
+      return column;
+    }
+
+    final tooltipText = ribbonAccounts.map((a) => a.fullHandle).join(', ');
+    return Stack(
+      children: [
+        Padding(padding: const EdgeInsets.only(right: 4), child: column),
+        Positioned(
+          top: 0,
+          bottom: 0,
+          right: 0,
+          width: 3.5,
+          child: Tooltip(
+            message: tooltipText,
+            child: Column(
+              children: [
+                for (final account in ribbonAccounts)
+                  Expanded(
+                    child: Container(
+                      key: Key(
+                        'account_ribbon_${widget.group.rootId}_${account.id}',
+                      ),
+                      color: Color(account.ribbonColorValue),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }

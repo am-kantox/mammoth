@@ -204,7 +204,7 @@ class _NotificationTile extends StatelessWidget {
       case 'reblog':
         return Icons.repeat_rounded;
       case 'favourite':
-        return Icons.star_rounded;
+        return Icons.favorite_rounded;
       case 'follow':
       case 'follow_request':
         return Icons.person_add_alt_1_rounded;

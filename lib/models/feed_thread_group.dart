@@ -1,5 +1,79 @@
+import 'account.dart';
 import 'status.dart';
 import 'thread_node.dart';
+
+/// Pairs a [Status] with the configured [Account] that fetched it.
+class AccountStatusRef {
+  const AccountStatusRef({required this.account, required this.status});
+
+  final Account account;
+  final Status status;
+
+  String get contextKey => '${account.id}:${status.id}';
+}
+
+/// A canonical feed item merged across one or more configured accounts
+/// (deduplicated by `status.uri`).
+class UnifiedFeedItem {
+  const UnifiedFeedItem({
+    required this.primaryAccount,
+    required this.status,
+    required this.sources,
+  });
+
+  final Account primaryAccount;
+  final Status status;
+
+  /// All configured accounts that received this canonical post (1 for normal
+  /// posts, 2+ when multiple accounts follow the same author).
+  final List<AccountStatusRef> sources;
+
+  String get contextKey => '${primaryAccount.id}:${status.id}';
+
+  List<Account> get accounts =>
+      sources.map((s) => s.account).toList(growable: false);
+}
+
+/// Merges statuses from multiple accounts into a single timestamp-sorted feed,
+/// deduplicating shared posts by canonical `status.uri` (Option A) while
+/// preserving every owning account in [UnifiedFeedItem.sources].
+List<UnifiedFeedItem> mergeUnifiedFeedItems(List<AccountStatusRef> rawItems) {
+  final byCanonicalKey = <String, List<AccountStatusRef>>{};
+  final order = <String>[];
+
+  for (final ref in rawItems) {
+    final key = ref.status.uri.isNotEmpty
+        ? ref.status.uri
+        : '${ref.account.id}:${ref.status.id}';
+    final bucket = byCanonicalKey[key];
+    if (bucket == null) {
+      byCanonicalKey[key] = [ref];
+      order.add(key);
+    } else if (!bucket.any((e) => e.account.id == ref.account.id)) {
+      bucket.add(ref);
+    }
+  }
+
+  final merged = <UnifiedFeedItem>[];
+  for (final key in order) {
+    final sources = byCanonicalKey[key]!;
+    // Prefer a writable (non-read-only) account as primary when deduplicating.
+    final primary = sources.firstWhere(
+      (s) => !s.account.isReadOnly,
+      orElse: () => sources.first,
+    );
+    merged.add(
+      UnifiedFeedItem(
+        primaryAccount: primary.account,
+        status: primary.status,
+        sources: List<AccountStatusRef>.unmodifiable(sources),
+      ),
+    );
+  }
+
+  merged.sort((a, b) => b.status.createdAt.compareTo(a.status.createdAt));
+  return merged;
+}
 
 /// A visual slot inside a feed thread group: either a visible [ThreadNode] or
 /// a collapsible/expandable range of hidden [ThreadNode]s (top, middle gap, or
@@ -43,6 +117,8 @@ class FeedThreadGroup {
     required this.allNodes,
     required this.initialVisibleIds,
     this.unfetchedRepliesHint = false,
+    this.primaryAccount,
+    this.sourceAccounts = const [],
   });
 
   /// ActivityPub/Mastodon status ID of the thread's root post.
@@ -60,6 +136,13 @@ class FeedThreadGroup {
 
   /// True when a reply post's context hasn't finished loading yet.
   final bool unfetchedRepliesHint;
+
+  /// Owning account used for interactions (reply/like/boost/bookmark/thread).
+  final Account? primaryAccount;
+
+  /// All configured accounts that received messages in this thread group
+  /// (used to render the right-edge colored account ribbon).
+  final List<Account> sourceAccounts;
 
   bool get isThreaded => allNodes.length > 1 || rootStatus.inReplyToId != null;
 
@@ -257,6 +340,131 @@ List<FeedThreadGroup> buildFeedThreadGroups({
       flushCurrent();
       currentRootId = rootStatus.id;
       currentRootStatus = rootStatus;
+      currentPool = pool;
+      currentVisibleIds = {status.id};
+      currentUnfetched =
+          ctx == null &&
+          (status.inReplyToId != null || status.repliesCount > 0);
+    }
+  }
+
+  flushCurrent();
+  return groups;
+}
+
+/// Groups a unified multi-account feed ([UnifiedFeedItem] list) using
+/// account-scoped contexts (`contextsByKey['${account.id}:${status.id}']`).
+///
+/// Consecutive items belonging to the same thread (on the same owning account)
+/// are collapsed into a single [FeedThreadGroup] carrying its owning
+/// [primaryAccount] and all [sourceAccounts] for ribbon rendering.
+List<FeedThreadGroup> buildUnifiedFeedThreadGroups({
+  required List<UnifiedFeedItem> items,
+  required Map<String, StatusContext> contextsByKey,
+}) {
+  final groups = <FeedThreadGroup>[];
+
+  String? currentRootId;
+  Status? currentRootStatus;
+  Account? currentPrimaryAccount;
+  List<Account>? currentSourceAccounts;
+  Map<String, Status>? currentPool;
+  Set<String>? currentVisibleIds;
+  bool currentUnfetched = false;
+
+  void addSourceAccounts(List<Account> accounts) {
+    for (final a in accounts) {
+      if (!currentSourceAccounts!.any((existing) => existing.id == a.id)) {
+        currentSourceAccounts!.add(a);
+      }
+    }
+  }
+
+  void flushCurrent() {
+    if (currentRootId == null ||
+        currentRootStatus == null ||
+        currentPool == null ||
+        currentVisibleIds == null) {
+      return;
+    }
+    final allNodes = buildRootedThreadNodes(
+      rootStatus: currentRootStatus!,
+      allStatuses: currentPool!.values,
+    );
+    groups.add(
+      FeedThreadGroup(
+        rootId: currentRootId!,
+        rootStatus: currentRootStatus!,
+        allNodes: allNodes,
+        initialVisibleIds: Set<String>.unmodifiable(currentVisibleIds!),
+        unfetchedRepliesHint: currentUnfetched,
+        primaryAccount: currentPrimaryAccount,
+        sourceAccounts: List<Account>.unmodifiable(
+          currentSourceAccounts ?? const <Account>[],
+        ),
+      ),
+    );
+    currentRootId = null;
+    currentRootStatus = null;
+    currentPrimaryAccount = null;
+    currentSourceAccounts = null;
+    currentPool = null;
+    currentVisibleIds = null;
+    currentUnfetched = false;
+  }
+
+  for (final item in items) {
+    final status = item.status;
+    final ctx = contextsByKey[item.contextKey];
+    final pool = <String, Status>{status.id: status};
+    Status rootStatus = status;
+
+    if (ctx != null) {
+      for (final a in ctx.ancestors) {
+        pool[a.id] = a;
+      }
+      for (final d in ctx.descendants) {
+        pool[d.id] = d;
+      }
+      if (ctx.ancestors.isNotEmpty) {
+        final sortedAncestors = List<Status>.from(ctx.ancestors)
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        rootStatus = sortedAncestors.first;
+      }
+    }
+
+    final sameAccount = currentPrimaryAccount?.id == item.primaryAccount.id;
+    final belongsToCurrent =
+        sameAccount &&
+        currentRootId != null &&
+        (rootStatus.id == currentRootId ||
+            (currentPool != null &&
+                (currentPool!.containsKey(status.id) ||
+                    (status.inReplyToId != null &&
+                        currentPool!.containsKey(status.inReplyToId)) ||
+                    currentPool!.values.any(
+                      (s) => s.inReplyToId == status.id,
+                    ))));
+
+    if (belongsToCurrent) {
+      currentPool!.addAll(pool);
+      currentVisibleIds!.add(status.id);
+      addSourceAccounts(item.accounts);
+      if (rootStatus.createdAt.isBefore(currentRootStatus!.createdAt) &&
+          rootStatus.inReplyToId == null) {
+        currentRootStatus = rootStatus;
+        currentRootId = rootStatus.id;
+      }
+      currentUnfetched =
+          currentUnfetched ||
+          (ctx == null &&
+              (status.inReplyToId != null || status.repliesCount > 0));
+    } else {
+      flushCurrent();
+      currentRootId = rootStatus.id;
+      currentRootStatus = rootStatus;
+      currentPrimaryAccount = item.primaryAccount;
+      currentSourceAccounts = List<Account>.from(item.accounts);
       currentPool = pool;
       currentVisibleIds = {status.id};
       currentUnfetched =

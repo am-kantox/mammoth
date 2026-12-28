@@ -58,6 +58,23 @@ class AppState extends ChangeNotifier {
     return AmicClient(instanceUrl: 'https://amic.oeditus.com');
   }
 
+  /// Creates a [MastodonClient] for a specific [account].
+  MastodonClient createMastodonClientFor(Account account) {
+    return MastodonClient(
+      instanceUrl: account.instanceUrl,
+      accessToken: account.accessToken,
+    );
+  }
+
+  /// Creates an [AmicClient] for a specific [account].
+  AmicClient createAmicClientFor(Account account) {
+    return AmicClient(
+      instanceUrl: account.instanceUrl,
+      sessionCookie: account.sessionCookie,
+      csrfToken: account.csrfToken,
+    );
+  }
+
   /// Creates a [MastodonClient] for the active Mastodon account (or a public
   /// client for [fallbackInstanceUrl]).
   MastodonClient createMastodonClient({
@@ -65,10 +82,7 @@ class AppState extends ChangeNotifier {
   }) {
     final active = activeAccount;
     if (active != null && active.kind == ServerKind.mastodon) {
-      return MastodonClient(
-        instanceUrl: active.instanceUrl,
-        accessToken: active.accessToken,
-      );
+      return createMastodonClientFor(active);
     }
     return MastodonClient(instanceUrl: fallbackInstanceUrl);
   }
@@ -146,8 +160,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> setAccountShowInMainFeed(String accountId, bool value) async {
+    // When only a single account is configured, it is always shown in main feed.
+    final effective = _accounts.length <= 1 ? true : value;
+    final idx = _accounts.indexWhere((a) => a.id == accountId);
+    if (idx < 0 || _accounts[idx].showInMainFeed == effective) return;
+    _accounts[idx] = _accounts[idx].copyWith(showInMainFeed: effective);
+    notifyListeners();
+    await _storage.saveAccounts(_accounts);
+  }
+
   Future<void> removeAccount(String accountId) async {
     _accounts.removeWhere((a) => a.id == accountId);
+    if (_accounts.length == 1 && !_accounts.first.showInMainFeed) {
+      _accounts[0] = _accounts[0].copyWith(showInMainFeed: true);
+    }
     if (_activeAccountId == accountId) {
       _activeAccountId = _accounts.isNotEmpty ? _accounts.first.id : null;
       await _storage.saveActiveAccountId(_activeAccountId);
