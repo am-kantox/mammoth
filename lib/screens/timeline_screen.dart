@@ -28,23 +28,35 @@ import 'thread_screen.dart';
 ///   and following management view.
 /// - When no account is connected: shows quick connect presets + sample thread.
 class TimelineScreen extends StatefulWidget {
-  const TimelineScreen({super.key, required this.appState, this.readTracker});
+  const TimelineScreen({
+    super.key,
+    required this.appState,
+    this.readTracker,
+    this.clientFactory,
+  });
 
   final AppState appState;
   final FeedReadTracker? readTracker;
+  final MastodonClient Function(Account account)? clientFactory;
 
   @override
-  State<TimelineScreen> createState() => _TimelineScreenState();
+  State<TimelineScreen> createState() => TimelineScreenState();
 }
 
-class _TimelineScreenState extends State<TimelineScreen>
+class TimelineScreenState extends State<TimelineScreen>
     with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _listViewportKey = GlobalKey();
+  final Key _centerSliverKey = const ValueKey<String>('timeline_center_sliver');
   late final FeedReadTracker _readTracker;
   late final bool _ownsReadTracker;
   final Map<String, ({FeedThreadGroup group, BuildContext context})>
   _mountedGroups = {};
+  final Map<
+    String,
+    ({String entryKey, Set<String> statusIds, BuildContext context})
+  >
+  _mountedEntries = {};
   final Set<String> _expandedReadBlockKeys = <String>{};
 
   TimelineKind _timelineKind = TimelineKind.home;
@@ -61,6 +73,13 @@ class _TimelineScreenState extends State<TimelineScreen>
   String? _error;
   String _loadedAccountsSignature = '';
   int _loadGeneration = 0;
+
+  // Viewport anchor state: keeps the toot the user is currently looking at
+  // pinned to its exact vertical position whenever new toots load or the
+  // feed mutates (thread grouping, read-block collapsing, etc.).
+  String? _anchorEntryKey;
+  String? _anchorStatusId;
+  int _newPostsAboveCount = 0;
 
   @override
   void initState() {
@@ -90,8 +109,147 @@ class _TimelineScreenState extends State<TimelineScreen>
   }
 
   void _onReadTrackerChanged() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      _setStatePreservingViewport(() {});
+    }
   }
+
+  MastodonClient _createMastodonClient(Account account) {
+    if (widget.clientFactory != null) {
+      return widget.clientFactory!(account);
+    }
+    return widget.appState.createMastodonClientFor(account);
+  }
+
+  String _entryKey(FeedDisplayEntry entry) {
+    return switch (entry) {
+      ActiveFeedGroupEntry active =>
+        'group:${active.group.primaryAccount?.id ?? ""}:${active.group.rootId}',
+      CollapsedReadBlockEntry block => 'block:${block.blockKey}',
+    };
+  }
+
+  Set<String> _entryStatusIds(FeedDisplayEntry entry) {
+    return switch (entry) {
+      ActiveFeedGroupEntry active =>
+        active.group.allNodes.map((n) => n.status.id).toSet(),
+      CollapsedReadBlockEntry block => {
+        for (final g in block.groups)
+          for (final n in g.allNodes) n.status.id,
+      },
+    };
+  }
+
+  ({String entryKey, String? statusId, double offsetFromTop})?
+  _captureViewportAnchor() {
+    final viewportBox =
+        _listViewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewportBox == null || !viewportBox.hasSize) return null;
+    final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
+    final viewportBottom = viewportTop + viewportBox.size.height;
+
+    ({String entryKey, String? statusId, double offsetFromTop})? best;
+    double? bestTop;
+
+    for (final mounted in _mountedEntries.values.toList(growable: false)) {
+      if (!mounted.context.mounted) continue;
+      final box = mounted.context.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero).dy;
+      final bottom = top + box.size.height;
+      // Only consider entries that intersect the visible viewport.
+      if (bottom <= viewportTop + 2 || top >= viewportBottom) continue;
+
+      if (bestTop == null || top < bestTop) {
+        bestTop = top;
+        best = (
+          entryKey: mounted.entryKey,
+          statusId: mounted.statusIds.isNotEmpty
+              ? mounted.statusIds.first
+              : null,
+          offsetFromTop: top - viewportTop,
+        );
+      }
+    }
+    return best;
+  }
+
+  void _setStatePreservingViewport(
+    VoidCallback fn, {
+    bool preserveAnchor = true,
+  }) {
+    final captured = preserveAnchor && _items.isNotEmpty
+        ? _captureViewportAnchor()
+        : null;
+
+    setState(() {
+      fn();
+      if (captured != null) {
+        _anchorEntryKey = captured.entryKey;
+        _anchorStatusId = captured.statusId;
+      }
+    });
+
+    if (captured == null) return;
+    // Because `_anchorEntryKey` is now the `center` sliver (origin 0), placing
+    // its top at `captured.offsetFromTop` relative to the viewport requires
+    // scroll offset `-captured.offsetFromTop`. `correctPixels` updates the
+    // offset before layout with zero visual flicker.
+    if (_scrollController.hasClients) {
+      _scrollController.position.correctPixels(-captured.offsetFromTop);
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final viewportBox =
+          _listViewportKey.currentContext?.findRenderObject() as RenderBox?;
+      if (viewportBox == null || !viewportBox.hasSize) return;
+      final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
+
+      // Locate the anchored entry by exact key or fallback by status ID.
+      var target = _mountedEntries[captured.entryKey];
+      if ((target == null || !target.context.mounted) &&
+          captured.statusId != null) {
+        for (final entry in _mountedEntries.values) {
+          if (entry.context.mounted &&
+              entry.statusIds.contains(captured.statusId)) {
+            target = entry;
+            break;
+          }
+        }
+      }
+      if (target == null || !target.context.mounted) return;
+      final box = target.context.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+
+      final currentOffsetFromTop = box.localToGlobal(Offset.zero).dy - viewportTop;
+      final delta = currentOffsetFromTop - captured.offsetFromTop;
+      if (delta.abs() > 0.5) {
+        final pos = _scrollController.position;
+        final nextPixels = (pos.pixels + delta).clamp(
+          pos.minScrollExtent,
+          pos.maxScrollExtent,
+        );
+        if ((nextPixels - pos.pixels).abs() > 0.5) {
+          _scrollController.jumpTo(nextPixels);
+        }
+      }
+    });
+  }
+
+  void _scrollToNewestPosts() {
+    if (!_scrollController.hasClients) return;
+    final target = _scrollController.position.minScrollExtent;
+    setState(() => _newPostsAboveCount = 0);
+    _scrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// Public hook to trigger a feed refresh (preserving the current viewport).
+  Future<void> refreshFeed() => _loadFeed(reset: false);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -130,8 +288,12 @@ class _TimelineScreenState extends State<TimelineScreen>
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients || _loading || _loadingMore) return;
+    if (!_scrollController.hasClients) return;
     final pos = _scrollController.position;
+    if (_newPostsAboveCount > 0 && pos.pixels <= pos.minScrollExtent + 24) {
+      setState(() => _newPostsAboveCount = 0);
+    }
+    if (_loading || _loadingMore) return;
     if (pos.pixels >= pos.maxScrollExtent - 320) {
       _loadMore();
     }
@@ -183,10 +345,10 @@ class _TimelineScreenState extends State<TimelineScreen>
         _timelineKind == TimelineKind.home) {
       _timelineKind = TimelineKind.local;
     }
-    _loadFeed();
+    _loadFeed(reset: true);
   }
 
-  Future<void> _loadFeed() async {
+  Future<void> _loadFeed({bool reset = false}) async {
     final accounts = widget.appState.accounts;
     if (accounts.isEmpty) return;
     final gen = ++_loadGeneration;
@@ -195,6 +357,11 @@ class _TimelineScreenState extends State<TimelineScreen>
       _loading = true;
       _error = null;
       _accountErrors.clear();
+      if (reset) {
+        _anchorEntryKey = null;
+        _anchorStatusId = null;
+        _newPostsAboveCount = 0;
+      }
     });
 
     final mastodonAccounts = _mastodonAccounts;
@@ -237,7 +404,7 @@ class _TimelineScreenState extends State<TimelineScreen>
             account.isReadOnly && _timelineKind == TimelineKind.home
             ? TimelineKind.local
             : _timelineKind;
-        final client = widget.appState.createMastodonClientFor(account);
+        final client = _createMastodonClient(account);
         try {
           final statuses = await client.fetchTimeline(kindForAccount);
           for (final s in statuses) {
@@ -258,25 +425,76 @@ class _TimelineScreenState extends State<TimelineScreen>
     );
 
     if (!mounted || gen != _loadGeneration) return;
-    _rawRefs
-      ..clear()
-      ..addAll(rawRefs);
-    _maxIdByAccountId
-      ..clear()
-      ..addAll(nextMaxIds);
-    _hasMoreByAccountId
-      ..clear()
-      ..addAll(nextHasMore);
+
+    final hadExistingItems = !reset && _items.isNotEmpty;
+    final previousTopTime = hadExistingItems
+        ? _items.first.status.createdAt
+        : null;
+    final previousUris = hadExistingItems
+        ? _items
+              .map(
+                (i) => i.status.uri.isNotEmpty ? i.status.uri : i.contextKey,
+              )
+              .toSet()
+        : const <String>{};
+
+    if (reset || _rawRefs.isEmpty) {
+      _rawRefs
+        ..clear()
+        ..addAll(rawRefs);
+      _maxIdByAccountId
+        ..clear()
+        ..addAll(nextMaxIds);
+      _hasMoreByAccountId
+        ..clear()
+        ..addAll(nextHasMore);
+    } else {
+      // Merge fresh posts with existing loaded history so the post currently
+      // in view never disappears when refreshing.
+      final byKey = <String, AccountStatusRef>{
+        for (final existing in _rawRefs) existing.contextKey: existing,
+      };
+      for (final fresh in rawRefs) {
+        byKey[fresh.contextKey] = fresh;
+      }
+      _rawRefs
+        ..clear()
+        ..addAll(byKey.values);
+      for (final entry in nextMaxIds.entries) {
+        _maxIdByAccountId.putIfAbsent(entry.key, () => entry.value);
+      }
+      for (final entry in nextHasMore.entries) {
+        _hasMoreByAccountId.putIfAbsent(entry.key, () => entry.value);
+      }
+    }
 
     final merged = mergeUnifiedFeedItems(_rawRefs);
-    setState(() {
-      _items = merged;
-      _accountErrors
-        ..clear()
-        ..addAll(errors);
-      _loading = false;
-      _loadingMore = false;
-    });
+    var addedNewAbove = 0;
+    if (hadExistingItems && previousTopTime != null) {
+      for (final item in merged) {
+        final key =
+            item.status.uri.isNotEmpty ? item.status.uri : item.contextKey;
+        if (!previousUris.contains(key) &&
+            item.status.createdAt.isAfter(previousTopTime)) {
+          addedNewAbove++;
+        }
+      }
+    }
+
+    _setStatePreservingViewport(
+      () {
+        _items = merged;
+        _accountErrors
+          ..clear()
+          ..addAll(errors);
+        _loading = false;
+        _loadingMore = false;
+        if (addedNewAbove > 0) {
+          _newPostsAboveCount += addedNewAbove;
+        }
+      },
+      preserveAnchor: hadExistingItems,
+    );
     _scheduleMarkVisibleGroupsRead();
 
     await _resolveFeedContexts(merged, gen);
@@ -309,7 +527,7 @@ class _TimelineScreenState extends State<TimelineScreen>
             account.isReadOnly && _timelineKind == TimelineKind.home
             ? TimelineKind.local
             : _timelineKind;
-        final client = widget.appState.createMastodonClientFor(account);
+        final client = _createMastodonClient(account);
         try {
           final statuses = await client.fetchTimeline(
             kindForAccount,
@@ -338,7 +556,7 @@ class _TimelineScreenState extends State<TimelineScreen>
     if (newlyAdded.isNotEmpty) {
       _rawRefs.addAll(newlyAdded);
       final merged = mergeUnifiedFeedItems(_rawRefs);
-      setState(() {
+      _setStatePreservingViewport(() {
         _items = merged;
         _loadingMore = false;
       });
@@ -377,9 +595,7 @@ class _TimelineScreenState extends State<TimelineScreen>
 
         final results = await Future.wait(
           batch.map((item) async {
-            final client = widget.appState.createMastodonClientFor(
-              item.primaryAccount,
-            );
+            final client = _createMastodonClient(item.primaryAccount);
             try {
               final ctx = await client.fetchStatusContext(item.status.id);
               return (item, ctx);
@@ -422,7 +638,7 @@ class _TimelineScreenState extends State<TimelineScreen>
           changed = true;
         }
         if (changed && mounted && gen == _loadGeneration) {
-          setState(() {});
+          _setStatePreservingViewport(() {});
         }
       }
     } finally {
@@ -612,7 +828,27 @@ class _TimelineScreenState extends State<TimelineScreen>
     );
     final displayEntries = _readTracker.buildDisplayEntries(groups);
 
-    Widget buildFeedCard(FeedThreadGroup group, String cardKeySuffix) {
+    // Resolve the current viewport anchor index so items inserted or resized
+    // above the anchor grow upward in the negative sliver without shifting
+    // the toot the user is currently looking at.
+    var anchorIndex = 0;
+    if (_anchorEntryKey != null && displayEntries.isNotEmpty) {
+      final exact = displayEntries.indexWhere(
+        (e) => _entryKey(e) == _anchorEntryKey,
+      );
+      if (exact >= 0) {
+        anchorIndex = exact;
+      } else if (_anchorStatusId != null) {
+        final byStatus = displayEntries.indexWhere(
+          (e) => _entryStatusIds(e).contains(_anchorStatusId),
+        );
+        if (byStatus >= 0) {
+          anchorIndex = byStatus;
+        }
+      }
+    }
+
+    Widget buildFeedCard(FeedThreadGroup group) {
       final owner = group.primaryAccount ?? mastodonAccounts.first;
       return _VisibleGroupReporter(
         trackingKey: '${owner.id}_${group.rootId}',
@@ -621,9 +857,7 @@ class _TimelineScreenState extends State<TimelineScreen>
             _mountedGroups[key] = (group: grp, context: ctx),
         onUnmount: (key) => _mountedGroups.remove(key),
         child: FeedThreadCard(
-          key: ValueKey(
-            'feed_group_${owner.id}_${group.rootId}_$cardKeySuffix',
-          ),
+          key: ValueKey('feed_group_${owner.id}_${group.rootId}'),
           group: group,
           sanitizeLinks: widget.appState.settings.sanitizeLinks,
           showAccountRibbon: showRibbons,
@@ -663,6 +897,40 @@ class _TimelineScreenState extends State<TimelineScreen>
       );
     }
 
+    Widget buildDisplayEntry(FeedDisplayEntry entry) {
+      final key = _entryKey(entry);
+      final statusIds = _entryStatusIds(entry);
+      final body = switch (entry) {
+        ActiveFeedGroupEntry activeEntry => buildFeedCard(activeEntry.group),
+        CollapsedReadBlockEntry block => _CollapsedReadBlockTile(
+          key: ValueKey(block.blockKey),
+          block: block,
+          expanded: _expandedReadBlockKeys.contains(block.blockKey),
+          onToggle: () {
+            _setStatePreservingViewport(() {
+              if (!_expandedReadBlockKeys.remove(block.blockKey)) {
+                _expandedReadBlockKeys.add(block.blockKey);
+              }
+            });
+          },
+          groupBuilder: (group, _) => buildFeedCard(group),
+        ),
+      };
+      return _EntryViewportReporter(
+        key: ValueKey('entry_$key'),
+        entryKey: key,
+        statusIds: statusIds,
+        onMount: (k, ids, ctx) =>
+            _mountedEntries[k] = (entryKey: k, statusIds: ids, context: ctx),
+        onUnmount: (k) => _mountedEntries.remove(k),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [body, const Divider(height: 1)],
+        ),
+      );
+    }
+
     return Column(
       children: [
         Padding(
@@ -686,12 +954,10 @@ class _TimelineScreenState extends State<TimelineScreen>
             selected: {_timelineKind},
             onSelectionChanged: (set) {
               setState(() => _timelineKind = set.first);
-              _loadFeed();
+              _loadFeed(reset: true);
             },
           ),
         ),
-        if (_loading || _resolvingThreads)
-          const LinearProgressIndicator(minHeight: 2),
         if (_accountErrors.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -708,86 +974,131 @@ class _TimelineScreenState extends State<TimelineScreen>
                     ),
                   ),
                 ),
-                TextButton(onPressed: _loadFeed, child: const Text('Retry')),
+                TextButton(
+                  onPressed: () => _loadFeed(reset: false),
+                  child: const Text('Retry'),
+                ),
               ],
             ),
           ),
         Expanded(
           key: _listViewportKey,
-          child: RefreshIndicator(
-            onRefresh: _loadFeed,
-            child: displayEntries.isEmpty && !_loading
-                ? ListView(
-                    children: const [
-                      SizedBox(height: 80),
-                      Center(
-                        child: Text(
-                          'No posts yet. Pull to refresh.',
-                          style: TextStyle(color: MammothColors.textSecondary),
+          child: Stack(
+            children: [
+              RefreshIndicator(
+                onRefresh: () => _loadFeed(reset: false),
+                child: displayEntries.isEmpty && !_loading
+                    ? ListView(
+                        children: const [
+                          SizedBox(height: 80),
+                          Center(
+                            child: Text(
+                              'No posts yet. Pull to refresh.',
+                              style: TextStyle(
+                                color: MammothColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : NotificationListener<ScrollEndNotification>(
+                        onNotification: (_) {
+                          _markVisibleGroupsRead();
+                          return false;
+                        },
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          center: _centerSliverKey,
+                          slivers: [
+                            if (anchorIndex > 0)
+                              SliverList(
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, index) {
+                                    // Slivers before `center` grow upward from
+                                    // scroll offset 0, so index 0 is immediately
+                                    // above the anchored entry.
+                                    final entry =
+                                        displayEntries[anchorIndex - 1 - index];
+                                    return buildDisplayEntry(entry);
+                                  },
+                                  childCount: anchorIndex,
+                                ),
+                              ),
+                            SliverList(
+                              key: _centerSliverKey,
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) {
+                                  final actualIndex = anchorIndex + index;
+                                  if (actualIndex == displayEntries.length) {
+                                    return Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                      ),
+                                      child: Center(
+                                        child: _loadingMore
+                                            ? const SizedBox(
+                                                width: 22,
+                                                height: 22,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                              )
+                                            : TextButton(
+                                                onPressed: _loadMore,
+                                                child: const Text(
+                                                  'Load older posts',
+                                                ),
+                                              ),
+                                      ),
+                                    );
+                                  }
+                                  return buildDisplayEntry(
+                                    displayEntries[actualIndex],
+                                  );
+                                },
+                                childCount:
+                                    (displayEntries.length - anchorIndex) +
+                                    (hasMoreAny || _loadingMore ? 1 : 0),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  )
-                : NotificationListener<ScrollEndNotification>(
-                    onNotification: (_) {
-                      _markVisibleGroupsRead();
-                      return false;
-                    },
-                    child: ListView.separated(
-                      controller: _scrollController,
-                      itemCount:
-                          displayEntries.length +
-                          (hasMoreAny || _loadingMore ? 1 : 0),
-                      separatorBuilder: (_, _) => const Divider(),
-                      itemBuilder: (context, index) {
-                        if (index == displayEntries.length) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Center(
-                              child: _loadingMore
-                                  ? const SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : TextButton(
-                                      onPressed: _loadMore,
-                                      child: const Text('Load older posts'),
-                                    ),
-                            ),
-                          );
-                        }
-                        final entry = displayEntries[index];
-                        return switch (entry) {
-                          ActiveFeedGroupEntry activeEntry => buildFeedCard(
-                            activeEntry.group,
-                            '$index',
-                          ),
-                          CollapsedReadBlockEntry block =>
-                            _CollapsedReadBlockTile(
-                              key: ValueKey(block.blockKey),
-                              block: block,
-                              expanded: _expandedReadBlockKeys.contains(
-                                block.blockKey,
-                              ),
-                              onToggle: () {
-                                setState(() {
-                                  if (!_expandedReadBlockKeys.remove(
-                                    block.blockKey,
-                                  )) {
-                                    _expandedReadBlockKeys.add(block.blockKey);
-                                  }
-                                });
-                              },
-                              groupBuilder: (group, subIndex) =>
-                                  buildFeedCard(group, '${index}_$subIndex'),
-                            ),
-                        };
-                      },
+              ),
+              if (_loading || _resolvingThreads)
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: LinearProgressIndicator(minHeight: 2),
+                ),
+              if (_newPostsAboveCount > 0)
+                Positioned(
+                  top: 10,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: FilledButton.icon(
+                      key: const Key('timeline_new_posts_pill'),
+                      onPressed: _scrollToNewestPosts,
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                      ),
+                      icon: const Icon(Icons.arrow_upward_rounded, size: 16),
+                      label: Text(
+                        _newPostsAboveCount == 1
+                            ? '1 new post'
+                            : '$_newPostsAboveCount new posts',
+                      ),
                     ),
                   ),
+                ),
+            ],
           ),
         ),
       ],
@@ -1051,6 +1362,53 @@ class _EmptyWelcomeView extends StatelessWidget {
       ],
     );
   }
+}
+
+class _EntryViewportReporter extends StatefulWidget {
+  const _EntryViewportReporter({
+    super.key,
+    required this.entryKey,
+    required this.statusIds,
+    required this.onMount,
+    required this.onUnmount,
+    required this.child,
+  });
+
+  final String entryKey;
+  final Set<String> statusIds;
+  final void Function(String key, Set<String> statusIds, BuildContext context)
+  onMount;
+  final void Function(String key) onUnmount;
+  final Widget child;
+
+  @override
+  State<_EntryViewportReporter> createState() => _EntryViewportReporterState();
+}
+
+class _EntryViewportReporterState extends State<_EntryViewportReporter> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount(widget.entryKey, widget.statusIds, context);
+  }
+
+  @override
+  void didUpdateWidget(covariant _EntryViewportReporter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entryKey != widget.entryKey) {
+      oldWidget.onUnmount(oldWidget.entryKey);
+    }
+    widget.onMount(widget.entryKey, widget.statusIds, context);
+  }
+
+  @override
+  void dispose() {
+    widget.onUnmount(widget.entryKey);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _VisibleGroupReporter extends StatefulWidget {
