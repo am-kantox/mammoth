@@ -1,0 +1,69 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/account.dart';
+import '../models/settings.dart';
+
+class StorageService {
+  static const _settingsKey = 'mammoth_spartan_settings_v1';
+  static const _accountsKey = 'mammoth_accounts_v1';
+  static const _activeAccountKey = 'mammoth_active_account_id_v1';
+
+  Future<SpartanSettings> loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_settingsKey);
+    if (raw == null || raw.isEmpty) {
+      return const SpartanSettings();
+    }
+    try {
+      return SpartanSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return const SpartanSettings();
+    }
+  }
+
+  Future<void> saveSettings(SpartanSettings settings) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+  }
+
+  Future<List<Account>> loadAccounts() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_accountsKey);
+    if (raw == null || raw.isEmpty) {
+      return const [];
+    }
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(Account.fromJson)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveAccounts(List<Account> accounts) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _accountsKey,
+      jsonEncode(accounts.map((a) => a.toJson()).toList()),
+    );
+  }
+
+  Future<String?> loadActiveAccountId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_activeAccountKey);
+  }
+
+  Future<void> saveActiveAccountId(String? accountId) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (accountId == null) {
+      await prefs.remove(_activeAccountKey);
+    } else {
+      await prefs.setString(_activeAccountKey, accountId);
+    }
+  }
+}

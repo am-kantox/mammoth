@@ -1,0 +1,324 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+import '../core/exif_stripper.dart';
+import '../core/link_sanitizer.dart';
+import '../models/account.dart';
+import '../models/status.dart';
+
+class MastodonApiException implements Exception {
+  MastodonApiException(this.statusCode, this.message);
+
+  final int statusCode;
+  final String message;
+
+  @override
+  String toString() => 'MastodonApiException($statusCode): $message';
+}
+
+class MastodonOAuthApp {
+  const MastodonOAuthApp({
+    required this.clientId,
+    required this.clientSecret,
+    required this.redirectUri,
+  });
+
+  final String clientId;
+  final String clientSecret;
+  final String redirectUri;
+}
+
+enum TimelineKind {
+  home,
+  local,
+  federated,
+}
+
+/// Mastodon-compatible ActivityPub client supporting mastodon.social,
+/// mastodon.ml, infosec.exchange, and any other Mastodon API instance.
+class MastodonClient {
+  MastodonClient({
+    required this.instanceUrl,
+    this.accessToken,
+    http.Client? httpClient,
+  }) : _http = httpClient ?? http.Client();
+
+  final String instanceUrl;
+  final String? accessToken;
+  final http.Client _http;
+
+  static const String oobRedirectUri = 'urn:ietf:wg:oauth:2.0:oob';
+  static const String defaultScopes = 'read write follow push';
+
+  Map<String, String> _headers({bool jsonContent = false}) => {
+        'Accept': 'application/json',
+        if (jsonContent) 'Content-Type': 'application/json',
+        if (accessToken != null && accessToken!.isNotEmpty)
+          'Authorization': 'Bearer $accessToken',
+      };
+
+  Uri _uri(String path, [Map<String, String>? query]) {
+    final base = Uri.parse(instanceUrl);
+    return base.replace(
+      path: '${base.path}$path',
+      queryParameters: query?.isEmpty == true ? null : query,
+    );
+  }
+
+  dynamic _decodeResponse(http.Response response) {
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.body.isEmpty) return const <String, dynamic>{};
+      return jsonDecode(response.body);
+    }
+    var msg = response.reasonPhrase ?? 'HTTP ${response.statusCode}';
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['error'] != null) {
+        msg = decoded['error'].toString();
+      }
+    } catch (_) {}
+    throw MastodonApiException(response.statusCode, msg);
+  }
+
+  /// Step 1 of OAuth2: register Mammoth as an OAuth application on the instance.
+  Future<MastodonOAuthApp> registerApp({
+    String redirectUri = oobRedirectUri,
+  }) async {
+    final resp = await _http.post(
+      _uri('/api/v1/apps'),
+      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode({
+        'client_name': 'Mammoth',
+        'redirect_uris': redirectUri,
+        'scopes': defaultScopes,
+        'website': 'https://amic.oeditus.com',
+      }),
+    );
+    final data = _decodeResponse(resp) as Map<String, dynamic>;
+    return MastodonOAuthApp(
+      clientId: data['client_id'] as String,
+      clientSecret: data['client_secret'] as String,
+      redirectUri: redirectUri,
+    );
+  }
+
+  /// Step 2 of OAuth2: build the browser authorization URL.
+  Uri buildAuthorizeUri(MastodonOAuthApp app) {
+    return _uri('/oauth/authorize', {
+      'client_id': app.clientId,
+      'scope': defaultScopes,
+      'redirect_uri': app.redirectUri,
+      'response_type': 'code',
+    });
+  }
+
+  /// Step 3 of OAuth2: exchange authorization [code] for a Bearer access token.
+  Future<String> exchangeAuthorizationCode({
+    required MastodonOAuthApp app,
+    required String code,
+  }) async {
+    final resp = await _http.post(
+      _uri('/oauth/token'),
+      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode({
+        'client_id': app.clientId,
+        'client_secret': app.clientSecret,
+        'redirect_uri': app.redirectUri,
+        'grant_type': 'authorization_code',
+        'code': code.trim(),
+        'scope': defaultScopes,
+      }),
+    );
+    final data = _decodeResponse(resp) as Map<String, dynamic>;
+    return data['access_token'] as String;
+  }
+
+  /// Verifies the access token and returns a populated [Account].
+  Future<Account> verifyCredentials({
+    String? clientId,
+    String? clientSecret,
+  }) async {
+    final resp = await _http.get(
+      _uri('/api/v1/accounts/verify_credentials'),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as Map<String, dynamic>;
+    final username = data['username'] as String? ?? '';
+    final host = Uri.parse(instanceUrl).host;
+    final acct = data['acct'] as String? ?? username;
+    return Account(
+      id: 'mastodon:$username@$host',
+      kind: ServerKind.mastodon,
+      instanceUrl: instanceUrl,
+      username: username,
+      acct: acct.contains('@') ? acct : '$username@$host',
+      displayName: (data['display_name'] as String? ?? '').trim().isNotEmpty
+          ? data['display_name'] as String
+          : username,
+      avatarUrl: data['avatar_static'] as String? ??
+          data['avatar'] as String? ??
+          '',
+      actorId: data['url'] as String? ?? '$instanceUrl/users/$username',
+      accessToken: accessToken,
+      clientId: clientId,
+      clientSecret: clientSecret,
+      isReadOnly: false,
+    );
+  }
+
+  Future<List<Status>> fetchTimeline(
+    TimelineKind kind, {
+    int limit = 30,
+    String? maxId,
+  }) async {
+    final query = <String, String>{
+      'limit': '$limit',
+      'max_id': ?maxId,
+    };
+
+    String path;
+    switch (kind) {
+      case TimelineKind.home:
+        path = '/api/v1/timelines/home';
+      case TimelineKind.local:
+        path = '/api/v1/timelines/public';
+        query['local'] = 'true';
+      case TimelineKind.federated:
+        path = '/api/v1/timelines/public';
+    }
+
+    final resp = await _http.get(_uri(path, query), headers: _headers());
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(Status.fromMastodonJson)
+        .toList();
+  }
+
+  Future<Status> fetchStatus(String statusId) async {
+    final resp = await _http.get(
+      _uri('/api/v1/statuses/$statusId'),
+      headers: _headers(),
+    );
+    return Status.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<StatusContext> fetchStatusContext(String statusId) async {
+    final resp = await _http.get(
+      _uri('/api/v1/statuses/$statusId/context'),
+      headers: _headers(),
+    );
+    return StatusContext.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  /// Resolves a remote or local status URL via `/api/v2/search?resolve=true`.
+  Future<Status?> resolveStatusUrl(String url) async {
+    final resp = await _http.get(
+      _uri('/api/v2/search', {
+        'q': url.trim(),
+        'type': 'statuses',
+        'resolve': 'true',
+        'limit': '1',
+      }),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as Map<String, dynamic>;
+    final statuses = data['statuses'] as List<dynamic>? ?? const [];
+    if (statuses.isEmpty) return null;
+    return Status.fromMastodonJson(statuses.first as Map<String, dynamic>);
+  }
+
+  /// Uploads a media attachment, optionally stripping EXIF/XMP/IPTC metadata
+  /// losslessly before transmission.
+  Future<MediaAttachment> uploadMedia({
+    required Uint8List bytes,
+    required String filename,
+    String? description,
+    required bool stripExif,
+  }) async {
+    final payload = stripExif ? ExifStripper.strip(bytes) : bytes;
+    final request = http.MultipartRequest('POST', _uri('/api/v2/media'));
+    request.headers.addAll(_headers());
+    request.files.add(
+      http.MultipartFile.fromBytes('file', payload, filename: filename),
+    );
+    if (description != null && description.trim().isNotEmpty) {
+      request.fields['description'] = description.trim();
+    }
+
+    final streamed = await _http.send(request);
+    final response = await http.Response.fromStream(streamed);
+    final data = _decodeResponse(response) as Map<String, dynamic>;
+    return MediaAttachment.fromMastodonJson(data);
+  }
+
+  /// Publishes a status or reply, sanitizing outgoing links when [sanitizeLinks] is true.
+  Future<Status> postStatus({
+    required String text,
+    required bool sanitizeLinks,
+    String? inReplyToId,
+    String? spoilerText,
+    String visibility = 'public',
+    List<String> mediaIds = const [],
+  }) async {
+    final effectiveText =
+        sanitizeLinks ? LinkSanitizer.sanitizeText(text) : text;
+    final resp = await _http.post(
+      _uri('/api/v1/statuses'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({
+        'status': effectiveText,
+        'visibility': visibility,
+        if (inReplyToId != null && inReplyToId.isNotEmpty)
+          'in_reply_to_id': inReplyToId,
+        if (spoilerText != null && spoilerText.trim().isNotEmpty)
+          'spoiler_text': spoilerText.trim(),
+        if (mediaIds.isNotEmpty) 'media_ids': mediaIds,
+      }),
+    );
+    return Status.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<Status> toggleFavourite(Status status) async {
+    final action = status.favourited ? 'unfavourite' : 'favourite';
+    final resp = await _http.post(
+      _uri('/api/v1/statuses/${status.id}/$action'),
+      headers: _headers(),
+    );
+    return Status.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<Status> toggleReblog(Status status) async {
+    final action = status.reblogged ? 'unreblog' : 'reblog';
+    final resp = await _http.post(
+      _uri('/api/v1/statuses/${status.id}/$action'),
+      headers: _headers(),
+    );
+    return Status.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<Status> toggleBookmark(Status status) async {
+    final action = status.bookmarked ? 'unbookmark' : 'bookmark';
+    final resp = await _http.post(
+      _uri('/api/v1/statuses/${status.id}/$action'),
+      headers: _headers(),
+    );
+    return Status.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  void close() => _http.close();
+}

@@ -1,0 +1,257 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../models/account.dart';
+import '../models/status.dart';
+import '../models/thread_node.dart';
+import '../state/app_state.dart';
+import '../widgets/thread_tree_view.dart';
+import 'compose_screen.dart';
+
+/// Dedicated Thread Screen ("Post by author") featuring full nested tree
+/// visualization, branch collapse/expand, and sticky quick-reply bar.
+class ThreadScreen extends StatefulWidget {
+  const ThreadScreen({
+    super.key,
+    required this.appState,
+    required this.focalStatus,
+    this.initialContext,
+    this.isSample = false,
+  });
+
+  final AppState appState;
+  final Status focalStatus;
+  final StatusContext? initialContext;
+  final bool isSample;
+
+  @override
+  State<ThreadScreen> createState() => _ThreadScreenState();
+}
+
+class _ThreadScreenState extends State<ThreadScreen> {
+  final GlobalKey<ThreadTreeViewState> _treeKey = GlobalKey();
+  late Status _focalStatus;
+  StatusContext _context = const StatusContext(ancestors: [], descendants: []);
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _focalStatus = widget.focalStatus;
+    if (widget.initialContext != null) {
+      _context = widget.initialContext!;
+    }
+    if (!widget.isSample) {
+      _loadContext();
+    }
+  }
+
+  Future<void> _loadContext() async {
+    final active = widget.appState.activeAccount;
+    if (active == null || active.kind != ServerKind.mastodon) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final client = widget.appState.createMastodonClient();
+    try {
+      final ctx = await client.fetchStatusContext(_focalStatus.id);
+      if (mounted) {
+        setState(() => _context = ctx);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      client.close();
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _replaceStatusInMemory(Status updated) {
+    setState(() {
+      if (_focalStatus.id == updated.id) {
+        _focalStatus = updated;
+      }
+      _context = StatusContext(
+        ancestors: _context.ancestors
+            .map((s) => s.id == updated.id ? updated : s)
+            .toList(),
+        descendants: _context.descendants
+            .map((s) => s.id == updated.id ? updated : s)
+            .toList(),
+      );
+    });
+  }
+
+  Future<void> _toggleFavourite(Status status) async {
+    if (widget.isSample) {
+      _replaceStatusInMemory(
+        status.copyWith(
+          favourited: !status.favourited,
+          favouritesCount:
+              status.favouritesCount + (status.favourited ? -1 : 1),
+        ),
+      );
+      return;
+    }
+    final active = widget.appState.activeAccount;
+    if (active == null || active.isReadOnly || active.kind != ServerKind.mastodon) {
+      return;
+    }
+    final client = widget.appState.createMastodonClient();
+    try {
+      final updated = await client.toggleFavourite(status);
+      _replaceStatusInMemory(updated);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _toggleBoost(Status status) async {
+    if (widget.isSample) {
+      _replaceStatusInMemory(
+        status.copyWith(
+          reblogged: !status.reblogged,
+          reblogsCount: status.reblogsCount + (status.reblogged ? -1 : 1),
+        ),
+      );
+      return;
+    }
+    final active = widget.appState.activeAccount;
+    if (active == null || active.isReadOnly || active.kind != ServerKind.mastodon) {
+      return;
+    }
+    final client = widget.appState.createMastodonClient();
+    try {
+      final updated = await client.toggleReblog(status);
+      _replaceStatusInMemory(updated);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _toggleBookmark(Status status) async {
+    if (widget.isSample) {
+      _replaceStatusInMemory(status.copyWith(bookmarked: !status.bookmarked));
+      return;
+    }
+    final active = widget.appState.activeAccount;
+    if (active == null || active.isReadOnly || active.kind != ServerKind.mastodon) {
+      return;
+    }
+    final client = widget.appState.createMastodonClient();
+    try {
+      final updated = await client.toggleBookmark(status);
+      _replaceStatusInMemory(updated);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _shareStatus(Status status) async {
+    final cleanUrl = widget.appState.maybeSanitizeUrl(status.url);
+    await Clipboard.setData(ClipboardData(text: cleanUrl));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Copied link: $cleanUrl')),
+    );
+  }
+
+  Future<void> _openUrl(String url) async {
+    final cleanUrl = widget.appState.maybeSanitizeUrl(url);
+    final uri = Uri.tryParse(cleanUrl);
+    if (uri != null) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _openReply(Status target) async {
+    final posted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ComposeScreen(
+          appState: widget.appState,
+          replyTo: target,
+        ),
+      ),
+    );
+    if (posted == true && !widget.isSample) {
+      await _loadContext();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tree = buildThreadTree(focalStatus: _focalStatus, context: _context);
+    final active = widget.appState.activeAccount;
+
+    return ListenableBuilder(
+      listenable: widget.appState,
+      builder: (context, _) {
+        return Scaffold(
+          appBar: AppBar(
+            title: Text('Post by ${_focalStatus.account.effectiveName}'),
+            actions: [
+              IconButton(
+                tooltip: 'Collapse all branches',
+                icon: const Icon(Icons.unfold_less_rounded),
+                onPressed: () => _treeKey.currentState?.collapseAll(),
+              ),
+              IconButton(
+                tooltip: 'Expand all branches',
+                icon: const Icon(Icons.unfold_more_rounded),
+                onPressed: () => _treeKey.currentState?.expandAll(),
+              ),
+            ],
+          ),
+          body: Column(
+            children: [
+              if (_loading) const LinearProgressIndicator(minHeight: 2),
+              if (_error != null)
+                MaterialBanner(
+                  content: Text(_error!),
+                  actions: [
+                    TextButton(
+                      onPressed: _loadContext,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              Expanded(
+                child: ThreadTreeView(
+                  key: _treeKey,
+                  tree: tree,
+                  sanitizeLinks: widget.appState.settings.sanitizeLinks,
+                  currentUserName: active?.displayName ?? '',
+                  currentUserAvatar: active?.avatarUrl ?? '',
+                  onReply: _openReply,
+                  onBoost: _toggleBoost,
+                  onFavourite: _toggleFavourite,
+                  onBookmark: _toggleBookmark,
+                  onShare: _shareStatus,
+                  onOpenUrl: _openUrl,
+                  onRefresh: widget.isSample ? null : _loadContext,
+                  onSelectStatus: (status) {
+                    if (status.id == _focalStatus.id) return;
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ThreadScreen(
+                          appState: widget.appState,
+                          focalStatus: status,
+                          initialContext: widget.isSample ? _context : null,
+                          isSample: widget.isSample,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
