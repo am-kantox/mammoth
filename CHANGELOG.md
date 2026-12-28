@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+### Added
+- **Android lock-screen & tray notifications**: background WorkManager polling for Mastodon notifications with native Android tray/lock-screen alerts and a subtle in-app bell indicator.
+- **Interface localization** (`AppLocalizations`, #11): translated the UI into Russian, German, Castellano (Spanish), and Catalan, with live language selection in Settings.
+- **Local-first toot translation** (`TranslationService`, `TranslationPanel`, #10): translate toots to any language using a local LibreTranslate/Ollama endpoint (`localFirst` / `localOnly`) or the Mastodon instance translation API.
+- **User profiles** (`ProfileScreen`, #12): tapping an avatar or handle opens the account's profile screen with posts and follow/unfollow controls.
+- **Full-screen zoomable image viewer** (`ImageViewerDialog`, #7): interactive pinch-to-zoom image viewer with ALT-text caption support.
+- **Clickable ALT badge** (#9): tapping the bottom-left `ALT` caption on media opens an accessible dialog displaying the full image description.
+
+### Changed
+- **Anchored timeline viewport** (`TimelineScreen`, #13): switched the feed to `CustomScrollView` with a `center` sliver so loading new toots preserves the current scroll position without jumping.
+- **Image loading placeholder** (#8): displays an explicit `⌛ Loading…` placeholder while remote media images are loading.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
