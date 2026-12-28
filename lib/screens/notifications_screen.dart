@@ -1,0 +1,323 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/time_formatter.dart';
+import '../models/account.dart';
+import '../models/notification_item.dart';
+import '../state/app_state.dart';
+import '../state/notification_store.dart';
+import '../theme/mammoth_theme.dart';
+import '../widgets/post_body.dart';
+import 'thread_screen.dart';
+
+/// Displays server notifications with an All / Unread switch, mark-all-read,
+/// and direct tap-to-open-thread navigation.
+class NotificationsScreen extends StatefulWidget {
+  const NotificationsScreen({
+    super.key,
+    required this.appState,
+    required this.store,
+  });
+
+  final AppState appState;
+  final NotificationStore store;
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  bool _unreadOnly = false;
+
+  Future<void> _openUrl(String url) async {
+    final clean = widget.appState.maybeSanitizeUrl(url);
+    final uri = Uri.tryParse(clean);
+    if (uri != null) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _onTapNotification(ActivityNotification item) async {
+    await widget.store.markReadUpTo(item.id);
+    if (!mounted) return;
+    if (item.status != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ThreadScreen(
+            appState: widget.appState,
+            focalStatus: item.status!,
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.appState, widget.store]),
+      builder: (context, _) {
+        final palette = MammothPalette.of(context);
+        final active = widget.appState.activeAccount;
+
+        if (active == null ||
+            active.kind != ServerKind.mastodon ||
+            active.isReadOnly) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                active == null
+                    ? 'Sign in to a Mastodon account to view notifications.'
+                    : 'Notifications are available for signed-in Mastodon accounts.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.textSecondary),
+              ),
+            ),
+          );
+        }
+
+        final unreadCount = widget.store.unreadCount;
+        final items = _unreadOnly
+            ? widget.store.unreadNotifications
+            : widget.store.notifications;
+
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SegmentedButton<bool>(
+                      key: const Key('notifications_filter_switch'),
+                      showSelectedIcon: false,
+                      segments: [
+                        const ButtonSegment(value: false, label: Text('All')),
+                        ButtonSegment(
+                          value: true,
+                          label: Text(
+                            unreadCount > 0
+                                ? 'Unread ($unreadCount)'
+                                : 'Unread',
+                          ),
+                        ),
+                      ],
+                      selected: {_unreadOnly},
+                      onSelectionChanged: (set) =>
+                          setState(() => _unreadOnly = set.first),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    key: const Key('notifications_mark_all_read'),
+                    tooltip: 'Mark all read',
+                    onPressed: unreadCount > 0
+                        ? widget.store.markAllRead
+                        : null,
+                    icon: const Icon(Icons.done_all_rounded, size: 20),
+                  ),
+                ],
+              ),
+            ),
+            if (widget.store.loading)
+              const LinearProgressIndicator(minHeight: 2),
+            if (widget.store.error != null)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.store.error!,
+                        style: const TextStyle(color: Colors.redAccent),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: widget.store.refresh,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: widget.store.refresh,
+                child: items.isEmpty && !widget.store.loading
+                    ? ListView(
+                        children: [
+                          const SizedBox(height: 80),
+                          Center(
+                            child: Text(
+                              _unreadOnly
+                                  ? 'No unread notifications.'
+                                  : 'No notifications yet.',
+                              style: TextStyle(color: palette.textSecondary),
+                            ),
+                          ),
+                        ],
+                      )
+                    : ListView.separated(
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const Divider(),
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          final unread = widget.store.isUnread(item);
+                          return _NotificationTile(
+                            item: item,
+                            unread: unread,
+                            sanitizeLinks:
+                                widget.appState.settings.sanitizeLinks,
+                            onTap: () => _onTapNotification(item),
+                            onOpenUrl: _openUrl,
+                          );
+                        },
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _NotificationTile extends StatelessWidget {
+  const _NotificationTile({
+    required this.item,
+    required this.unread,
+    required this.sanitizeLinks,
+    required this.onTap,
+    required this.onOpenUrl,
+  });
+
+  final ActivityNotification item;
+  final bool unread;
+  final bool sanitizeLinks;
+  final VoidCallback onTap;
+  final void Function(String url) onOpenUrl;
+
+  IconData _typeIcon() {
+    switch (item.type) {
+      case 'mention':
+        return Icons.alternate_email_rounded;
+      case 'reblog':
+        return Icons.repeat_rounded;
+      case 'favourite':
+        return Icons.star_rounded;
+      case 'follow':
+      case 'follow_request':
+        return Icons.person_add_alt_1_rounded;
+      case 'poll':
+        return Icons.poll_outlined;
+      default:
+        return Icons.notifications_outlined;
+    }
+  }
+
+  Color _typeColor(MammothPalette palette) {
+    switch (item.type) {
+      case 'favourite':
+        return palette.star;
+      case 'reblog':
+      case 'mention':
+        return palette.accent;
+      case 'follow':
+      case 'follow_request':
+        return palette.bookmark;
+      default:
+        return palette.textSecondary;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
+
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        color: unread
+            ? palette.accent.withValues(alpha: 0.06)
+            : Colors.transparent,
+        padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Icon(_typeIcon(), size: 18, color: _typeColor(palette)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      AccountAvatar(
+                        name: item.account.effectiveName,
+                        imageUrl: item.account.avatarUrl,
+                        radius: 14,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: item.account.effectiveName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              TextSpan(
+                                text: ' ${item.actionSummary}',
+                                style: TextStyle(color: palette.textSecondary),
+                              ),
+                            ],
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13.5),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        formatRelativeTime(item.createdAt),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      if (unread) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: palette.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (item.status != null) ...[
+                    const SizedBox(height: 8),
+                    PostBody(
+                      status: item.status!,
+                      sanitizeLinks: sanitizeLinks,
+                      onOpenUrl: onOpenUrl,
+                      fontSize: 13.5,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

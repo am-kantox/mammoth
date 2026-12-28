@@ -1,13 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/account.dart';
+import '../models/notification_item.dart';
 import '../state/app_state.dart';
+import '../state/notification_store.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/account_switcher_sheet.dart';
 import '../widgets/post_body.dart';
 import 'add_account_screen.dart';
 import 'amic_hub_screen.dart';
 import 'compose_screen.dart';
+import 'notifications_screen.dart';
 import 'settings_screen.dart';
 import 'thread_screen.dart';
 import 'timeline_screen.dart';
@@ -24,6 +27,37 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
+  late final NotificationStore _notificationStore;
+
+  @override
+  void initState() {
+    super.initState();
+    _notificationStore = NotificationStore(appState: widget.appState)
+      ..onNewNotificationsInApp = _onNewNotificationsArrived
+      ..start();
+  }
+
+  @override
+  void dispose() {
+    _notificationStore.dispose();
+    super.dispose();
+  }
+
+  void _onNewNotificationsArrived(List<ActivityNotification> items) {
+    if (!mounted || items.isEmpty) return;
+    final label = items.length == 1
+        ? items.first.osNotificationTitle
+        : '${items.length} new notifications';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(label),
+        action: SnackBarAction(
+          label: 'View',
+          onPressed: () => setState(() => _tabIndex = 1),
+        ),
+      ),
+    );
+  }
 
   void _openAccountSwitcher() {
     showModalBottomSheet<void>(
@@ -99,9 +133,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.appState,
+      listenable: Listenable.merge([widget.appState, _notificationStore]),
       builder: (context, _) {
         final active = widget.appState.activeAccount;
+        final unreadCount = _notificationStore.unreadCount;
 
         return Scaffold(
           appBar: AppBar(
@@ -185,6 +220,10 @@ class _HomeShellState extends State<HomeShell> {
             index: _tabIndex,
             children: [
               TimelineScreen(appState: widget.appState),
+              NotificationsScreen(
+                appState: widget.appState,
+                store: _notificationStore,
+              ),
               _ThreadsShowcaseTab(
                 appState: widget.appState,
                 onOpenByUrl: _openThreadByUrl,
@@ -208,18 +247,31 @@ class _HomeShellState extends State<HomeShell> {
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tabIndex,
             onDestinationSelected: (i) => setState(() => _tabIndex = i),
-            destinations: const [
-              NavigationDestination(
+            destinations: [
+              const NavigationDestination(
                 icon: Icon(Icons.home_outlined),
                 selectedIcon: Icon(Icons.home_rounded),
                 label: 'Timeline',
               ),
               NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: unreadCount > 0,
+                  label: Text('$unreadCount'),
+                  child: const Icon(Icons.notifications_outlined),
+                ),
+                selectedIcon: Badge(
+                  isLabelVisible: unreadCount > 0,
+                  label: Text('$unreadCount'),
+                  child: const Icon(Icons.notifications_rounded),
+                ),
+                label: 'Notifications',
+              ),
+              const NavigationDestination(
                 icon: Icon(Icons.account_tree_outlined),
                 selectedIcon: Icon(Icons.account_tree_rounded),
                 label: 'Threads',
               ),
-              NavigationDestination(
+              const NavigationDestination(
                 icon: Icon(Icons.hub_outlined),
                 selectedIcon: Icon(Icons.hub_rounded),
                 label: 'Amic',

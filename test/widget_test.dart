@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mammoth/models/account.dart';
 import 'package:mammoth/models/settings.dart';
 import 'package:mammoth/models/thread_node.dart';
+import 'package:mammoth/screens/compose_screen.dart';
 import 'package:mammoth/screens/settings_screen.dart';
+import 'package:mammoth/services/clipboard_image_service.dart';
 import 'package:mammoth/state/app_state.dart';
 import 'package:mammoth/theme/mammoth_theme.dart';
 import 'package:mammoth/widgets/thread_tree_view.dart';
@@ -136,5 +140,37 @@ void main() {
     await appState.removeAccount(a1.id);
     expect(appState.accounts.length, 1);
     expect(appState.activeAccount?.id, a2.id);
+  });
+
+  testWidgets('ComposeScreen pastes image from clipboard and strips EXIF', (
+    tester,
+  ) async {
+    final appState = AppState();
+    await appState.init();
+
+    final jpegWithExif = Uint8List.fromList([
+      0xFF, 0xD8,
+      0xFF, 0xE1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, // 10B APP1
+      0xFF, 0xDA, 0x00, 0x04, 0x11, 0x22,
+      0xFF, 0xD9,
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMammothTheme(),
+        home: ComposeScreen(
+          appState: appState,
+          readClipboardImage: () async => ClipboardImage(
+            bytes: jpegWithExif,
+            filename: 'clipboard_test.jpg',
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('compose_paste_image')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('clipboard_test.jpg (-10B EXIF)'), findsOneWidget);
   });
 }

@@ -7,6 +7,7 @@ import '../core/exif_stripper.dart';
 import '../core/link_sanitizer.dart';
 import '../models/account.dart';
 import '../models/status.dart';
+import '../services/clipboard_image_service.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
 
@@ -27,10 +28,18 @@ class _PendingPhoto {
 /// Composer supporting Mastodon posts/replies (with photo upload & EXIF stripping)
 /// and Amic public ActivityPub Notes, with live outgoing link sanitization.
 class ComposeScreen extends StatefulWidget {
-  const ComposeScreen({super.key, required this.appState, this.replyTo});
+  const ComposeScreen({
+    super.key,
+    required this.appState,
+    this.replyTo,
+    this.readClipboardImage,
+  });
 
   final AppState appState;
   final Status? replyTo;
+
+  /// Optional override for reading an image from the clipboard (useful in tests).
+  final Future<ClipboardImage?> Function()? readClipboardImage;
 
   @override
   State<ComposeScreen> createState() => _ComposeScreenState();
@@ -61,25 +70,41 @@ class _ComposeScreenState extends State<ComposeScreen> {
     super.dispose();
   }
 
-  Future<void> _pickPhoto() async {
-    final files = await FilePicker.pickFiles(type: FileType.image);
-    if (files.isEmpty) return;
-    final file = files.first;
-    final bytes = await file.readAsBytes();
-    if (bytes.isEmpty || !mounted) return;
-
+  void _attachPhotoBytes({required String filename, required Uint8List bytes}) {
     final stripExif = widget.appState.settings.stripExif;
     final processed = stripExif ? ExifStripper.strip(bytes) : bytes;
 
     setState(() {
       _photos.add(
         _PendingPhoto(
-          filename: file.name,
+          filename: filename,
           originalBytes: bytes,
           processedBytes: processed,
         ),
       );
     });
+  }
+
+  Future<void> _pickPhoto() async {
+    final files = await FilePicker.pickFiles(type: FileType.image);
+    if (files.isEmpty) return;
+    final file = files.first;
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty || !mounted) return;
+    _attachPhotoBytes(filename: file.name, bytes: bytes);
+  }
+
+  Future<void> _pastePhotoFromClipboard() async {
+    final reader = widget.readClipboardImage ?? ClipboardImageService.readImage;
+    final image = await reader();
+    if (!mounted) return;
+    if (image == null || image.bytes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No image found in clipboard.')),
+      );
+      return;
+    }
+    _attachPhotoBytes(filename: image.filename, bytes: image.bytes);
   }
 
   Future<void> _publish() async {
@@ -269,6 +294,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
                       : 'Attach photo',
                   onPressed: _pickPhoto,
                   icon: const Icon(Icons.add_photo_alternate_outlined),
+                ),
+                IconButton(
+                  key: const Key('compose_paste_image'),
+                  tooltip: widget.appState.settings.stripExif
+                      ? 'Paste image from clipboard (EXIF will be stripped)'
+                      : 'Paste image from clipboard',
+                  onPressed: _pastePhotoFromClipboard,
+                  icon: const Icon(Icons.content_paste_rounded),
                 ),
                 IconButton(
                   tooltip: 'Content warning',

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../core/exif_stripper.dart';
 import '../core/link_sanitizer.dart';
 import '../models/account.dart';
+import '../models/notification_item.dart';
 import '../models/status.dart';
 
 class MastodonApiException implements Exception {
@@ -317,6 +318,52 @@ class MastodonClient {
     return Status.fromMastodonJson(
       _decodeResponse(resp) as Map<String, dynamic>,
     );
+  }
+
+  /// Fetches notifications for the authenticated account (`GET /api/v1/notifications`).
+  Future<List<ActivityNotification>> fetchNotifications({
+    int limit = 30,
+    String? sinceId,
+    String? maxId,
+  }) async {
+    final query = <String, String>{
+      'limit': '$limit',
+      'since_id': ?sinceId,
+      'max_id': ?maxId,
+    };
+    final resp = await _http.get(
+      _uri('/api/v1/notifications', query),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(ActivityNotification.fromMastodonJson)
+        .toList();
+  }
+
+  /// Fetches the server-side last-read notification marker (`GET /api/v1/markers`).
+  Future<String?> fetchNotificationLastReadId() async {
+    final resp = await _http.get(
+      _uri('/api/v1/markers', {'timeline[]': 'notifications'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as Map<String, dynamic>;
+    final notif = data['notifications'] as Map<String, dynamic>?;
+    final id = notif?['last_read_id']?.toString();
+    return (id != null && id.isNotEmpty) ? id : null;
+  }
+
+  /// Updates the server-side last-read notification marker (`POST /api/v1/markers`).
+  Future<void> markNotificationsRead(String lastReadId) async {
+    final resp = await _http.post(
+      _uri('/api/v1/markers'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({
+        'notifications': {'last_read_id': lastReadId},
+      }),
+    );
+    _decodeResponse(resp);
   }
 
   void close() => _http.close();

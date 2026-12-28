@@ -66,4 +66,17 @@ class StorageService {
       await prefs.setString(_activeAccountKey, accountId);
     }
   }
+
+  Future<String?> loadNotificationLastReadId(String accountId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('mammoth_notif_last_read_$accountId');
+  }
+
+  Future<void> saveNotificationLastReadId(
+    String accountId,
+    String lastReadId,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('mammoth_notif_last_read_$accountId', lastReadId);
+  }
 }
