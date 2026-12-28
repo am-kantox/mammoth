@@ -52,6 +52,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _loadingMore = false;
   bool _togglingFollow = false;
   bool _hasMore = true;
+  String? _nextMaxId;
   String? _error;
 
   @override
@@ -189,16 +190,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String accountId, {
     required bool append,
   }) async {
-    final maxId = append && _statuses.isNotEmpty ? _statuses.last.id : null;
+    final maxId = append ? _nextMaxId : null;
     try {
-      final fetched = await client.fetchAccountStatuses(
+      final page = await client.fetchAccountStatusesPage(
         accountId,
         limit: 20,
         maxId: maxId,
         excludeReplies: _filter == _ProfileFeedFilter.posts,
         onlyMedia: _filter == _ProfileFeedFilter.media,
       );
+      final fetched = page.statuses;
       if (!mounted) return;
+      final nextCursor = page.nextMaxId;
       setState(() {
         if (append) {
           final existing = _statuses.map((s) => s.id).toSet();
@@ -209,7 +212,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         } else {
           _statuses = fetched;
         }
-        _hasMore = fetched.length >= 20;
+        _nextMaxId = nextCursor;
+        _hasMore =
+            fetched.isNotEmpty && nextCursor != null && nextCursor != maxId;
         _loadingStatuses = false;
         _loadingMore = false;
       });
@@ -230,6 +235,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() {
       _loadingStatuses = true;
       _hasMore = true;
+      _nextMaxId = null;
     });
     final client = _createClient();
     try {
@@ -587,11 +593,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
               child: SizedBox(
-                height: 140,
                 width: double.infinity,
                 child: NetworkImageWithPlaceholder(
                   url: headerUrl,
                   fit: BoxFit.cover,
+                  height: 140,
                   hideOnError: true,
                 ),
               ),

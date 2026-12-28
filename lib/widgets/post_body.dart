@@ -161,15 +161,31 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
     required this.url,
     this.fit = BoxFit.cover,
     this.hideOnError = false,
+    this.aspectRatio,
+    this.height,
     this.loadingText,
     this.errorText,
+    this.onError,
   });
 
   final String url;
   final BoxFit fit;
   final bool hideOnError;
+  final double? aspectRatio;
+  final double? height;
   final String? loadingText;
   final String? errorText;
+  final VoidCallback? onError;
+
+  Widget _wrapNominalSize(Widget child) {
+    if (aspectRatio != null) {
+      return AspectRatio(aspectRatio: aspectRatio!, child: child);
+    }
+    if (height != null) {
+      return SizedBox(height: height, width: double.infinity, child: child);
+    }
+    return child;
+  }
 
   Widget _buildLoadingPlaceholder(BuildContext context, {double? progress}) {
     final l10n = AppLocalizations.of(context);
@@ -178,32 +194,64 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
     final label = progress != null
         ? '$baseLoading ${(progress * 100).round()}%'
         : baseLoading;
-    return Container(
-      color: palette.surfaceElevated,
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: palette.textSecondary,
-            ),
-          ),
-          if (progress != null) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              width: 96,
-              child: LinearProgressIndicator(
-                value: progress.clamp(0.0, 1.0),
-                minHeight: 3,
+    return _wrapNominalSize(
+      Container(
+        color: palette.surfaceElevated,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: palette.textSecondary,
               ),
             ),
+            if (progress != null) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: 96,
+                child: LinearProgressIndicator(
+                  value: progress.clamp(0.0, 1.0),
+                  minHeight: 3,
+                ),
+              ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorPlaceholder(BuildContext context) {
+    if (hideOnError) return const SizedBox.shrink();
+    final palette = MammothPalette.of(context);
+    return Container(
+      width: double.infinity,
+      color: palette.surfaceElevated,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.broken_image_outlined,
+            color: palette.textSecondary,
+            size: 16,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              errorText ?? AppLocalizations.of(context).imageUnavailable,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: palette.textSecondary),
+            ),
+          ),
         ],
       ),
     );
@@ -211,7 +259,6 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = MammothPalette.of(context);
     if (url.trim().isEmpty) {
       return _buildLoadingPlaceholder(context);
     }
@@ -220,7 +267,7 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
       fit: fit,
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (wasSynchronouslyLoaded || frame != null) {
-          return child;
+          return _wrapNominalSize(child);
         }
         return _buildLoadingPlaceholder(context);
       },
@@ -233,28 +280,10 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
         return _buildLoadingPlaceholder(context, progress: progress);
       },
       errorBuilder: (context, _, _) {
-        if (hideOnError) return const SizedBox.shrink();
-        return Container(
-          color: palette.surfaceElevated,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.broken_image_outlined,
-                color: palette.textSecondary,
-                size: 22,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                errorText ?? AppLocalizations.of(context).imageUnavailable,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: palette.textSecondary),
-              ),
-            ],
-          ),
-        );
+        if (onError != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => onError?.call());
+        }
+        return _buildErrorPlaceholder(context);
       },
     );
   }
@@ -303,6 +332,139 @@ Future<void> showAltTextDialog(BuildContext context, String description) {
   );
 }
 
+class _MediaGridTile extends StatefulWidget {
+  const _MediaGridTile({
+    required this.visible,
+    required this.index,
+    required this.aspectRatio,
+  });
+
+  final List<MediaAttachment> visible;
+  final int index;
+  final double aspectRatio;
+
+  @override
+  State<_MediaGridTile> createState() => _MediaGridTileState();
+}
+
+class _MediaGridTileState extends State<_MediaGridTile> {
+  bool _failed = false;
+
+  @override
+  void didUpdateWidget(covariant _MediaGridTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visible[oldWidget.index].previewUrl !=
+        widget.visible[widget.index].previewUrl) {
+      _failed = false;
+    }
+  }
+
+  Widget _buildAltBadge(BuildContext context, String altText) {
+    return Semantics(
+      button: true,
+      label: 'Show image description',
+      child: Tooltip(
+        message: 'Show ALT text',
+        child: Material(
+          color: Colors.black.withValues(alpha: 0.78),
+          borderRadius: BorderRadius.circular(4),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(4),
+            onTap: () => showAltTextDialog(context, altText),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              child: Text(
+                'ALT',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  letterSpacing: 0.4,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.visible[widget.index];
+    final altText = item.description?.trim() ?? '';
+
+    if (_failed) {
+      final palette = MammothPalette.of(context);
+      return Container(
+        width: double.infinity,
+        color: palette.surfaceElevated,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(
+          children: [
+            Icon(
+              Icons.broken_image_outlined,
+              color: palette.textSecondary,
+              size: 16,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                AppLocalizations.of(context).imageUnavailable,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
+              ),
+            ),
+            if (altText.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              _buildAltBadge(context, altText),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Stack(
+      children: [
+        Semantics(
+          button: true,
+          label: altText.isNotEmpty
+              ? 'Enlarge image: $altText'
+              : 'Enlarge image',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => showImageViewer(
+                context,
+                attachments: widget.visible,
+                initialIndex: widget.index,
+              ),
+              child: NetworkImageWithPlaceholder(
+                url: item.previewUrl,
+                fit: BoxFit.cover,
+                aspectRatio: widget.aspectRatio,
+                onError: () {
+                  if (mounted && !_failed) {
+                    setState(() => _failed = true);
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+        if (altText.isNotEmpty)
+          Positioned(
+            left: 6,
+            bottom: 6,
+            child: _buildAltBadge(context, altText),
+          ),
+      ],
+    );
+  }
+}
+
 class _MediaGrid extends StatelessWidget {
   const _MediaGrid({required this.attachments});
 
@@ -314,71 +476,10 @@ class _MediaGrid extends StatelessWidget {
     int index,
     double aspectRatio,
   ) {
-    final item = visible[index];
-    final altText = item.description?.trim() ?? '';
-    return AspectRatio(
+    return _MediaGridTile(
+      visible: visible,
+      index: index,
       aspectRatio: aspectRatio,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Semantics(
-            button: true,
-            label: altText.isNotEmpty
-                ? 'Enlarge image: $altText'
-                : 'Enlarge image',
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => showImageViewer(
-                  context,
-                  attachments: visible,
-                  initialIndex: index,
-                ),
-                child: NetworkImageWithPlaceholder(
-                  url: item.previewUrl,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
-          ),
-          if (altText.isNotEmpty)
-            Positioned(
-              left: 6,
-              bottom: 6,
-              child: Semantics(
-                button: true,
-                label: 'Show image description',
-                child: Tooltip(
-                  message: 'Show ALT text',
-                  child: Material(
-                    color: Colors.black.withValues(alpha: 0.78),
-                    borderRadius: BorderRadius.circular(4),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(4),
-                      onTap: () => showAltTextDialog(context, altText),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        child: Text(
-                          'ALT',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            letterSpacing: 0.4,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 
@@ -458,13 +559,11 @@ class _PreviewCardView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (card.imageUrl.isNotEmpty)
-              AspectRatio(
+              NetworkImageWithPlaceholder(
+                url: card.imageUrl,
+                fit: BoxFit.cover,
                 aspectRatio: 16 / 9,
-                child: NetworkImageWithPlaceholder(
-                  url: card.imageUrl,
-                  fit: BoxFit.cover,
-                  hideOnError: true,
-                ),
+                hideOnError: true,
               )
             else if (card.providerName.isNotEmpty)
               Container(

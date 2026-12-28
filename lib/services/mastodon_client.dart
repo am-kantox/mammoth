@@ -184,7 +184,7 @@ class MastodonClient {
     );
   }
 
-  Future<List<Status>> fetchTimeline(
+  Future<TimelinePage> fetchTimelinePage(
     TimelineKind kind, {
     int limit = 30,
     String? maxId,
@@ -204,10 +204,23 @@ class MastodonClient {
 
     final resp = await _http.get(_uri(path, query), headers: _headers());
     final data = _decodeResponse(resp) as List<dynamic>;
-    return data
+    final statuses = data
         .whereType<Map<String, dynamic>>()
         .map(Status.fromMastodonJson)
         .toList();
+    final nextMaxId =
+        parseNextMaxIdFromLinkHeader(resp.headers['link']) ??
+        (statuses.isNotEmpty ? statuses.last.paginationId : null);
+    return TimelinePage(statuses: statuses, nextMaxId: nextMaxId);
+  }
+
+  Future<List<Status>> fetchTimeline(
+    TimelineKind kind, {
+    int limit = 30,
+    String? maxId,
+  }) async {
+    final page = await fetchTimelinePage(kind, limit: limit, maxId: maxId);
+    return page.statuses;
   }
 
   Future<Status> fetchStatus(String statusId) async {
@@ -409,8 +422,8 @@ class MastodonClient {
     );
   }
 
-  /// Fetches statuses authored by [accountId] (`GET /api/v1/accounts/:id/statuses`).
-  Future<List<Status>> fetchAccountStatuses(
+  /// Fetches a page of statuses authored by [accountId] with pagination cursor.
+  Future<TimelinePage> fetchAccountStatusesPage(
     String accountId, {
     int limit = 20,
     String? maxId,
@@ -428,10 +441,32 @@ class MastodonClient {
       headers: _headers(),
     );
     final data = _decodeResponse(resp) as List<dynamic>;
-    return data
+    final statuses = data
         .whereType<Map<String, dynamic>>()
         .map(Status.fromMastodonJson)
         .toList();
+    final nextMaxId =
+        parseNextMaxIdFromLinkHeader(resp.headers['link']) ??
+        (statuses.isNotEmpty ? statuses.last.paginationId : null);
+    return TimelinePage(statuses: statuses, nextMaxId: nextMaxId);
+  }
+
+  /// Fetches statuses authored by [accountId] (`GET /api/v1/accounts/:id/statuses`).
+  Future<List<Status>> fetchAccountStatuses(
+    String accountId, {
+    int limit = 20,
+    String? maxId,
+    bool excludeReplies = false,
+    bool onlyMedia = false,
+  }) async {
+    final page = await fetchAccountStatusesPage(
+      accountId,
+      limit: limit,
+      maxId: maxId,
+      excludeReplies: excludeReplies,
+      onlyMedia: onlyMedia,
+    );
+    return page.statuses;
   }
 
   /// Fetches the authenticated user's relationship with [accountId].
@@ -535,4 +570,27 @@ class MastodonClient {
   }
 
   void close() => _http.close();
+}
+
+/// A paginated slice of statuses returned by Mastodon timeline endpoints.
+class TimelinePage {
+  const TimelinePage({required this.statuses, this.nextMaxId});
+
+  final List<Status> statuses;
+  final String? nextMaxId;
+}
+
+/// Extracts the `max_id` query parameter from a Mastodon HTTP `Link` header's
+/// `rel="next"` entry (which points to older statuses).
+String? parseNextMaxIdFromLinkHeader(String? linkHeader) {
+  if (linkHeader == null || linkHeader.trim().isEmpty) return null;
+  final match = RegExp(
+    r'<([^>]+)>\s*;\s*[^,]*\brel="?next"?',
+    caseSensitive: false,
+  ).firstMatch(linkHeader);
+  if (match == null) return null;
+  final uri = Uri.tryParse(match.group(1)!);
+  final maxId = uri?.queryParameters['max_id']?.trim();
+  if (maxId == null || maxId.isEmpty) return null;
+  return maxId;
 }

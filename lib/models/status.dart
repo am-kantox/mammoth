@@ -201,6 +201,7 @@ class PreviewCard {
 class Status {
   const Status({
     required this.id,
+    this.timelineId,
     required this.uri,
     required this.url,
     required this.account,
@@ -223,6 +224,10 @@ class Status {
   });
 
   final String id;
+
+  /// Outer timeline entry ID when this status is a boost/reblog (used for
+  /// `max_id` pagination so boosts of old posts do not corrupt the cursor).
+  final String? timelineId;
   final String uri;
   final String url;
   final StatusAccount account;
@@ -245,6 +250,10 @@ class Status {
   /// Non-null when this timeline entry is a boost/reblog of another status.
   final StatusAccount? rebloggedBy;
 
+  /// Cursor ID to use for Mastodon `max_id` pagination.
+  String get paginationId =>
+      (timelineId != null && timelineId!.isNotEmpty) ? timelineId! : id;
+
   bool get canBoost => visibility == 'public' || visibility == 'unlisted';
 
   Status copyWith({
@@ -257,6 +266,7 @@ class Status {
   }) {
     return Status(
       id: id,
+      timelineId: timelineId,
       uri: uri,
       url: url,
       account: account,
@@ -286,8 +296,10 @@ class Status {
         json['account'] as Map<String, dynamic>? ?? const {},
       );
       final inner = Status.fromMastodonJson(reblogJson);
+      final outerId = '${json['id'] ?? ''}';
       return Status(
         id: inner.id,
+        timelineId: outerId.isNotEmpty ? outerId : inner.paginationId,
         uri: inner.uri,
         url: inner.url,
         account: inner.account,

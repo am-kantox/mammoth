@@ -409,12 +409,13 @@ class TimelineScreenState extends State<TimelineScreen>
             : _timelineKind;
         final client = _createMastodonClient(account);
         try {
-          final statuses = await client.fetchTimeline(kindForAccount);
+          final page = await client.fetchTimelinePage(kindForAccount);
+          final statuses = page.statuses;
           for (final s in statuses) {
             rawRefs.add(AccountStatusRef(account: account, status: s));
           }
-          if (statuses.isNotEmpty) {
-            nextMaxIds[account.id] = statuses.last.id;
+          if (statuses.isNotEmpty && page.nextMaxId != null) {
+            nextMaxIds[account.id] = page.nextMaxId!;
             nextHasMore[account.id] = true;
           } else {
             nextHasMore[account.id] = false;
@@ -517,10 +518,11 @@ class TimelineScreenState extends State<TimelineScreen>
 
     final existingKeys = _rawRefs.map((r) => r.contextKey).toSet();
     final newlyAdded = <AccountStatusRef>[];
+    final errors = <String>[];
 
     await Future.wait(
       feedAccounts.map((account) async {
-        final maxId = _maxIdByAccountId[account.id];
+        var maxId = _maxIdByAccountId[account.id];
         if (maxId == null) return;
         final kindForAccount =
             account.isReadOnly && _timelineKind == TimelineKind.home
@@ -528,23 +530,41 @@ class TimelineScreenState extends State<TimelineScreen>
             : _timelineKind;
         final client = _createMastodonClient(account);
         try {
-          final statuses = await client.fetchTimeline(
-            kindForAccount,
-            maxId: maxId,
-          );
-          if (statuses.isEmpty) {
-            _hasMoreByAccountId[account.id] = false;
-            return;
-          }
-          _maxIdByAccountId[account.id] = statuses.last.id;
-          for (final s in statuses) {
-            final ref = AccountStatusRef(account: account, status: s);
-            if (existingKeys.add(ref.contextKey)) {
-              newlyAdded.add(ref);
+          // Advance up to 3 pages if an entire page consisted of boosts/posts
+          // already present in the feed so "Load older posts" reliably adds
+          // older items when available.
+          for (var attempt = 0; attempt < 3; attempt++) {
+            final page = await client.fetchTimelinePage(
+              kindForAccount,
+              maxId: maxId,
+            );
+            final statuses = page.statuses;
+            if (statuses.isEmpty) {
+              _hasMoreByAccountId[account.id] = false;
+              return;
+            }
+            final nextMaxId = page.nextMaxId;
+            if (nextMaxId == null || nextMaxId == maxId) {
+              _hasMoreByAccountId[account.id] = false;
+            } else {
+              _maxIdByAccountId[account.id] = nextMaxId;
+              maxId = nextMaxId;
+            }
+            var addedForAccount = 0;
+            for (final s in statuses) {
+              final ref = AccountStatusRef(account: account, status: s);
+              if (existingKeys.add(ref.contextKey)) {
+                newlyAdded.add(ref);
+                addedForAccount++;
+              }
+            }
+            if (addedForAccount > 0 ||
+                !(_hasMoreByAccountId[account.id] ?? false)) {
+              break;
             }
           }
-        } catch (_) {
-          // Keep existing feed intact on transient pagination errors.
+        } catch (e) {
+          errors.add('${account.host}: $e');
         } finally {
           client.close();
         }
@@ -557,11 +577,23 @@ class TimelineScreenState extends State<TimelineScreen>
       final merged = mergeUnifiedFeedItems(_rawRefs);
       _setStatePreservingViewport(() {
         _items = merged;
+        if (errors.isNotEmpty) {
+          _accountErrors
+            ..clear()
+            ..addAll(errors);
+        }
         _loadingMore = false;
       });
       await _resolveFeedContexts(merged, gen);
     } else {
-      setState(() => _loadingMore = false);
+      setState(() {
+        if (errors.isNotEmpty) {
+          _accountErrors
+            ..clear()
+            ..addAll(errors);
+        }
+        _loadingMore = false;
+      });
     }
   }
 

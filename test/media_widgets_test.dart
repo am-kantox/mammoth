@@ -151,4 +151,67 @@ void main() {
       expect(find.byType(InteractiveViewer), findsNothing);
     },
   );
+
+  testWidgets(
+    'Failed images shrink placeholder to minimal height (and 0 height when hideOnError)',
+    (tester) async {
+      final status = _statusWithMedia(const [
+        MediaAttachment(
+          id: 'm_broken',
+          type: 'image',
+          url: 'https://invalid.example/broken.jpg',
+          previewUrl: 'https://invalid.example/broken.jpg',
+          description: 'A broken image with ALT text.',
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PostBody(status: status, sanitizeLinks: true),
+                  const NetworkImageWithPlaceholder(
+                    key: Key('hidden_on_error_img'),
+                    url: 'https://invalid.example/card.jpg',
+                    aspectRatio: 16 / 9,
+                    hideOnError: true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // In Flutter's test HTTP environment, Image.network immediately returns
+      // HTTP 400, triggering errorBuilder.
+      await tester.pumpAndSettle();
+
+      expect(find.text('Image unavailable'), findsOneWidget);
+      // Previously 360 / (16/9) = 202.5px tall; now compact minimal height.
+      final errorRowBox = tester.getSize(
+        find
+            .ancestor(
+              of: find.text('Image unavailable'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(errorRowBox.height, lessThan(48));
+
+      // ALT badge remains accessible even when the image failed to load.
+      expect(find.text('ALT'), findsOneWidget);
+
+      // hideOnError collapses completely to 0 height (no 16:9 blank gap).
+      final hiddenSize = tester.getSize(
+        find.byKey(const Key('hidden_on_error_img')),
+      );
+      expect(hiddenSize.height, equals(0));
+    },
+  );
 }
