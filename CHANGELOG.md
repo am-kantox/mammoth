@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Anchored timeline viewport** (`TimelineScreen`, #13): switched the feed to `CustomScrollView` with a `center` sliver so loading new toots preserves the current scroll position without jumping.
 - **Image loading placeholder** (#8): displays an explicit `⌛ Loading…` placeholder while remote media images are loading.
 
+### Fixed
+- Added R8/ProGuard keep rules (`android/app/proguard-rules.pro`) for Room (`WorkDatabase_Impl`), WorkManager (`NotificationPollWorker`), and AndroidX Startup so Android release APKs launch cleanly without `NoSuchMethodException`.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
