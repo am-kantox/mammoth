@@ -308,7 +308,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         key: const Key('setting_translation_lang'),
                         initialValue:
                             kTranslationLanguages.any(
-                              (l) => l.code == settings.translationTargetLanguage,
+                              (l) =>
+                                  l.code == settings.translationTargetLanguage,
                             )
                             ? settings.translationTargetLanguage
                             : 'en',

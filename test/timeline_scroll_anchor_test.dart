@@ -74,7 +74,10 @@ void main() {
           }
           return http.Response(jsonEncode(posts), 200);
         }
-        return http.Response(jsonEncode({'ancestors': [], 'descendants': []}), 200);
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
       });
 
       final timelineKey = GlobalKey<TimelineScreenState>();

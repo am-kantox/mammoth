@@ -27,8 +27,16 @@ class TranslationLanguage {
 
 /// Curated target languages supported for toot translation.
 const List<TranslationLanguage> kTranslationLanguages = [
-  TranslationLanguage(code: 'en', nativeName: 'English', englishName: 'English'),
-  TranslationLanguage(code: 'ru', nativeName: 'Русский', englishName: 'Russian'),
+  TranslationLanguage(
+    code: 'en',
+    nativeName: 'English',
+    englishName: 'English',
+  ),
+  TranslationLanguage(
+    code: 'ru',
+    nativeName: 'Русский',
+    englishName: 'Russian',
+  ),
   TranslationLanguage(code: 'de', nativeName: 'Deutsch', englishName: 'German'),
   TranslationLanguage(
     code: 'es',
@@ -36,8 +44,16 @@ const List<TranslationLanguage> kTranslationLanguages = [
     englishName: 'Spanish',
   ),
   TranslationLanguage(code: 'ca', nativeName: 'Català', englishName: 'Catalan'),
-  TranslationLanguage(code: 'fr', nativeName: 'Français', englishName: 'French'),
-  TranslationLanguage(code: 'it', nativeName: 'Italiano', englishName: 'Italian'),
+  TranslationLanguage(
+    code: 'fr',
+    nativeName: 'Français',
+    englishName: 'French',
+  ),
+  TranslationLanguage(
+    code: 'it',
+    nativeName: 'Italiano',
+    englishName: 'Italian',
+  ),
   TranslationLanguage(
     code: 'pt',
     nativeName: 'Português',
@@ -49,8 +65,16 @@ const List<TranslationLanguage> kTranslationLanguages = [
     englishName: 'Ukrainian',
   ),
   TranslationLanguage(code: 'pl', nativeName: 'Polski', englishName: 'Polish'),
-  TranslationLanguage(code: 'nl', nativeName: 'Nederlands', englishName: 'Dutch'),
-  TranslationLanguage(code: 'sv', nativeName: 'Svenska', englishName: 'Swedish'),
+  TranslationLanguage(
+    code: 'nl',
+    nativeName: 'Nederlands',
+    englishName: 'Dutch',
+  ),
+  TranslationLanguage(
+    code: 'sv',
+    nativeName: 'Svenska',
+    englishName: 'Swedish',
+  ),
   TranslationLanguage(code: 'tr', nativeName: 'Türkçe', englishName: 'Turkish'),
   TranslationLanguage(code: 'ar', nativeName: 'العربية', englishName: 'Arabic'),
   TranslationLanguage(code: 'ja', nativeName: '日本語', englishName: 'Japanese'),
@@ -223,10 +247,7 @@ class TranslationService extends ChangeNotifier {
               accessToken: account.accessToken,
             );
       try {
-        final resp = await client.translateStatus(
-          status.id,
-          targetLang: lang,
-        );
+        final resp = await client.translateStatus(status.id, targetLang: lang);
         final instanceResult = TranslationResult(
           translatedText: resp.contentHtml,
           isHtml: true,

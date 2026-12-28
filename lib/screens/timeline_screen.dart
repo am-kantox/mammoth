@@ -224,7 +224,8 @@ class TimelineScreenState extends State<TimelineScreen>
       final box = target.context.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) return;
 
-      final currentOffsetFromTop = box.localToGlobal(Offset.zero).dy - viewportTop;
+      final currentOffsetFromTop =
+          box.localToGlobal(Offset.zero).dy - viewportTop;
       final delta = currentOffsetFromTop - captured.offsetFromTop;
       if (delta.abs() > 0.5) {
         final pos = _scrollController.position;
@@ -434,9 +435,7 @@ class TimelineScreenState extends State<TimelineScreen>
         : null;
     final previousUris = hadExistingItems
         ? _items
-              .map(
-                (i) => i.status.uri.isNotEmpty ? i.status.uri : i.contextKey,
-              )
+              .map((i) => i.status.uri.isNotEmpty ? i.status.uri : i.contextKey)
               .toSet()
         : const <String>{};
 
@@ -474,8 +473,9 @@ class TimelineScreenState extends State<TimelineScreen>
     var addedNewAbove = 0;
     if (hadExistingItems && previousTopTime != null) {
       for (final item in merged) {
-        final key =
-            item.status.uri.isNotEmpty ? item.status.uri : item.contextKey;
+        final key = item.status.uri.isNotEmpty
+            ? item.status.uri
+            : item.contextKey;
         if (!previousUris.contains(key) &&
             item.status.createdAt.isAfter(previousTopTime)) {
           addedNewAbove++;
@@ -483,20 +483,17 @@ class TimelineScreenState extends State<TimelineScreen>
       }
     }
 
-    _setStatePreservingViewport(
-      () {
-        _items = merged;
-        _accountErrors
-          ..clear()
-          ..addAll(errors);
-        _loading = false;
-        _loadingMore = false;
-        if (addedNewAbove > 0) {
-          _newPostsAboveCount += addedNewAbove;
-        }
-      },
-      preserveAnchor: hadExistingItems,
-    );
+    _setStatePreservingViewport(() {
+      _items = merged;
+      _accountErrors
+        ..clear()
+        ..addAll(errors);
+      _loading = false;
+      _loadingMore = false;
+      if (addedNewAbove > 0) {
+        _newPostsAboveCount += addedNewAbove;
+      }
+    }, preserveAnchor: hadExistingItems);
     _scheduleMarkVisibleGroupsRead();
 
     await _resolveFeedContexts(merged, gen);
@@ -1047,17 +1044,17 @@ class TimelineScreenState extends State<TimelineScreen>
                           slivers: [
                             if (anchorIndex > 0)
                               SliverList(
-                                delegate: SliverChildBuilderDelegate(
-                                  (context, index) {
-                                    // Slivers before `center` grow upward from
-                                    // scroll offset 0, so index 0 is immediately
-                                    // above the anchored entry.
-                                    final entry =
-                                        displayEntries[anchorIndex - 1 - index];
-                                    return buildDisplayEntry(entry);
-                                  },
-                                  childCount: anchorIndex,
-                                ),
+                                delegate: SliverChildBuilderDelegate((
+                                  context,
+                                  index,
+                                ) {
+                                  // Slivers before `center` grow upward from
+                                  // scroll offset 0, so index 0 is immediately
+                                  // above the anchored entry.
+                                  final entry =
+                                      displayEntries[anchorIndex - 1 - index];
+                                  return buildDisplayEntry(entry);
+                                }, childCount: anchorIndex),
                               ),
                             SliverList(
                               key: _centerSliverKey,

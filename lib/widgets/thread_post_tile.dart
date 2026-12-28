@@ -291,7 +291,10 @@ class _AuthorHeader extends StatelessWidget {
                     '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: palette.textSecondary,
+                    ),
                   ),
                 ],
               ),

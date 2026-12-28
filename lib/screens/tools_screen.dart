@@ -304,10 +304,7 @@ class _ToolsScreenState extends State<ToolsScreen>
                     style: const TextStyle(color: Colors.redAccent),
                   ),
                 ),
-                TextButton(
-                  onPressed: _loadBookmarks,
-                  child: Text(l10n.retry),
-                ),
+                TextButton(onPressed: _loadBookmarks, child: Text(l10n.retry)),
               ],
             ),
           ),

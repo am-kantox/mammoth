@@ -112,9 +112,8 @@ class AppLocalizations {
   String get timelineFederated => _t('timelineFederated');
   String get noPostsYet => _t('noPostsYet');
   String get loadOlderPosts => _t('loadOlderPosts');
-  String newPostsPill(int count) => count == 1
-      ? _t('oneNewPost')
-      : _fmt('manyNewPosts', {'count': '$count'});
+  String newPostsPill(int count) =>
+      count == 1 ? _t('oneNewPost') : _fmt('manyNewPosts', {'count': '$count'});
   String get followActivityPubActor => _t('followActivityPubActor');
   String get follow => _t('follow');
   String get following => _t('following');
@@ -372,8 +371,7 @@ const Map<String, Map<String, String>> _strings = {
     'tags': 'Tags',
     'hashtags': 'Hashtags',
     'accounts': 'Accounts',
-    'searchEmptyPrompt':
-        'Search across your Fediverse instance for posts, people, hashtags, or paste an ActivityPub URL.',
+    'searchEmptyPrompt': 'Search across your Fediverse instance for posts, people, hashtags, or paste an ActivityPub URL.',
     'noResultsFound': 'No results found.',
     'openInBrowser': 'Open in browser',
     'replies': 'Replies',
@@ -384,14 +382,11 @@ const Map<String, Map<String, String>> _strings = {
     'removeAccount': 'Remove account',
     'showInMainFeed': 'Show in main feed',
     'showInMainFeedAlwaysOn': 'Show in main feed (always on)',
-    'noAccountsConnected':
-        'No accounts connected yet. Connect Mastodon.social, Mastodon.ml, Infosec.exchange, or Amic.',
+    'noAccountsConnected': 'No accounts connected yet. Connect Mastodon.social, Mastodon.ml, Infosec.exchange, or Amic.',
     'sanitizeLinks': 'Sanitize links',
-    'sanitizeLinksSubtitle':
-        'Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) when opening, sharing, or posting links.',
+    'sanitizeLinksSubtitle': 'Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) when opening, sharing, or posting links.',
     'stripExif': 'Strip EXIF from uploaded photos',
-    'stripExifSubtitle':
-        'Losslessly remove EXIF, GPS, XMP, and IPTC metadata from JPEG, PNG, and WebP images before upload.',
+    'stripExifSubtitle': 'Losslessly remove EXIF, GPS, XMP, and IPTC metadata from JPEG, PNG, and WebP images before upload.',
     'interfaceLanguage': 'Interface language',
     'systemDefault': 'System',
     'theme': 'Theme',
@@ -505,8 +500,7 @@ const Map<String, Map<String, String>> _strings = {
         'Уведомления доступны для авторизованных аккаунтов Mastodon.',
     'bookmarks': 'Закладки',
     'search': 'Поиск',
-    'signInForBookmarks':
-        'Войдите в аккаунт Mastodon, чтобы видеть закладки.',
+    'signInForBookmarks': 'Войдите в аккаунт Mastodon, чтобы видеть закладки.',
     'noBookmarksYet': 'Закладок пока нет.',
     'removeBookmark': 'Удалить из закладок',
     'searchHint': 'Поиск постов, @пользователей, #тегов или URL',
@@ -515,8 +509,7 @@ const Map<String, Map<String, String>> _strings = {
     'tags': 'Теги',
     'hashtags': 'Хэштеги',
     'accounts': 'Аккаунты',
-    'searchEmptyPrompt':
-        'Ищите посты, людей, хэштеги на вашем сервере Федиверса или вставьте URL ActivityPub.',
+    'searchEmptyPrompt': 'Ищите посты, людей, хэштеги на вашем сервере Федиверса или вставьте URL ActivityPub.',
     'noResultsFound': 'Ничего не найдено.',
     'openInBrowser': 'Открыть в браузере',
     'replies': 'Ответы',
@@ -527,14 +520,11 @@ const Map<String, Map<String, String>> _strings = {
     'removeAccount': 'Удалить аккаунт',
     'showInMainFeed': 'Показывать в общей ленте',
     'showInMainFeedAlwaysOn': 'Показывать в общей ленте (всегда вкл.)',
-    'noAccountsConnected':
-        'Аккаунты ещё не подключены. Подключите Mastodon.social, Mastodon.ml, Infosec.exchange или Amic.',
+    'noAccountsConnected': 'Аккаунты ещё не подключены. Подключите Mastodon.social, Mastodon.ml, Infosec.exchange или Amic.',
     'sanitizeLinks': 'Очищать ссылки',
-    'sanitizeLinksSubtitle':
-        'Удалять параметры отслеживания (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) при открытии, копировании и публикации ссылок.',
+    'sanitizeLinksSubtitle': 'Удалять параметры отслеживания (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) при открытии, копировании и публикации ссылок.',
     'stripExif': 'Удалять EXIF из загружаемых фото',
-    'stripExifSubtitle':
-        'Без потерь удалять метаданные EXIF, GPS, XMP и IPTC из JPEG, PNG и WebP перед загрузкой.',
+    'stripExifSubtitle': 'Без потерь удалять метаданные EXIF, GPS, XMP и IPTC из JPEG, PNG и WebP перед загрузкой.',
     'interfaceLanguage': 'Язык интерфейса',
     'systemDefault': 'Системный',
     'theme': 'Тема',
@@ -658,8 +648,7 @@ const Map<String, Map<String, String>> _strings = {
     'tags': 'Tags',
     'hashtags': 'Hashtags',
     'accounts': 'Konten',
-    'searchEmptyPrompt':
-        'Durchsuche deine Fediverse-Instanz nach Beiträgen, Personen, Hashtags oder füge eine ActivityPub-URL ein.',
+    'searchEmptyPrompt': 'Durchsuche deine Fediverse-Instanz nach Beiträgen, Personen, Hashtags oder füge eine ActivityPub-URL ein.',
     'noResultsFound': 'Keine Ergebnisse gefunden.',
     'openInBrowser': 'Im Browser öffnen',
     'replies': 'Antworten',
@@ -670,14 +659,11 @@ const Map<String, Map<String, String>> _strings = {
     'removeAccount': 'Konto entfernen',
     'showInMainFeed': 'Im Hauptfeed anzeigen',
     'showInMainFeedAlwaysOn': 'Im Hauptfeed anzeigen (immer an)',
-    'noAccountsConnected':
-        'Noch keine Konten verbunden. Verbinde Mastodon.social, Mastodon.ml, Infosec.exchange oder Amic.',
+    'noAccountsConnected': 'Noch keine Konten verbunden. Verbinde Mastodon.social, Mastodon.ml, Infosec.exchange oder Amic.',
     'sanitizeLinks': 'Links bereinigen',
-    'sanitizeLinksSubtitle':
-        'Tracking-Parameter (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) beim Öffnen, Teilen und Posten entfernen.',
+    'sanitizeLinksSubtitle': 'Tracking-Parameter (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) beim Öffnen, Teilen und Posten entfernen.',
     'stripExif': 'EXIF aus hochgeladenen Fotos entfernen',
-    'stripExifSubtitle':
-        'EXIF-, GPS-, XMP- und IPTC-Metadaten verlustfrei aus JPEG, PNG und WebP vor dem Hochladen entfernen.',
+    'stripExifSubtitle': 'EXIF-, GPS-, XMP- und IPTC-Metadaten verlustfrei aus JPEG, PNG und WebP vor dem Hochladen entfernen.',
     'interfaceLanguage': 'Oberflächensprache',
     'systemDefault': 'System',
     'theme': 'Design',
@@ -787,8 +773,7 @@ const Map<String, Map<String, String>> _strings = {
     'noNotificationsYet': 'Aún no hay notificaciones.',
     'signInForNotifications':
         'Inicia sesión en una cuenta de Mastodon para ver las notificaciones.',
-    'notificationsOnlySignedIn':
-        'Las notificaciones están disponibles para cuentas de Mastodon conectadas.',
+    'notificationsOnlySignedIn': 'Las notificaciones están disponibles para cuentas de Mastodon conectadas.',
     'bookmarks': 'Marcadores',
     'search': 'Buscar',
     'signInForBookmarks':
@@ -801,8 +786,7 @@ const Map<String, Map<String, String>> _strings = {
     'tags': 'Etiquetas',
     'hashtags': 'Etiquetas',
     'accounts': 'Cuentas',
-    'searchEmptyPrompt':
-        'Busca en tu instancia del Fediverso publicaciones, personas, etiquetas o pega una URL de ActivityPub.',
+    'searchEmptyPrompt': 'Busca en tu instancia del Fediverso publicaciones, personas, etiquetas o pega una URL de ActivityPub.',
     'noResultsFound': 'No se encontraron resultados.',
     'openInBrowser': 'Abrir en el navegador',
     'replies': 'Respuestas',
@@ -813,14 +797,11 @@ const Map<String, Map<String, String>> _strings = {
     'removeAccount': 'Eliminar cuenta',
     'showInMainFeed': 'Mostrar en la cronología principal',
     'showInMainFeedAlwaysOn': 'Mostrar en la cronología principal (siempre)',
-    'noAccountsConnected':
-        'Aún no hay cuentas conectadas. Conecta Mastodon.social, Mastodon.ml, Infosec.exchange o Amic.',
+    'noAccountsConnected': 'Aún no hay cuentas conectadas. Conecta Mastodon.social, Mastodon.ml, Infosec.exchange o Amic.',
     'sanitizeLinks': 'Limpiar enlaces',
-    'sanitizeLinksSubtitle':
-        'Eliminar parámetros de rastreo (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) al abrir, compartir o publicar enlaces.',
+    'sanitizeLinksSubtitle': 'Eliminar parámetros de rastreo (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) al abrir, compartir o publicar enlaces.',
     'stripExif': 'Eliminar EXIF de las fotos subidas',
-    'stripExifSubtitle':
-        'Eliminar sin pérdida los metadatos EXIF, GPS, XMP e IPTC de imágenes JPEG, PNG y WebP antes de subirlas.',
+    'stripExifSubtitle': 'Eliminar sin pérdida los metadatos EXIF, GPS, XMP e IPTC de imágenes JPEG, PNG y WebP antes de subirlas.',
     'interfaceLanguage': 'Idioma de la interfaz',
     'systemDefault': 'Sistema',
     'theme': 'Tema',
@@ -930,8 +911,7 @@ const Map<String, Map<String, String>> _strings = {
     'noNotificationsYet': 'Encara no hi ha notificacions.',
     'signInForNotifications':
         'Inicia sessió en un compte de Mastodon per veure les notificacions.',
-    'notificationsOnlySignedIn':
-        'Les notificacions estan disponibles per a comptes de Mastodon connectats.',
+    'notificationsOnlySignedIn': 'Les notificacions estan disponibles per a comptes de Mastodon connectats.',
     'bookmarks': 'Marcadors',
     'search': 'Cerca',
     'signInForBookmarks':
@@ -944,8 +924,7 @@ const Map<String, Map<String, String>> _strings = {
     'tags': 'Etiquetes',
     'hashtags': 'Etiquetes',
     'accounts': 'Comptes',
-    'searchEmptyPrompt':
-        'Cerca a la teva instància del Fedivers publicacions, persones, etiquetes o enganxa un URL d’ActivityPub.',
+    'searchEmptyPrompt': 'Cerca a la teva instància del Fedivers publicacions, persones, etiquetes o enganxa un URL d’ActivityPub.',
     'noResultsFound': 'No s’han trobat resultats.',
     'openInBrowser': 'Obre al navegador',
     'replies': 'Respostes',
@@ -956,14 +935,11 @@ const Map<String, Map<String, String>> _strings = {
     'removeAccount': 'Elimina el compte',
     'showInMainFeed': 'Mostra a la línia principal',
     'showInMainFeedAlwaysOn': 'Mostra a la línia principal (sempre)',
-    'noAccountsConnected':
-        'Encara no hi ha comptes connectats. Connecta Mastodon.social, Mastodon.ml, Infosec.exchange o Amic.',
+    'noAccountsConnected': 'Encara no hi ha comptes connectats. Connecta Mastodon.social, Mastodon.ml, Infosec.exchange o Amic.',
     'sanitizeLinks': 'Neteja els enllaços',
-    'sanitizeLinksSubtitle':
-        'Elimina paràmetres de seguiment (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) en obrir, compartir o publicar enllaços.',
+    'sanitizeLinksSubtitle': 'Elimina paràmetres de seguiment (utm_*, fbclid, gclid, yclid, si, igsh, ref, …) en obrir, compartir o publicar enllaços.',
     'stripExif': 'Elimina EXIF de les fotos pujades',
-    'stripExifSubtitle':
-        'Elimina sense pèrdua les metadades EXIF, GPS, XMP i IPTC d’imatges JPEG, PNG i WebP abans de pujar-les.',
+    'stripExifSubtitle': 'Elimina sense pèrdua les metadades EXIF, GPS, XMP i IPTC d’imatges JPEG, PNG i WebP abans de pujar-les.',
     'interfaceLanguage': 'Idioma de la interfície',
     'systemDefault': 'Sistema',
     'theme': 'Tema',

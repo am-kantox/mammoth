@@ -382,9 +382,8 @@ class _FeedNodeRow extends StatelessWidget {
                           ? SystemMouseCursors.click
                           : MouseCursor.defer,
                       child: Text(
-                        AppLocalizations.of(
-                          context,
-                        ).boostedBy(status.rebloggedBy!.effectiveName),
+                        AppLocalizations.of(context)
+                            .boostedBy(status.rebloggedBy!.effectiveName),
                         style: TextStyle(
                           fontSize: 12,
                           color: palette.textSecondary,

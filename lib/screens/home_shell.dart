@@ -141,9 +141,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       final status = await client.resolveStatusUrl(url);
       if (!mounted) return;
       if (status == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.couldNotResolveUrl)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.couldNotResolveUrl)));
         return;
       }
       await Navigator.of(context).push(

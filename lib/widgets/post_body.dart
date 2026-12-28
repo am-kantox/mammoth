@@ -105,8 +105,7 @@ class _PostBodyState extends State<PostBody> {
                   sanitizeLinks: widget.sanitizeLinks,
                   fontSize: widget.fontSize,
                   onOpenUrl: widget.onOpenUrl,
-                  onChangeLanguage:
-                      widget.onPickTranslationLanguage ?? () {},
+                  onChangeLanguage: widget.onPickTranslationLanguage ?? () {},
                   onDismiss: () => widget.translationService!.clearTranslation(
                     widget.status.id,
                   ),
@@ -172,10 +171,7 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
   final String? loadingText;
   final String? errorText;
 
-  Widget _buildLoadingPlaceholder(
-    BuildContext context, {
-    double? progress,
-  }) {
+  Widget _buildLoadingPlaceholder(BuildContext context, {double? progress}) {
     final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
     final baseLoading = loadingText ?? l10n.imageLoading;
@@ -254,10 +250,7 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
               Text(
                 errorText ?? AppLocalizations.of(context).imageUnavailable,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: palette.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
               ),
             ],
           ),
@@ -294,9 +287,8 @@ Future<void> showAltTextDialog(BuildContext context, String description) {
             await Clipboard.setData(ClipboardData(text: description));
             if (dialogContext.mounted) {
               Navigator.of(dialogContext).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.altTextCopied)),
-              );
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(l10n.altTextCopied)));
             }
           },
           icon: const Icon(Icons.copy_outlined, size: 16),

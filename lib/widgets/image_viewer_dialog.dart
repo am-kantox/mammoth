@@ -18,10 +18,8 @@ Future<void> showImageViewer(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.92),
     useSafeArea: false,
-    builder: (_) => _ImageViewerDialog(
-      attachments: attachments,
-      initialIndex: safeIndex,
-    ),
+    builder: (_) =>
+        _ImageViewerDialog(attachments: attachments, initialIndex: safeIndex),
   );
 }
 

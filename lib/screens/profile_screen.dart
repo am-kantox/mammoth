@@ -162,9 +162,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       await Future.wait([
         if (canQueryRelationship)
-          client.fetchRelationship(resolvedId).then((rel) {
-            if (mounted) setState(() => _relationship = rel);
-          }).catchError((_) {}),
+          client
+              .fetchRelationship(resolvedId)
+              .then((rel) {
+                if (mounted) setState(() => _relationship = rel);
+              })
+              .catchError((_) {}),
         if (resolvedId.isNotEmpty)
           _fetchStatusesWithClient(client, resolvedId, append: false),
       ]);
@@ -271,9 +274,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Action failed: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Action failed: $e')));
       }
     } finally {
       client.close();
@@ -337,9 +339,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final clean = widget.appState.maybeSanitizeUrl(status.url);
     await Clipboard.setData(ClipboardData(text: clean));
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Copied clean link: $clean')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Copied clean link: $clean')));
   }
 
   Future<void> _translateStatus(
@@ -403,7 +404,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final profile = _profile;
     final viewer = _effectiveViewer;
     final canFollow =
-        viewer != null && !viewer.isReadOnly && !_isOwnProfile && acct.id.isNotEmpty;
+        viewer != null &&
+        !viewer.isReadOnly &&
+        !_isOwnProfile &&
+        acct.id.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -447,10 +451,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           style: const TextStyle(color: Colors.redAccent),
                         ),
                       ),
-                      TextButton(
-                        onPressed: _loadAll,
-                        child: Text(l10n.retry),
-                      ),
+                      TextButton(onPressed: _loadAll, child: Text(l10n.retry)),
                     ],
                   ),
                 ),
@@ -496,61 +497,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
               )
             else
               SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    if (index == _statuses.length) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: _loadingMore
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : TextButton(
-                                  onPressed: _loadMoreStatuses,
-                                  child: Text(l10n.loadOlderPosts),
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  if (index == _statuses.length) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: _loadingMore
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
                                 ),
-                        ),
-                      );
-                    }
-                    final status = _statuses[index];
-                    return Column(
-                      children: [
-                        _ProfileStatusTile(
-                          status: status,
-                          sanitizeLinks: widget.appState.settings.sanitizeLinks,
-                          onTap: () => _openThread(status),
-                          onOpenProfile: _openOtherProfile,
-                          onReply: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => ComposeScreen(
-                                appState: widget.appState,
-                                account: viewer,
-                                replyTo: status,
+                              )
+                            : TextButton(
+                                onPressed: _loadMoreStatuses,
+                                child: Text(l10n.loadOlderPosts),
                               ),
+                      ),
+                    );
+                  }
+                  final status = _statuses[index];
+                  return Column(
+                    children: [
+                      _ProfileStatusTile(
+                        status: status,
+                        sanitizeLinks: widget.appState.settings.sanitizeLinks,
+                        onTap: () => _openThread(status),
+                        onOpenProfile: _openOtherProfile,
+                        onReply: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ComposeScreen(
+                              appState: widget.appState,
+                              account: viewer,
+                              replyTo: status,
                             ),
                           ),
-                          onBoost: () => _toggleBoost(status),
-                          onFavourite: () => _toggleFavourite(status),
-                          onBookmark: () => _toggleBookmark(status),
-                          onShare: () => _shareStatus(status),
-                          onTranslate: () => _translateStatus(status),
-                          onTranslatePickLanguage: () =>
-                              _translateStatus(status, pickLanguage: true),
-                          translationService:
-                              widget.appState.translationService,
-                          onOpenUrl: _openUrl,
                         ),
-                        const Divider(height: 1),
-                      ],
-                    );
-                  },
-                  childCount: _statuses.length + (_hasMore ? 1 : 0),
-                ),
+                        onBoost: () => _toggleBoost(status),
+                        onFavourite: () => _toggleFavourite(status),
+                        onBookmark: () => _toggleBookmark(status),
+                        onShare: () => _shareStatus(status),
+                        onTranslate: () => _translateStatus(status),
+                        onTranslatePickLanguage: () =>
+                            _translateStatus(status, pickLanguage: true),
+                        translationService: widget.appState.translationService,
+                        onOpenUrl: _openUrl,
+                      ),
+                      const Divider(height: 1),
+                    ],
+                  );
+                }, childCount: _statuses.length + (_hasMore ? 1 : 0)),
               ),
           ],
         ),
@@ -675,10 +672,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 2),
                 SelectableText(
                   acct.handle,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: palette.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 13, color: palette.textSecondary),
                 ),
                 if (profile != null && profile.noteHtml.trim().isNotEmpty) ...[
                   const SizedBox(height: 10),
