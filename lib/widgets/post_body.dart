@@ -119,6 +119,117 @@ class _PostBodyState extends State<PostBody> {
   }
 }
 
+/// Network image with an explicit "⌛ Loading…" placeholder while downloading
+/// or decoding, and a clear fallback if loading fails.
+class NetworkImageWithPlaceholder extends StatelessWidget {
+  const NetworkImageWithPlaceholder({
+    super.key,
+    required this.url,
+    this.fit = BoxFit.cover,
+    this.hideOnError = false,
+    this.loadingText = '⌛ Loading…',
+    this.errorText = 'Image unavailable',
+  });
+
+  final String url;
+  final BoxFit fit;
+  final bool hideOnError;
+  final String loadingText;
+  final String errorText;
+
+  Widget _buildLoadingPlaceholder(
+    BuildContext context, {
+    double? progress,
+  }) {
+    final palette = MammothPalette.of(context);
+    final label = progress != null
+        ? '$loadingText ${(progress * 100).round()}%'
+        : loadingText;
+    return Container(
+      color: palette.surfaceElevated,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: palette.textSecondary,
+            ),
+          ),
+          if (progress != null) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: 96,
+              child: LinearProgressIndicator(
+                value: progress.clamp(0.0, 1.0),
+                minHeight: 3,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
+    if (url.trim().isEmpty) {
+      return _buildLoadingPlaceholder(context);
+    }
+    return Image.network(
+      url,
+      fit: fit,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (wasSynchronouslyLoaded || frame != null) {
+          return child;
+        }
+        return _buildLoadingPlaceholder(context);
+      },
+      loadingBuilder: (context, child, loadingProgress) {
+        if (loadingProgress == null) return child;
+        final total = loadingProgress.expectedTotalBytes;
+        final progress = (total != null && total > 0)
+            ? loadingProgress.cumulativeBytesLoaded / total
+            : null;
+        return _buildLoadingPlaceholder(context, progress: progress);
+      },
+      errorBuilder: (context, _, _) {
+        if (hideOnError) return const SizedBox.shrink();
+        return Container(
+          color: palette.surfaceElevated,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.broken_image_outlined,
+                color: palette.textSecondary,
+                size: 22,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                errorText,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _MediaGrid extends StatelessWidget {
   const _MediaGrid({required this.attachments});
 
@@ -130,17 +241,9 @@ class _MediaGrid extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.network(
-            item.previewUrl,
+          NetworkImageWithPlaceholder(
+            url: item.previewUrl,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => Container(
-              color: MammothColors.surfaceElevated,
-              alignment: Alignment.center,
-              child: const Icon(
-                Icons.broken_image_outlined,
-                color: MammothColors.textSecondary,
-              ),
-            ),
           ),
           if (item.description != null && item.description!.isNotEmpty)
             Positioned(
@@ -245,10 +348,10 @@ class _PreviewCardView extends StatelessWidget {
             if (card.imageUrl.isNotEmpty)
               AspectRatio(
                 aspectRatio: 16 / 9,
-                child: Image.network(
-                  card.imageUrl,
+                child: NetworkImageWithPlaceholder(
+                  url: card.imageUrl,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  hideOnError: true,
                 ),
               )
             else if (card.providerName.isNotEmpty)
