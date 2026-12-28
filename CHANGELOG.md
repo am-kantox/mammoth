@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-28
+
+### Changed
+- **Captionless icon-only navigation**: bottom navigation bar (Timeline / Notifications / Tools / Amic) and top timeline switcher (Home / Local / Federated) now display icons only with localized tooltips so long translations never wrap or crowd the layout.
+
+### Fixed
+- **"Load older posts" pagination**: preserved the outer `timelineId` on boosted posts, parsed Mastodon's `Link` (`rel="next"`) cursor header across timeline and profile feeds, advanced past duplicate-only pages, and surfaced pagination errors cleanly.
+- **Minimal-height failed image placeholders**: images that fail to load in post media grids, link preview cards, and profile headers now shrink to a compact single-line bar (or 0 height when `hideOnError` is enabled) instead of keeping a tall 16:9 / 4:3 empty box, while keeping the `ALT` button accessible.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added
