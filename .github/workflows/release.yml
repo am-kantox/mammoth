@@ -1,0 +1,324 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_CHANNEL: stable
+  FLUTTER_VERSION: "3.50.4"
+
+jobs:
+  verify:
+    name: Verify Tag, Analyze & Test
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid SemVer tag: $TAG" >&2
+            exit 1
+          fi
+          PRERELEASE="false"
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE="true"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Static analysis
+        run: flutter analyze --fatal-infos --fatal-warnings
+
+      - name: Run full test suite
+        run: flutter test --reporter expanded
+
+  release-android:
+    name: Release Android
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Android universal & split APKs and AAB
+        run: |
+          flutter build apk --release \
+            --build-name="${{ needs.verify.outputs.version }}" \
+            --build-number="${{ needs.verify.outputs.build_number }}"
+          flutter build apk --release --split-per-abi \
+            --build-name="${{ needs.verify.outputs.version }}" \
+            --build-number="${{ needs.verify.outputs.build_number }}"
+          flutter build appbundle --release \
+            --build-name="${{ needs.verify.outputs.version }}" \
+            --build-number="${{ needs.verify.outputs.build_number }}"
+
+      - name: Stage release files
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          mkdir -p release-assets
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "release-assets/mammoth-${TAG}-android-universal.apk"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            if [ -f "build/app/outputs/flutter-apk/app-${abi}-release.apk" ]; then
+              cp "build/app/outputs/flutter-apk/app-${abi}-release.apk" \
+                "release-assets/mammoth-${TAG}-android-${abi}.apk"
+            fi
+          done
+          cp build/app/outputs/bundle/release/app-release.aab \
+            "release-assets/mammoth-${TAG}-android.aab"
+
+      - name: Upload Android release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: release-assets/*
+
+  release-linux:
+    name: Release Linux
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Linux release
+        run: |
+          flutter build linux --release \
+            --build-name="${{ needs.verify.outputs.version }}" \
+            --build-number="${{ needs.verify.outputs.build_number }}"
+
+      - name: Package Linux tarball
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          mkdir -p "dist/mammoth-${TAG}-linux-x86_64" release-assets
+          cp -r build/linux/x64/release/bundle/* "dist/mammoth-${TAG}-linux-x86_64/"
+          cp linux/mammoth.desktop "dist/mammoth-${TAG}-linux-x86_64/"
+          cp stuff/logo.png "dist/mammoth-${TAG}-linux-x86_64/mammoth.png"
+          tar -czf "release-assets/mammoth-${TAG}-linux-x86_64.tar.gz" \
+            -C dist "mammoth-${TAG}-linux-x86_64"
+
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: release-assets/*
+
+  release-macos:
+    name: Release macOS
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build macOS release
+        run: |
+          flutter build macos --release \
+            --build-name="${{ needs.verify.outputs.version }}" \
+            --build-number="${{ needs.verify.outputs.build_number }}"
+
+      - name: Package macOS DMG and ZIP
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          mkdir -p release-assets dmg-stage
+          cp -R build/macos/Build/Products/Release/mammoth.app dmg-stage/Mammoth.app
+          ln -s /Applications dmg-stage/Applications
+          hdiutil create -volname "Mammoth ${TAG}" -srcfolder dmg-stage \
+            -ov -format UDZO "release-assets/mammoth-${TAG}-macos.dmg"
+          ditto -c -k --sequesterRsrc --keepParent \
+            dmg-stage/Mammoth.app "release-assets/mammoth-${TAG}-macos.zip"
+
+      - name: Upload macOS release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release-assets/*
+
+  release-ios:
+    name: Release iOS (Unsigned IPA)
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build unsigned iOS release
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-name="${{ needs.verify.outputs.version }}" \
+            --build-number="${{ needs.verify.outputs.build_number }}"
+
+      - name: Package unsigned IPA
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          mkdir -p ipa-stage/Payload release-assets
+          cp -R build/ios/iphoneos/Runner.app ipa-stage/Payload/Mammoth.app
+          (cd ipa-stage && zip -r -y "../release-assets/mammoth-${TAG}-ios-unsigned.ipa" Payload)
+
+      - name: Upload iOS release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: release-assets/*
+
+  release-web:
+    name: Release Web
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Web release
+        run: |
+          flutter build web --release \
+            --build-name="${{ needs.verify.outputs.version }}" \
+            --build-number="${{ needs.verify.outputs.build_number }}"
+
+      - name: Package Web tarball
+        run: |
+          TAG="${{ needs.verify.outputs.tag }}"
+          mkdir -p release-assets
+          tar -czf "release-assets/mammoth-${TAG}-web.tar.gz" -C build/web .
+
+      - name: Upload Web release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-web
+          path: release-assets/*
+
+  publish:
+    name: Publish GitHub Release
+    needs:
+      - verify
+      - release-android
+      - release-linux
+      - release-macos
+      - release-ios
+      - release-web
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd all-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.verify.outputs.tag }}
+          name: Mammoth ${{ needs.verify.outputs.tag }}
+          prerelease: ${{ needs.verify.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          files: all-assets/*
