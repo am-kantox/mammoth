@@ -27,9 +27,8 @@ class StatusAccount {
       username: json['username'] as String? ?? '',
       acct: json['acct'] as String? ?? json['username'] as String? ?? '',
       displayName: json['display_name'] as String? ?? '',
-      avatarUrl: json['avatar_static'] as String? ??
-          json['avatar'] as String? ??
-          '',
+      avatarUrl:
+          json['avatar_static'] as String? ?? json['avatar'] as String? ?? '',
       url: json['url'] as String? ?? '',
     );
   }
@@ -55,7 +54,8 @@ class MediaAttachment {
       id: '${json['id'] ?? ''}',
       type: json['type'] as String? ?? 'image',
       url: json['url'] as String? ?? '',
-      previewUrl: json['preview_url'] as String? ?? json['url'] as String? ?? '',
+      previewUrl:
+          json['preview_url'] as String? ?? json['url'] as String? ?? '',
       description: json['description'] as String?,
     );
   }
@@ -216,7 +216,8 @@ class Status {
         json['account'] as Map<String, dynamic>? ?? const {},
       ),
       contentHtml: json['content'] as String? ?? '',
-      createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
+      createdAt:
+          DateTime.tryParse(json['created_at'] as String? ?? '') ??
           DateTime.now().toUtc(),
       spoilerText: json['spoiler_text'] as String? ?? '',
       inReplyToId: json['in_reply_to_id']?.toString(),
@@ -238,10 +239,7 @@ class Status {
 
 /// Result of Mastodon `/api/v1/statuses/:id/context`.
 class StatusContext {
-  const StatusContext({
-    required this.ancestors,
-    required this.descendants,
-  });
+  const StatusContext({required this.ancestors, required this.descendants});
 
   final List<Status> ancestors;
   final List<Status> descendants;

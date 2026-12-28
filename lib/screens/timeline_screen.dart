@@ -120,18 +120,15 @@ class _TimelineScreenState extends State<TimelineScreen> {
     final clean = widget.appState.maybeSanitizeUrl(status.url);
     await Clipboard.setData(ClipboardData(text: clean));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Copied clean link: $clean')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Copied clean link: $clean')));
   }
 
   void _openThread(Status status) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => ThreadScreen(
-          appState: widget.appState,
-          focalStatus: status,
-        ),
+        builder: (_) =>
+            ThreadScreen(appState: widget.appState, focalStatus: status),
       ),
     );
   }
@@ -166,16 +163,14 @@ class _TimelineScreenState extends State<TimelineScreen> {
     try {
       await client.followActor(actor);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Follow sent to $actor')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Follow sent to $actor')));
       }
       await _loadFeed();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Follow failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Follow failed: $e')));
       }
     } finally {
       client.close();
@@ -529,8 +524,11 @@ class _EmptyWelcomeView extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       children: [
         const SizedBox(height: 12),
+        Center(child: Image.asset('stuff/logo.png', width: 112, height: 112)),
+        const SizedBox(height: 14),
         const Text(
           'Welcome to Mammoth',
+          textAlign: TextAlign.center,
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),

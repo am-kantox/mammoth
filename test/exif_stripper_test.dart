@@ -5,27 +5,53 @@ import 'package:mammoth/core/exif_stripper.dart';
 
 void main() {
   group('ExifStripper', () {
-    test('strips JPEG APP1 (EXIF) and COM segments while preserving JFIF and SOS', () {
-      final jpeg = Uint8List.fromList([
-        0xFF, 0xD8, // SOI
-        0xFF, 0xE0, 0x00, 0x06, 0x4A, 0x46, 0x49, 0x46, // APP0 (keep)
-        0xFF, 0xE1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, // APP1 EXIF (strip)
-        0xFF, 0xFE, 0x00, 0x05, 0x48, 0x69, 0x21, // COM (strip)
-        0xFF, 0xDA, 0x00, 0x04, 0x11, 0x22, // SOS + scan data (keep)
-        0xFF, 0xD9, // EOI
-      ]);
+    test(
+      'strips JPEG APP1 (EXIF) and COM segments while preserving JFIF and SOS',
+      () {
+        final jpeg = Uint8List.fromList([
+          0xFF, 0xD8, // SOI
+          0xFF, 0xE0, 0x00, 0x06, 0x4A, 0x46, 0x49, 0x46, // APP0 (keep)
+          0xFF,
+          0xE1,
+          0x00,
+          0x08,
+          0x45,
+          0x78,
+          0x69,
+          0x66,
+          0x00,
+          0x00, // APP1 EXIF (strip)
+          0xFF, 0xFE, 0x00, 0x05, 0x48, 0x69, 0x21, // COM (strip)
+          0xFF, 0xDA, 0x00, 0x04, 0x11, 0x22, // SOS + scan data (keep)
+          0xFF, 0xD9, // EOI
+        ]);
 
-      final stripped = ExifStripper.strip(jpeg);
-      expect(
-        stripped,
-        Uint8List.fromList([
-          0xFF, 0xD8,
-          0xFF, 0xE0, 0x00, 0x06, 0x4A, 0x46, 0x49, 0x46,
-          0xFF, 0xDA, 0x00, 0x04, 0x11, 0x22,
-          0xFF, 0xD9,
-        ]),
-      );
-    });
+        final stripped = ExifStripper.strip(jpeg);
+        expect(
+          stripped,
+          Uint8List.fromList([
+            0xFF,
+            0xD8,
+            0xFF,
+            0xE0,
+            0x00,
+            0x06,
+            0x4A,
+            0x46,
+            0x49,
+            0x46,
+            0xFF,
+            0xDA,
+            0x00,
+            0x04,
+            0x11,
+            0x22,
+            0xFF,
+            0xD9,
+          ]),
+        );
+      },
+    );
 
     test('strips PNG eXIf and tEXt chunks while keeping IHDR and IEND', () {
       List<int> pngChunk(String type, List<int> data) {
@@ -47,7 +73,13 @@ void main() {
       final text = pngChunk('tEXt', [8, 8]);
       final iend = pngChunk('IEND', []);
 
-      final png = Uint8List.fromList([...sig, ...ihdr, ...exif, ...text, ...iend]);
+      final png = Uint8List.fromList([
+        ...sig,
+        ...ihdr,
+        ...exif,
+        ...text,
+        ...iend,
+      ]);
       final stripped = ExifStripper.strip(png);
       expect(stripped, Uint8List.fromList([...sig, ...ihdr, ...iend]));
     });

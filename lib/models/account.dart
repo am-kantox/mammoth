@@ -1,7 +1,4 @@
-enum ServerKind {
-  mastodon,
-  amic,
-}
+enum ServerKind { mastodon, amic }
 
 class PresetInstance {
   const PresetInstance({
@@ -108,8 +105,7 @@ class Account {
   }
 
   /// Best ActivityPub handle or URI to query Amic discovery with.
-  String get amicIdentity =>
-      actorId.isNotEmpty ? actorId : fullHandle;
+  String get amicIdentity => actorId.isNotEmpty ? actorId : fullHandle;
 
   Account copyWith({
     String? displayName,
@@ -139,21 +135,21 @@ class Account {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'kind': kind.name,
-        'instanceUrl': instanceUrl,
-        'username': username,
-        'acct': acct,
-        'displayName': displayName,
-        'avatarUrl': avatarUrl,
-        'actorId': actorId,
-        'accessToken': accessToken,
-        'sessionCookie': sessionCookie,
-        'csrfToken': csrfToken,
-        'clientId': clientId,
-        'clientSecret': clientSecret,
-        'isReadOnly': isReadOnly,
-      };
+    'id': id,
+    'kind': kind.name,
+    'instanceUrl': instanceUrl,
+    'username': username,
+    'acct': acct,
+    'displayName': displayName,
+    'avatarUrl': avatarUrl,
+    'actorId': actorId,
+    'accessToken': accessToken,
+    'sessionCookie': sessionCookie,
+    'csrfToken': csrfToken,
+    'clientId': clientId,
+    'clientSecret': clientSecret,
+    'isReadOnly': isReadOnly,
+  };
 
   factory Account.fromJson(Map<String, dynamic> json) {
     return Account(

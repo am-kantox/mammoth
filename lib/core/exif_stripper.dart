@@ -131,7 +131,8 @@ class ExifStripper {
     var offset = 8;
 
     while (offset + 12 <= bytes.length) {
-      final length = (bytes[offset] << 24) |
+      final length =
+          (bytes[offset] << 24) |
           (bytes[offset + 1] << 16) |
           (bytes[offset + 2] << 8) |
           bytes[offset + 3];
@@ -165,7 +166,8 @@ class ExifStripper {
     final chunks = <Uint8List>[];
     while (offset + 8 <= bytes.length) {
       final fourcc = String.fromCharCodes(bytes.sublist(offset, offset + 4));
-      final chunkSize = bytes[offset + 4] |
+      final chunkSize =
+          bytes[offset + 4] |
           (bytes[offset + 5] << 8) |
           (bytes[offset + 6] << 16) |
           (bytes[offset + 7] << 24);

@@ -85,17 +85,15 @@ class AmicNote {
       id: (json['id'] as num?)?.toInt() ?? 0,
       apId: json['ap_id'] as String? ?? '',
       content: json['content'] as String? ?? '',
-      publishedAt: DateTime.tryParse(json['published_at'] as String? ?? '') ??
+      publishedAt:
+          DateTime.tryParse(json['published_at'] as String? ?? '') ??
           DateTime.now().toUtc(),
     );
   }
 }
 
 class AmicFollowRelation {
-  const AmicFollowRelation({
-    required this.actor,
-    required this.state,
-  });
+  const AmicFollowRelation({required this.actor, required this.state});
 
   final String actor;
   final String state;
@@ -307,7 +305,8 @@ class AmicGraphResponse {
   factory AmicGraphResponse.fromJson(Map<String, dynamic> json) {
     return AmicGraphResponse(
       personOfInterest: json['personOfInterest'] as String? ?? '',
-      generatedAt: DateTime.tryParse(json['generatedAt'] as String? ?? '') ??
+      generatedAt:
+          DateTime.tryParse(json['generatedAt'] as String? ?? '') ??
           DateTime.now().toUtc(),
       nodes: (json['nodes'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
@@ -394,11 +393,11 @@ class AmicApprovedItem {
   final DateTime? approvedAt;
 
   Map<String, dynamic> toJson() => {
-        'actor': actor,
-        if (handle.isNotEmpty) 'handle': handle,
-        if (note != null) 'note': note,
-        if (approvedAt != null) 'approvedAt': approvedAt!.toUtc().toIso8601String(),
-      };
+    'actor': actor,
+    if (handle.isNotEmpty) 'handle': handle,
+    if (note != null) 'note': note,
+    if (approvedAt != null) 'approvedAt': approvedAt!.toUtc().toIso8601String(),
+  };
 
   factory AmicApprovedItem.fromJson(Map<String, dynamic> json) {
     return AmicApprovedItem(
@@ -428,17 +427,18 @@ class AmicApprovedDocument {
   final List<AmicApprovedItem> items;
 
   Map<String, dynamic> toJson() => {
-        'format': format,
-        'exportedAt': exportedAt.toUtc().toIso8601String(),
-        'actor': actor,
-        'handle': handle,
-        'items': items.map((e) => e.toJson()).toList(),
-      };
+    'format': format,
+    'exportedAt': exportedAt.toUtc().toIso8601String(),
+    'actor': actor,
+    'handle': handle,
+    'items': items.map((e) => e.toJson()).toList(),
+  };
 
   factory AmicApprovedDocument.fromJson(Map<String, dynamic> json) {
     return AmicApprovedDocument(
       format: json['format'] as String? ?? 'amic-approved-suggestions/1',
-      exportedAt: DateTime.tryParse(json['exportedAt'] as String? ?? '') ??
+      exportedAt:
+          DateTime.tryParse(json['exportedAt'] as String? ?? '') ??
           DateTime.now().toUtc(),
       actor: json['actor'] as String? ?? '',
       handle: json['handle'] as String? ?? '',

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Mammoth
+Comment=A spartan, privacy-first ActivityPub & Amic client
+Exec=mammoth
+Icon=mammoth
+Terminal=false
+Type=Application
+Categories=Network;Chat;
+StartupWMClass=mammoth

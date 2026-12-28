@@ -89,7 +89,10 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     });
     final client = MastodonClient(instanceUrl: baseUrl);
     try {
-      final token = await client.exchangeAuthorizationCode(app: app, code: code);
+      final token = await client.exchangeAuthorizationCode(
+        app: app,
+        code: code,
+      );
       final authed = MastodonClient(instanceUrl: baseUrl, accessToken: token);
       try {
         final account = await authed.verifyCredentials(
@@ -202,7 +205,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
               for (final preset in kPresetInstances)
                 ChoiceChip(
                   label: Text(preset.name),
-                  selected: _hostController.text.trim() == preset.host &&
+                  selected:
+                      _hostController.text.trim() == preset.host &&
                       _kind == preset.kind,
                   onSelected: (_) => _selectPreset(preset),
                 ),
@@ -250,7 +254,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
               decoration: BoxDecoration(
                 color: Colors.red.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
+                border: Border.all(
+                  color: Colors.redAccent.withValues(alpha: 0.5),
+                ),
               ),
               child: Text(
                 _error!,
@@ -351,7 +357,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                     ? Icons.person_add_alt_1_rounded
                     : Icons.login_rounded,
               ),
-              label: Text(_amicRegisterMode ? 'Register on Amic' : 'Sign in to Amic'),
+              label: Text(
+                _amicRegisterMode ? 'Register on Amic' : 'Sign in to Amic',
+              ),
             ),
           ],
           if (_busy) ...[

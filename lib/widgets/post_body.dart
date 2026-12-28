@@ -199,8 +199,9 @@ class _PreviewCardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final targetUrl =
-        sanitizeLinks ? LinkSanitizer.sanitizeUrl(card.url) : card.url;
+    final targetUrl = sanitizeLinks
+        ? LinkSanitizer.sanitizeUrl(card.url)
+        : card.url;
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -334,7 +335,9 @@ class AccountAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final trimmed = name.trim();
-    final initial = trimmed.isNotEmpty ? trimmed.characters.first.toUpperCase() : '?';
+    final initial = trimmed.isNotEmpty
+        ? trimmed.characters.first.toUpperCase()
+        : '?';
     final bg = _colorForName(trimmed);
 
     return CircleAvatar(

@@ -12,13 +12,17 @@ void main() {
       );
     });
 
-    test('removes trailing question mark when all query params are stripped', () {
-      const dirty = 'https://youtu.be/dQw4w9WgXcQ?si=tracking123&feature=shared';
-      expect(
-        LinkSanitizer.sanitizeUrl(dirty),
-        'https://youtu.be/dQw4w9WgXcQ',
-      );
-    });
+    test(
+      'removes trailing question mark when all query params are stripped',
+      () {
+        const dirty =
+            'https://youtu.be/dQw4w9WgXcQ?si=tracking123&feature=shared';
+        expect(
+          LinkSanitizer.sanitizeUrl(dirty),
+          'https://youtu.be/dQw4w9WgXcQ',
+        );
+      },
+    );
 
     test('leaves clean URLs untouched', () {
       const clean = 'https://amic.oeditus.com/v1/search?q=elixir&limit=10';

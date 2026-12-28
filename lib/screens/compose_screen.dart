@@ -27,11 +27,7 @@ class _PendingPhoto {
 /// Composer supporting Mastodon posts/replies (with photo upload & EXIF stripping)
 /// and Amic public ActivityPub Notes, with live outgoing link sanitization.
 class ComposeScreen extends StatefulWidget {
-  const ComposeScreen({
-    super.key,
-    required this.appState,
-    this.replyTo,
-  });
+  const ComposeScreen({super.key, required this.appState, this.replyTo});
 
   final AppState appState;
   final Status? replyTo;
@@ -92,7 +88,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
     if (rawText.isEmpty) return;
 
     if (account == null || account.isReadOnly) {
-      setState(() => _error = 'Sign in to a Mastodon or Amic account to publish.');
+      setState(
+        () => _error = 'Sign in to a Mastodon or Amic account to publish.',
+      );
       return;
     }
 
@@ -196,9 +194,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
           if (_showCw && !isAmic) ...[
             TextField(
               controller: _spoilerController,
-              decoration: const InputDecoration(
-                labelText: 'Content warning',
-              ),
+              decoration: const InputDecoration(labelText: 'Content warning'),
             ),
             const SizedBox(height: 10),
           ],
@@ -207,9 +203,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             maxLines: 8,
             minLines: 5,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: 'Write your post…',
-            ),
+            decoration: const InputDecoration(hintText: 'Write your post…'),
           ),
           if (linksWillBeCleaned) ...[
             const SizedBox(height: 8),
@@ -287,8 +281,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   underline: const SizedBox.shrink(),
                   items: const [
                     DropdownMenuItem(value: 'public', child: Text('Public')),
-                    DropdownMenuItem(value: 'unlisted', child: Text('Unlisted')),
-                    DropdownMenuItem(value: 'private', child: Text('Followers')),
+                    DropdownMenuItem(
+                      value: 'unlisted',
+                      child: Text('Unlisted'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'private',
+                      child: Text('Followers'),
+                    ),
                     DropdownMenuItem(value: 'direct', child: Text('Direct')),
                   ],
                   onChanged: (v) {

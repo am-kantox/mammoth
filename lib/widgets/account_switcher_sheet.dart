@@ -80,7 +80,9 @@ class AccountSwitcherSheet extends StatelessWidget {
                                   ? account.displayName
                                   : account.username,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),

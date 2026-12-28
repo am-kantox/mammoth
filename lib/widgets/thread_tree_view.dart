@@ -96,18 +96,21 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
           return _FocalPostCard(
             status: focal,
             sanitizeLinks: widget.sanitizeLinks,
-            onReply:
-                widget.onReply == null ? null : () => widget.onReply!(focal),
-            onBoost:
-                widget.onBoost == null ? null : () => widget.onBoost!(focal),
+            onReply: widget.onReply == null
+                ? null
+                : () => widget.onReply!(focal),
+            onBoost: widget.onBoost == null
+                ? null
+                : () => widget.onBoost!(focal),
             onFavourite: widget.onFavourite == null
                 ? null
                 : () => widget.onFavourite!(focal),
             onBookmark: widget.onBookmark == null
                 ? null
                 : () => widget.onBookmark!(focal),
-            onShare:
-                widget.onShare == null ? null : () => widget.onShare!(focal),
+            onShare: widget.onShare == null
+                ? null
+                : () => widget.onShare!(focal),
             onOpenUrl: widget.onOpenUrl,
           );
         }
@@ -147,10 +150,7 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
       children: [
         Expanded(
           child: widget.onRefresh != null
-              ? RefreshIndicator(
-                  onRefresh: widget.onRefresh!,
-                  child: listView,
-                )
+              ? RefreshIndicator(onRefresh: widget.onRefresh!, child: listView)
               : listView,
         ),
         _StickyReplyBar(
@@ -196,10 +196,7 @@ class _AncestorTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Expanded(
-                    child: Container(
-                      width: 2,
-                      color: MammothColors.border,
-                    ),
+                    child: Container(width: 2, color: MammothColors.border),
                   ),
                 ],
               ),

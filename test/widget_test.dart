@@ -24,12 +24,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildMammothTheme(),
-        home: Scaffold(
-          body: ThreadTreeView(
-            tree: tree,
-            sanitizeLinks: true,
-          ),
-        ),
+        home: Scaffold(body: ThreadTreeView(tree: tree, sanitizeLinks: true)),
       ),
     );
 

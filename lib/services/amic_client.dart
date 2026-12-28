@@ -17,10 +17,7 @@ class AmicApiException implements Exception {
 }
 
 class AmicAuthResult {
-  const AmicAuthResult({
-    required this.account,
-    required this.me,
-  });
+  const AmicAuthResult({required this.account, required this.me});
 
   final Account account;
   final AmicMeResponse me;
@@ -53,15 +50,14 @@ class AmicClient {
   Map<String, String> _headers({
     bool jsonContent = false,
     bool includeCsrf = false,
-  }) =>
-      {
-        'Accept': 'application/json, application/activity+json',
-        if (jsonContent) 'Content-Type': 'application/json',
-        if (sessionCookie != null && sessionCookie!.isNotEmpty)
-          'Cookie': sessionCookie!,
-        if (includeCsrf && csrfToken != null && csrfToken!.isNotEmpty)
-          'X-CSRF-Token': csrfToken!,
-      };
+  }) => {
+    'Accept': 'application/json, application/activity+json',
+    if (jsonContent) 'Content-Type': 'application/json',
+    if (sessionCookie != null && sessionCookie!.isNotEmpty)
+      'Cookie': sessionCookie!,
+    if (includeCsrf && csrfToken != null && csrfToken!.isNotEmpty)
+      'X-CSRF-Token': csrfToken!,
+  };
 
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = Uri.parse(instanceUrl);
@@ -111,17 +107,11 @@ class AmicClient {
     final resp = await _http.post(
       _uri('/v1/auth/login'),
       headers: _headers(jsonContent: true),
-      body: jsonEncode({
-        'username': username.trim(),
-        'password': password,
-      }),
+      body: jsonEncode({'username': username.trim(), 'password': password}),
     );
     _decodeResponse(resp);
     final me = await fetchMe();
-    return AmicAuthResult(
-      account: _accountFromMe(me),
-      me: me,
-    );
+    return AmicAuthResult(account: _accountFromMe(me), me: me);
   }
 
   Future<AmicAuthResult> register({
@@ -151,10 +141,7 @@ class AmicClient {
     );
     _decodeResponse(resp);
     final me = await fetchMe();
-    return AmicAuthResult(
-      account: _accountFromMe(me),
-      me: me,
-    );
+    return AmicAuthResult(account: _accountFromMe(me), me: me);
   }
 
   Future<void> logout() async {
@@ -188,9 +175,7 @@ class AmicClient {
       }),
     );
     final data = _decodeResponse(resp) as Map<String, dynamic>;
-    return AmicUser.fromJson(
-      (data['user'] as Map<String, dynamic>?) ?? data,
-    );
+    return AmicUser.fromJson((data['user'] as Map<String, dynamic>?) ?? data);
   }
 
   Account _accountFromMe(AmicMeResponse me) {
@@ -221,8 +206,9 @@ class AmicClient {
     required String content,
     required bool sanitizeLinks,
   }) async {
-    final effective =
-        sanitizeLinks ? LinkSanitizer.sanitizeText(content) : content;
+    final effective = sanitizeLinks
+        ? LinkSanitizer.sanitizeText(content)
+        : content;
     final resp = await _http.post(
       _uri('/v1/me/notes'),
       headers: _headers(jsonContent: true, includeCsrf: true),
@@ -260,15 +246,14 @@ class AmicClient {
     List<String> languages = const [],
     int limit = 20,
     bool excludeBlocked = true,
-  }) =>
-      _postSuggestionEndpoint(
-        '/v1/suggestions',
-        personOfInterest: personOfInterest,
-        subjects: subjects,
-        languages: languages,
-        limit: limit,
-        excludeBlocked: excludeBlocked,
-      );
+  }) => _postSuggestionEndpoint(
+    '/v1/suggestions',
+    personOfInterest: personOfInterest,
+    subjects: subjects,
+    languages: languages,
+    limit: limit,
+    excludeBlocked: excludeBlocked,
+  );
 
   Future<AmicSuggestionCollection> fetchBridges({
     required String personOfInterest,
@@ -276,15 +261,14 @@ class AmicClient {
     List<String> languages = const [],
     int limit = 20,
     bool excludeBlocked = true,
-  }) =>
-      _postSuggestionEndpoint(
-        '/v1/bridges',
-        personOfInterest: personOfInterest,
-        subjects: subjects,
-        languages: languages,
-        limit: limit,
-        excludeBlocked: excludeBlocked,
-      );
+  }) => _postSuggestionEndpoint(
+    '/v1/bridges',
+    personOfInterest: personOfInterest,
+    subjects: subjects,
+    languages: languages,
+    limit: limit,
+    excludeBlocked: excludeBlocked,
+  );
 
   Future<AmicSuggestionCollection> fetchReciprocal({
     required String personOfInterest,
@@ -292,15 +276,14 @@ class AmicClient {
     List<String> languages = const [],
     int limit = 20,
     bool excludeBlocked = true,
-  }) =>
-      _postSuggestionEndpoint(
-        '/v1/reciprocal',
-        personOfInterest: personOfInterest,
-        subjects: subjects,
-        languages: languages,
-        limit: limit,
-        excludeBlocked: excludeBlocked,
-      );
+  }) => _postSuggestionEndpoint(
+    '/v1/reciprocal',
+    personOfInterest: personOfInterest,
+    subjects: subjects,
+    languages: languages,
+    limit: limit,
+    excludeBlocked: excludeBlocked,
+  );
 
   Future<AmicSuggestionCollection> _postSuggestionEndpoint(
     String path, {
@@ -348,12 +331,13 @@ class AmicClient {
       _uri('/v1/why-not/$encodedPoi/$encodedCandidate'),
       headers: _headers(),
     );
-    return AmicWhyNot.fromJson(
-      _decodeResponse(resp) as Map<String, dynamic>,
-    );
+    return AmicWhyNot.fromJson(_decodeResponse(resp) as Map<String, dynamic>);
   }
 
-  Future<List<AmicSearchActor>> searchActors(String query, {int limit = 20}) async {
+  Future<List<AmicSearchActor>> searchActors(
+    String query, {
+    int limit = 20,
+  }) async {
     final resp = await _http.get(
       _uri('/v1/search', {'q': query.trim(), 'limit': '$limit'}),
       headers: _headers(),
@@ -377,9 +361,7 @@ class AmicClient {
 
   Future<AmicSummary> fetchSummary() async {
     final resp = await _http.get(_uri('/v1/summary'), headers: _headers());
-    return AmicSummary.fromJson(
-      _decodeResponse(resp) as Map<String, dynamic>,
-    );
+    return AmicSummary.fromJson(_decodeResponse(resp) as Map<String, dynamic>);
   }
 
   // ---------------------------------------------------------------------------
@@ -452,7 +434,9 @@ class AmicClient {
     final data = _decodeResponse(resp);
     final items = data is List
         ? data
-        : (data is Map ? (data['items'] ?? data['history'] ?? const []) : const []);
+        : (data is Map
+              ? (data['items'] ?? data['history'] ?? const [])
+              : const []);
     return (items as List<dynamic>)
         .whereType<Map<String, dynamic>>()
         .map(AmicHistoryItem.fromJson)

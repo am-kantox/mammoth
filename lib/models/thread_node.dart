@@ -123,16 +123,19 @@ ThreadTree buildThreadTree({
   final childrenByParent = <String, List<Status>>{};
   for (final s in uniqueDescendants) {
     final parentId = s.inReplyToId;
-    final resolvedParent =
-        (parentId != null && byId.containsKey(parentId))
-            ? parentId
-            : focalStatus.id;
+    final resolvedParent = (parentId != null && byId.containsKey(parentId))
+        ? parentId
+        : focalStatus.id;
     childrenByParent.putIfAbsent(resolvedParent, () => <Status>[]).add(s);
   }
 
   final visited = <String>{focalStatus.id};
 
-  List<ThreadNode> buildChildren(String parentId, ThreadNode? parentNode, int depth) {
+  List<ThreadNode> buildChildren(
+    String parentId,
+    ThreadNode? parentNode,
+    int depth,
+  ) {
     final rawChildren = childrenByParent[parentId] ?? const <Status>[];
     final nodes = <ThreadNode>[];
     var previousHadSubtree = false;
@@ -148,7 +151,8 @@ ThreadTree buildThreadTree({
         // Show "In reply to <parent>" on direct replies to focal post OR
         // when branching after a previous sibling (or deeper subtree), matching
         // the visual hierarchy in the reference screenshot.
-        showReplyContext: depth == 0 || (i > 0 && (previousHadSubtree || depth == 1)),
+        showReplyContext:
+            depth == 0 || (i > 0 && (previousHadSubtree || depth == 1)),
       );
       node.children.addAll(buildChildren(status.id, node, depth + 1));
       nodes.add(node);

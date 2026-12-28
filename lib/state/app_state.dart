@@ -102,7 +102,10 @@ class AppState extends ChangeNotifier {
   String maybeSanitizeText(String text) =>
       _settings.sanitizeLinks ? LinkSanitizer.sanitizeText(text) : text;
 
-  Future<void> addOrUpdateAccount(Account account, {bool setActive = true}) async {
+  Future<void> addOrUpdateAccount(
+    Account account, {
+    bool setActive = true,
+  }) async {
     final idx = _accounts.indexWhere((a) => a.id == account.id);
     if (idx >= 0) {
       _accounts[idx] = account;
@@ -169,8 +172,7 @@ class AppState extends ChangeNotifier {
       uri: 'https://mastodon.ml/users/hubbitant/statuses/100',
       url: 'https://mastodon.ml/@hubbitant/100',
       account: rootAuthor,
-      contentHtml:
-          '<p>Починил Wi-Fi драйвер на старом ноутбуке под Linux за 5 минут, а на Windows пришлось искать инсталлятор вручную.</p>',
+      contentHtml: '<p>Починил Wi-Fi драйвер на старом ноутбуке под Linux за 5 минут, а на Windows пришлось искать инсталлятор вручную.</p>',
       createdAt: now.subtract(const Duration(hours: 8)),
       repliesCount: 5,
       favouritesCount: 14,
@@ -184,8 +186,7 @@ class AppState extends ChangeNotifier {
       url: 'https://mastodon.ml/@l3v13v4/101',
       account: rachel,
       inReplyToId: 's_root',
-      contentHtml:
-          '<p><a href="https://mastodon.ml/@hubbitant">@hubbitant</a> Круто. Не думала про правку дров. У этого ноута Win10 шла с самого начала, проблем с дровами не было, но как я офигела с необходимости их поиска. Типа wifi что ли в ядре нет? Интересно, у Windows есть ядро вообще 🤔</p>',
+      contentHtml: '<p><a href="https://mastodon.ml/@hubbitant">@hubbitant</a> Круто. Не думала про правку дров. У этого ноута Win10 шла с самого начала, проблем с дровами не было, но как я офигела с необходимости их поиска. Типа wifi что ли в ядре нет? Интересно, у Windows есть ядро вообще 🤔</p>',
       createdAt: now.subtract(const Duration(hours: 7)),
       repliesCount: 2,
     );
@@ -196,8 +197,7 @@ class AppState extends ChangeNotifier {
       url: 'https://mastodon.ml/@mudasobwa/102',
       account: aleksei,
       inReplyToId: 's_r1',
-      contentHtml:
-          '<p><a href="https://mastodon.ml/@l3v13v4">@l3v13v4</a></p><p>Ну как ядро... Так, ядрышко...</p><p><a href="https://mastodon.ml/@hubbitant">@hubbitant</a></p>',
+      contentHtml: '<p><a href="https://mastodon.ml/@l3v13v4">@l3v13v4</a></p><p>Ну как ядро... Так, ядрышко...</p><p><a href="https://mastodon.ml/@hubbitant">@hubbitant</a></p>',
       createdAt: now.subtract(const Duration(hours: 7)),
       favourited: true,
       favouritesCount: 3,
@@ -209,15 +209,14 @@ class AppState extends ChangeNotifier {
       url: 'https://mastodon.social/@ashed/103',
       account: ashed,
       inReplyToId: 's_r1',
-      contentHtml:
-          '<p><a href="https://mastodon.ml/@l3v13v4">@l3v13v4</a><br>Таки оно есть.<br><a href="https://habr.com/ru/articles/428469/?utm_source=mastodon&fbclid=demo123">habr.com/ru/articles/428469/</a><br>Не нужно больше таких размышлений вслух, похоже на неуклюжий троллинг или серьёзные пробелы в знаниях. Склоняюсь к первому.<br><a href="https://mastodon.ml/@hubbitant">@hubbitant</a></p>',
+      contentHtml: '<p><a href="https://mastodon.ml/@l3v13v4">@l3v13v4</a><br>Таки оно есть.<br><a href="https://habr.com/ru/articles/428469/?utm_source=mastodon&fbclid=demo123">habr.com/ru/articles/428469/</a><br>Не нужно больше таких размышлений вслух, похоже на неуклюжий троллинг или серьёзные пробелы в знаниях. Склоняюсь к первому.<br><a href="https://mastodon.ml/@hubbitant">@hubbitant</a></p>',
       createdAt: now.subtract(const Duration(hours: 2)),
       repliesCount: 1,
       card: const PreviewCard(
-        url: 'https://habr.com/ru/articles/428469/?utm_source=mastodon&ref=feed',
+        url:
+            'https://habr.com/ru/articles/428469/?utm_source=mastodon&ref=feed',
         title: 'Единое ядро Windows',
-        description:
-            'Windows — одна из наиболее многогранных и гибких ОС, она работает на множестве устройств.',
+        description: 'Windows — одна из наиболее многогранных и гибких ОС, она работает на множестве устройств.',
         providerName: 'Хабр',
       ),
     );
@@ -228,8 +227,7 @@ class AppState extends ChangeNotifier {
       url: 'https://mastodon.ml/@l3v13v4/104',
       account: rachel,
       inReplyToId: 's_r1b',
-      contentHtml:
-          '<p><a href="https://mastodon.social/@ashed">@ashed</a><br>Ну какие пробелы ещё? Ты ещё скажи что она с tcp/ip работает.<br><a href="https://mastodon.ml/@hubbitant">@hubbitant</a></p>',
+      contentHtml: '<p><a href="https://mastodon.social/@ashed">@ashed</a><br>Ну какие пробелы ещё? Ты ещё скажи что она с tcp/ip работает.<br><a href="https://mastodon.ml/@hubbitant">@hubbitant</a></p>',
       createdAt: now.subtract(const Duration(hours: 2)),
       repliesCount: 1,
     );
@@ -240,8 +238,7 @@ class AppState extends ChangeNotifier {
       url: 'https://mastodon.social/@ashed/105',
       account: ashed,
       inReplyToId: 's_r1b1',
-      contentHtml:
-          '<p><a href="https://mastodon.ml/@l3v13v4">@l3v13v4</a><br>Я вам расскажу одну шутку про UDP...<br>Б-г-г,<br>Тролль в юбке. Оценил, оценил.</p><p>Но тоньше надо, тоньше.<br>Как струя у комара, только ещё тоньше.</p>',
+      contentHtml: '<p><a href="https://mastodon.ml/@l3v13v4">@l3v13v4</a><br>Я вам расскажу одну шутку про UDP...<br>Б-г-г,<br>Тролль в юбке. Оценил, оценил.</p><p>Но тоньше надо, тоньше.<br>Как струя у комара, только ещё тоньше.</p>',
       createdAt: now.subtract(const Duration(minutes: 58)),
       favourited: true,
       favouritesCount: 4,

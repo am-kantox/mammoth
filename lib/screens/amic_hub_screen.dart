@@ -66,11 +66,8 @@ class _AmicHubScreenState extends State<AmicHubScreen>
     super.dispose();
   }
 
-  List<String> _splitCsv(String raw) => raw
-      .split(',')
-      .map((s) => s.trim())
-      .where((s) => s.isNotEmpty)
-      .toList();
+  List<String> _splitCsv(String raw) =>
+      raw.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
 
   Future<void> _loadSummary() async {
     final client = widget.appState.createAmicClient();
@@ -87,7 +84,9 @@ class _AmicHubScreenState extends State<AmicHubScreen>
   Future<void> _runDiscover() async {
     final poi = _poiController.text.trim();
     if (poi.isEmpty) {
-      setState(() => _statusMessage = 'Enter a handle or ActivityPub URI first.');
+      setState(
+        () => _statusMessage = 'Enter a handle or ActivityPub URI first.',
+      );
       return;
     }
     setState(() {
@@ -131,7 +130,9 @@ class _AmicHubScreenState extends State<AmicHubScreen>
   Future<void> _loadGraph() async {
     final poi = _poiController.text.trim();
     if (poi.isEmpty) {
-      setState(() => _statusMessage = 'Enter a handle or ActivityPub URI first.');
+      setState(
+        () => _statusMessage = 'Enter a handle or ActivityPub URI first.',
+      );
       return;
     }
     setState(() {
@@ -202,11 +203,13 @@ class _AmicHubScreenState extends State<AmicHubScreen>
     try {
       final msg = await client.queueCrawl(actor);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(msg)));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       client.close();
@@ -216,7 +219,9 @@ class _AmicHubScreenState extends State<AmicHubScreen>
   Future<void> _loadCurated() async {
     final client = widget.appState.createAmicClient();
     if (!client.isAuthenticated) {
-      setState(() => _statusMessage = 'Sign in to an Amic account to manage approved suggestions & history.');
+      setState(
+        () => _statusMessage = 'Sign in to an Amic account to manage approved suggestions & history.',
+      );
       return;
     }
     setState(() {
@@ -244,20 +249,22 @@ class _AmicHubScreenState extends State<AmicHubScreen>
     final client = widget.appState.createAmicClient();
     if (!client.isAuthenticated) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sign in to an Amic account to approve suggestions.')),
+        const SnackBar(
+          content: Text('Sign in to an Amic account to approve suggestions.'),
+        ),
       );
       return;
     }
     try {
       await client.approveSuggestion(actor);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Approved $actor')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Approved $actor')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       client.close();
@@ -268,20 +275,22 @@ class _AmicHubScreenState extends State<AmicHubScreen>
     final client = widget.appState.createAmicClient();
     if (!client.isAuthenticated) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sign in to an Amic account to bookmark actors.')),
+        const SnackBar(
+          content: Text('Sign in to an Amic account to bookmark actors.'),
+        ),
       );
       return;
     }
     try {
       await client.addBookmark(actor);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Bookmarked $actor')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Bookmarked $actor')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       client.close();
@@ -292,7 +301,11 @@ class _AmicHubScreenState extends State<AmicHubScreen>
     final client = widget.appState.createAmicClient();
     if (!client.isAuthenticated) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sign in to an Amic account to send ActivityPub Follow.')),
+        const SnackBar(
+          content: Text(
+            'Sign in to an Amic account to send ActivityPub Follow.',
+          ),
+        ),
       );
       return;
     }
@@ -305,7 +318,8 @@ class _AmicHubScreenState extends State<AmicHubScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       client.close();
@@ -317,7 +331,9 @@ class _AmicHubScreenState extends State<AmicHubScreen>
     final updated = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Note for ${item.handle.isNotEmpty ? item.handle : item.actor}'),
+        title: Text(
+          'Note for ${item.handle.isNotEmpty ? item.handle : item.actor}',
+        ),
         content: TextField(
           controller: controller,
           maxLines: 3,
@@ -531,12 +547,18 @@ class _AmicHubScreenState extends State<AmicHubScreen>
                           onPressed: () => _approveActor(item.suggestion),
                         ),
                         ActionChip(
-                          avatar: const Icon(Icons.bookmark_border_rounded, size: 16),
+                          avatar: const Icon(
+                            Icons.bookmark_border_rounded,
+                            size: 16,
+                          ),
                           label: const Text('Bookmark'),
                           onPressed: () => _bookmarkActor(item.suggestion),
                         ),
                         ActionChip(
-                          avatar: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                          avatar: const Icon(
+                            Icons.person_add_alt_1_rounded,
+                            size: 16,
+                          ),
                           label: const Text('Follow'),
                           onPressed: () => _followActor(item.suggestion),
                         ),
@@ -591,7 +613,10 @@ class _AmicHubScreenState extends State<AmicHubScreen>
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 graph.note!,
-                style: const TextStyle(fontSize: 12.5, color: MammothColors.star),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: MammothColors.star,
+                ),
               ),
             ),
           Card(
@@ -810,7 +835,9 @@ class _AmicHubScreenState extends State<AmicHubScreen>
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Copied amic-approved-suggestions/1 JSON'),
+                        content: Text(
+                          'Copied amic-approved-suggestions/1 JSON',
+                        ),
                       ),
                     );
                   }
@@ -831,9 +858,8 @@ class _AmicHubScreenState extends State<AmicHubScreen>
                   }
                 } catch (e) {
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('$e')),
-                    );
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('$e')));
                   }
                 } finally {
                   client.close();
@@ -860,9 +886,7 @@ class _AmicHubScreenState extends State<AmicHubScreen>
             Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
-                title: Text(
-                  item.handle.isNotEmpty ? item.handle : item.actor,
-                ),
+                title: Text(item.handle.isNotEmpty ? item.handle : item.actor),
                 subtitle: item.note != null && item.note!.isNotEmpty
                     ? Text(item.note!)
                     : Text(

@@ -98,7 +98,9 @@ class _ThreadScreenState extends State<ThreadScreen> {
       return;
     }
     final active = widget.appState.activeAccount;
-    if (active == null || active.isReadOnly || active.kind != ServerKind.mastodon) {
+    if (active == null ||
+        active.isReadOnly ||
+        active.kind != ServerKind.mastodon) {
       return;
     }
     final client = widget.appState.createMastodonClient();
@@ -121,7 +123,9 @@ class _ThreadScreenState extends State<ThreadScreen> {
       return;
     }
     final active = widget.appState.activeAccount;
-    if (active == null || active.isReadOnly || active.kind != ServerKind.mastodon) {
+    if (active == null ||
+        active.isReadOnly ||
+        active.kind != ServerKind.mastodon) {
       return;
     }
     final client = widget.appState.createMastodonClient();
@@ -139,7 +143,9 @@ class _ThreadScreenState extends State<ThreadScreen> {
       return;
     }
     final active = widget.appState.activeAccount;
-    if (active == null || active.isReadOnly || active.kind != ServerKind.mastodon) {
+    if (active == null ||
+        active.isReadOnly ||
+        active.kind != ServerKind.mastodon) {
       return;
     }
     final client = widget.appState.createMastodonClient();
@@ -155,9 +161,8 @@ class _ThreadScreenState extends State<ThreadScreen> {
     final cleanUrl = widget.appState.maybeSanitizeUrl(status.url);
     await Clipboard.setData(ClipboardData(text: cleanUrl));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Copied link: $cleanUrl')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Copied link: $cleanUrl')));
   }
 
   Future<void> _openUrl(String url) async {
@@ -171,10 +176,8 @@ class _ThreadScreenState extends State<ThreadScreen> {
   Future<void> _openReply(Status target) async {
     final posted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => ComposeScreen(
-          appState: widget.appState,
-          replyTo: target,
-        ),
+        builder: (_) =>
+            ComposeScreen(appState: widget.appState, replyTo: target),
       ),
     );
     if (posted == true && !widget.isSample) {

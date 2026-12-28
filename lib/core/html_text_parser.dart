@@ -53,8 +53,9 @@ List<InlineSpan> parseActivityPubHtml({
 
     if (tag == 'a') {
       final rawHref = node.attributes['href'] ?? '';
-      final effectiveHref =
-          sanitizeLinks ? LinkSanitizer.sanitizeUrl(rawHref) : rawHref;
+      final effectiveHref = sanitizeLinks
+          ? LinkSanitizer.sanitizeUrl(rawHref)
+          : rawHref;
 
       var display = _extractVisibleText(node);
       if (display.isEmpty) {
@@ -71,7 +72,7 @@ List<InlineSpan> parseActivityPubHtml({
           recognizer: effectiveHref.isEmpty || onLinkTap == null
               ? null
               : (TapGestureRecognizer()
-                ..onTap = () => onLinkTap(effectiveHref)),
+                  ..onTap = () => onLinkTap(effectiveHref)),
         ),
       );
       return;

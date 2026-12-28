@@ -78,10 +78,7 @@ class ThreadPostTile extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(8, 10, 12, 6),
                 decoration: const BoxDecoration(
                   border: Border(
-                    bottom: BorderSide(
-                      color: MammothColors.border,
-                      width: 0.6,
-                    ),
+                    bottom: BorderSide(color: MammothColors.border, width: 0.6),
                   ),
                 ),
                 child: Column(
@@ -149,10 +146,7 @@ class _ReplyContextRow extends StatelessWidget {
         const SizedBox(width: 4),
         const Text(
           'In reply to',
-          style: TextStyle(
-            fontSize: 12,
-            color: MammothColors.textSecondary,
-          ),
+          style: TextStyle(fontSize: 12, color: MammothColors.textSecondary),
         ),
         const SizedBox(width: 6),
         AccountAvatar(
@@ -264,10 +258,7 @@ class _AuthorHeader extends StatelessWidget {
                 value: 'collapse',
                 child: Text(isCollapsed ? 'Expand branch' : 'Collapse branch'),
               ),
-            const PopupMenuItem(
-              value: 'share',
-              child: Text('Copy clean link'),
-            ),
+            const PopupMenuItem(value: 'share', child: Text('Copy clean link')),
           ],
         ),
       ],
@@ -359,8 +350,8 @@ class PostActionBar extends StatelessWidget {
           color: !status.canBoost
               ? MammothColors.textSecondary.withValues(alpha: 0.35)
               : (status.reblogged
-                  ? MammothColors.boost
-                  : MammothColors.textSecondary),
+                    ? MammothColors.boost
+                    : MammothColors.textSecondary),
           onTap: status.canBoost ? onBoost : null,
         ),
         _ActionIconButton(
@@ -418,10 +409,7 @@ class _ActionIconButton extends StatelessWidget {
             Icon(icon, size: 19, color: color),
             if (count > 0) ...[
               const SizedBox(width: 4),
-              Text(
-                '$count',
-                style: TextStyle(fontSize: 12, color: color),
-              ),
+              Text('$count', style: TextStyle(fontSize: 12, color: color)),
             ],
           ],
         ),

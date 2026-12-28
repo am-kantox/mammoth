@@ -81,17 +81,15 @@ class _HomeShellState extends State<HomeShell> {
       }
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => ThreadScreen(
-            appState: widget.appState,
-            focalStatus: status,
-          ),
+          builder: (_) =>
+              ThreadScreen(appState: widget.appState, focalStatus: status),
         ),
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to resolve thread: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to resolve thread: $e')));
       }
     } finally {
       client.close();
@@ -114,13 +112,23 @@ class _HomeShellState extends State<HomeShell> {
                 borderRadius: BorderRadius.circular(24),
                 onTap: _openAccountSwitcher,
                 child: Center(
-                  child: AccountAvatar(
-                    name: active?.displayName.isNotEmpty == true
-                        ? active!.displayName
-                        : 'M',
-                    imageUrl: active?.avatarUrl ?? '',
-                    radius: 17,
-                  ),
+                  child: active != null
+                      ? AccountAvatar(
+                          name: active.displayName.isNotEmpty
+                              ? active.displayName
+                              : active.username,
+                          imageUrl: active.avatarUrl,
+                          radius: 17,
+                        )
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(17),
+                          child: Image.asset(
+                            'stuff/logo.png',
+                            width: 34,
+                            height: 34,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -260,10 +268,7 @@ class _ThreadsShowcaseTab extends StatelessWidget {
                   ),
                 ),
               ),
-              TextButton(
-                onPressed: onOpenByUrl,
-                child: const Text('Open URL'),
-              ),
+              TextButton(onPressed: onOpenByUrl, child: const Text('Open URL')),
             ],
           ),
         ),

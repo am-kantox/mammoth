@@ -30,11 +30,7 @@ class MastodonOAuthApp {
   final String redirectUri;
 }
 
-enum TimelineKind {
-  home,
-  local,
-  federated,
-}
+enum TimelineKind { home, local, federated }
 
 /// Mastodon-compatible ActivityPub client supporting mastodon.social,
 /// mastodon.ml, infosec.exchange, and any other Mastodon API instance.
@@ -53,11 +49,11 @@ class MastodonClient {
   static const String defaultScopes = 'read write follow push';
 
   Map<String, String> _headers({bool jsonContent = false}) => {
-        'Accept': 'application/json',
-        if (jsonContent) 'Content-Type': 'application/json',
-        if (accessToken != null && accessToken!.isNotEmpty)
-          'Authorization': 'Bearer $accessToken',
-      };
+    'Accept': 'application/json',
+    if (jsonContent) 'Content-Type': 'application/json',
+    if (accessToken != null && accessToken!.isNotEmpty)
+      'Authorization': 'Bearer $accessToken',
+  };
 
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = Uri.parse(instanceUrl);
@@ -88,7 +84,10 @@ class MastodonClient {
   }) async {
     final resp = await _http.post(
       _uri('/api/v1/apps'),
-      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
       body: jsonEncode({
         'client_name': 'Mammoth',
         'redirect_uris': redirectUri,
@@ -121,7 +120,10 @@ class MastodonClient {
   }) async {
     final resp = await _http.post(
       _uri('/oauth/token'),
-      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
       body: jsonEncode({
         'client_id': app.clientId,
         'client_secret': app.clientSecret,
@@ -157,9 +159,8 @@ class MastodonClient {
       displayName: (data['display_name'] as String? ?? '').trim().isNotEmpty
           ? data['display_name'] as String
           : username,
-      avatarUrl: data['avatar_static'] as String? ??
-          data['avatar'] as String? ??
-          '',
+      avatarUrl:
+          data['avatar_static'] as String? ?? data['avatar'] as String? ?? '',
       actorId: data['url'] as String? ?? '$instanceUrl/users/$username',
       accessToken: accessToken,
       clientId: clientId,
@@ -173,10 +174,7 @@ class MastodonClient {
     int limit = 30,
     String? maxId,
   }) async {
-    final query = <String, String>{
-      'limit': '$limit',
-      'max_id': ?maxId,
-    };
+    final query = <String, String>{'limit': '$limit', 'max_id': ?maxId};
 
     String path;
     switch (kind) {
@@ -267,8 +265,9 @@ class MastodonClient {
     String visibility = 'public',
     List<String> mediaIds = const [],
   }) async {
-    final effectiveText =
-        sanitizeLinks ? LinkSanitizer.sanitizeText(text) : text;
+    final effectiveText = sanitizeLinks
+        ? LinkSanitizer.sanitizeText(text)
+        : text;
     final resp = await _http.post(
       _uri('/api/v1/statuses'),
       headers: _headers(jsonContent: true),
