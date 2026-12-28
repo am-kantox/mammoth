@@ -177,8 +177,8 @@ jobs:
           name: release-linux
           path: release-assets/*
 
-  release-macos:
-    name: Release macOS
+  release-apple:
+    name: Release macOS & iOS
     needs: verify
     runs-on: macos-latest
     steps:
@@ -212,30 +212,6 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent \
             dmg-stage/Mammoth.app "release-assets/mammoth-${TAG}-macos.zip"
 
-      - name: Upload macOS release assets
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-macos
-          path: release-assets/*
-
-  release-ios:
-    name: Release iOS (Unsigned IPA)
-    needs: verify
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: ${{ env.FLUTTER_CHANNEL }}
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
       - name: Build unsigned iOS release
         run: |
           flutter build ios --release --no-codesign \
@@ -249,10 +225,10 @@ jobs:
           cp -R build/ios/iphoneos/Runner.app ipa-stage/Payload/Mammoth.app
           (cd ipa-stage && zip -r -y "../release-assets/mammoth-${TAG}-ios-unsigned.ipa" Payload)
 
-      - name: Upload iOS release assets
+      - name: Upload Apple release assets
         uses: actions/upload-artifact@v7
         with:
-          name: release-ios
+          name: release-apple
           path: release-assets/*
 
   release-web:
@@ -297,8 +273,7 @@ jobs:
       - verify
       - release-android
       - release-linux
-      - release-macos
-      - release-ios
+      - release-apple
       - release-web
     runs-on: ubuntu-latest
     steps:

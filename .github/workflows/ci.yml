@@ -167,8 +167,8 @@ jobs:
           path: dist/mammoth-web.tar.gz
           retention-days: 7
 
-  build-macos:
-    name: Build macOS
+  build-apple:
+    name: Build macOS & iOS
     needs: validate
     runs-on: macos-latest
     steps:
@@ -201,24 +201,6 @@ jobs:
           name: mammoth-macos
           path: dist/mammoth-macos.zip
           retention-days: 7
-
-  build-ios:
-    name: Build iOS (No Codesign)
-    needs: validate
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: ${{ env.FLUTTER_CHANNEL }}
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
 
       - name: Build iOS release (unsigned)
         run: flutter build ios --release --no-codesign
