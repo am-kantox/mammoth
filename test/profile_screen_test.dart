@@ -364,9 +364,7 @@ void main() {
       expect(find.text('Amic'), findsOneWidget);
 
       // Edit the Amic note directly from the profile.
-      await tester.tap(
-        find.byKey(Key('profile_edit_note_${amicAccount.id}')),
-      );
+      await tester.tap(find.byKey(Key('profile_edit_note_${amicAccount.id}')));
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -503,9 +501,7 @@ void main() {
       expect(find.text('COBOL pioneer'), findsOneWidget);
 
       // Clear the note.
-      await tester.tap(
-        find.byKey(Key('profile_edit_note_${amicAccount.id}')),
-      );
+      await tester.tap(find.byKey(Key('profile_edit_note_${amicAccount.id}')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('profile_note_clear_button')));
       await tester.pumpAndSettle();

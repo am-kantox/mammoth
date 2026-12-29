@@ -457,7 +457,8 @@ class _E2eeKeysDialogState extends State<_E2eeKeysDialog> {
       if (mounted) {
         setState(() {
           _identity = imported;
-          _status = 'Key imported successfully (ID: ${imported.publicKey.keyId}).';
+          _status =
+              'Key imported successfully (ID: ${imported.publicKey.keyId}).';
         });
       }
     } catch (e) {
@@ -505,7 +506,10 @@ class _E2eeKeysDialogState extends State<_E2eeKeysDialog> {
                 ),
                 child: SelectableText(
                   encoded,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11.5,
+                  ),
                 ),
               ),
               const SizedBox(height: 10),

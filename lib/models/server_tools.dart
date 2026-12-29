@@ -44,11 +44,7 @@ class DirectConversation {
 }
 
 class FilterKeyword {
-  const FilterKeyword({
-    this.id,
-    required this.keyword,
-    this.wholeWord = true,
-  });
+  const FilterKeyword({this.id, required this.keyword, this.wholeWord = true});
 
   final String? id;
   final String keyword;

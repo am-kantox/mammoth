@@ -15,11 +15,7 @@ import '../thread_screen.dart';
 
 /// Manage followed hashtags on connected Mastodon servers and open tag timelines.
 class HashtagsScreen extends StatefulWidget {
-  const HashtagsScreen({
-    super.key,
-    required this.appState,
-    this.clientFactory,
-  });
+  const HashtagsScreen({super.key, required this.appState, this.clientFactory});
 
   final AppState appState;
   final MastodonClient Function(Account account)? clientFactory;
@@ -118,9 +114,9 @@ class _HashtagsScreenState extends State<HashtagsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not follow #$clean: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not follow #$clean: $e')));
       }
     } finally {
       client.close();

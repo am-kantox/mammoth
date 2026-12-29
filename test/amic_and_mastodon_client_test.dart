@@ -354,22 +354,13 @@ void main() {
           return http.Response('{}', 200);
         }
         if (p == '/api/v1/accounts/42/mute') {
-          return http.Response(
-            jsonEncode({'id': '42', 'muting': true}),
-            200,
-          );
+          return http.Response(jsonEncode({'id': '42', 'muting': true}), 200);
         }
         if (p == '/api/v1/accounts/42/unmute') {
-          return http.Response(
-            jsonEncode({'id': '42', 'muting': false}),
-            200,
-          );
+          return http.Response(jsonEncode({'id': '42', 'muting': false}), 200);
         }
         if (p == '/api/v1/accounts/42/block') {
-          return http.Response(
-            jsonEncode({'id': '42', 'blocking': true}),
-            200,
-          );
+          return http.Response(jsonEncode({'id': '42', 'blocking': true}), 200);
         }
         if (p == '/api/v1/accounts/42/unblock') {
           return http.Response(
@@ -533,26 +524,27 @@ void main() {
       expect(calls, contains('POST /api/v1/announcements/a1/dismiss'));
     });
 
-    test('throws MastodonApiException with server error message on HTTP failure', () async {
-      final mock = MockClient(
-        (_) async => http.Response(
-          jsonEncode({'error': 'Record not found'}),
-          404,
-        ),
-      );
-      final client = MastodonClient(
-        instanceUrl: 'https://mastodon.social',
-        httpClient: mock,
-      );
-      await expectLater(
-        () => client.fetchStatus('missing'),
-        throwsA(
-          isA<MastodonApiException>()
-              .having((e) => e.statusCode, 'statusCode', 404)
-              .having((e) => e.message, 'message', 'Record not found'),
-        ),
-      );
-    });
+    test(
+      'throws MastodonApiException with server error message on HTTP failure',
+      () async {
+        final mock = MockClient(
+          (_) async =>
+              http.Response(jsonEncode({'error': 'Record not found'}), 404),
+        );
+        final client = MastodonClient(
+          instanceUrl: 'https://mastodon.social',
+          httpClient: mock,
+        );
+        await expectLater(
+          () => client.fetchStatus('missing'),
+          throwsA(
+            isA<MastodonApiException>()
+                .having((e) => e.statusCode, 'statusCode', 404)
+                .having((e) => e.message, 'message', 'Record not found'),
+          ),
+        );
+      },
+    );
   });
 
   group('AmicClient extended API', () {
@@ -578,7 +570,12 @@ void main() {
                 },
               ],
               'edges': [
-                {'from': 'n1', 'to': 'n2', 'weight': 1.0, 'layers': ['follow']},
+                {
+                  'from': 'n1',
+                  'to': 'n2',
+                  'weight': 1.0,
+                  'layers': ['follow'],
+                },
               ],
               'suggestions': [],
             }),
@@ -601,7 +598,12 @@ void main() {
           return http.Response(
             jsonEncode({
               'actors': [
-                {'id': 'a1', 'username': 'bob', 'host': 'infosec.exchange', 'label': '@bob@infosec.exchange'},
+                {
+                  'id': 'a1',
+                  'username': 'bob',
+                  'host': 'infosec.exchange',
+                  'label': '@bob@infosec.exchange',
+                },
               ],
             }),
             200,
@@ -630,7 +632,11 @@ void main() {
               'actor': 'https://amic.oeditus.com/users/me',
               'handle': '@me@amic.oeditus.com',
               'items': [
-                {'actor': 'https://mastodon.social/users/ada', 'handle': '@ada@mastodon.social', 'note': 'Great dev'},
+                {
+                  'actor': 'https://mastodon.social/users/ada',
+                  'handle': '@ada@mastodon.social',
+                  'note': 'Great dev',
+                },
               ],
             }),
             200,
@@ -640,7 +646,12 @@ void main() {
           return http.Response(
             jsonEncode({
               'items': [
-                {'id': 1, 'kind': 'search', 'query': 'elixir', 'label': 'elixir'},
+                {
+                  'id': 1,
+                  'kind': 'search',
+                  'query': 'elixir',
+                  'label': 'elixir',
+                },
               ],
             }),
             200,
@@ -673,14 +684,20 @@ void main() {
       expect(whyNot.suggested, isFalse);
       expect(whyNot.reason, 'already_followed');
 
-      expect((await client.searchActors('bob')).single.host, 'infosec.exchange');
+      expect(
+        (await client.searchActors('bob')).single.host,
+        'infosec.exchange',
+      );
       expect(await client.queueCrawl('@bob@infosec.exchange'), 'Queued');
       expect((await client.fetchSummary()).actors, 1000);
 
       final approved = await client.fetchApproved();
       expect(approved.items.single.note, 'Great dev');
       await client.approveSuggestion('@ada@mastodon.social');
-      await client.setApprovedNote(actor: '@ada@mastodon.social', note: 'Updated');
+      await client.setApprovedNote(
+        actor: '@ada@mastodon.social',
+        note: 'Updated',
+      );
       await client.removeApproved('@ada@mastodon.social');
 
       expect((await client.fetchHistory()).single.query, 'elixir');

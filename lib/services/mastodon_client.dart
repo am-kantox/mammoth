@@ -596,10 +596,7 @@ class MastodonClient {
   // ---------------------------------------------------------------------------
 
   Future<List<ServerFilter>> fetchFilters() async {
-    final resp = await _http.get(
-      _uri('/api/v2/filters'),
-      headers: _headers(),
-    );
+    final resp = await _http.get(_uri('/api/v2/filters'), headers: _headers());
     final data = _decodeResponse(resp) as List<dynamic>;
     return data
         .whereType<Map<String, dynamic>>()
@@ -688,10 +685,7 @@ class MastodonClient {
     final resp = await _http.post(
       _uri('/api/v1/accounts/$accountId/mute'),
       headers: _headers(jsonContent: true),
-      body: jsonEncode({
-        'notifications': notifications,
-        'duration': duration,
-      }),
+      body: jsonEncode({'notifications': notifications, 'duration': duration}),
     );
     return AccountRelationship.fromMastodonJson(
       _decodeResponse(resp) as Map<String, dynamic>,
@@ -1163,7 +1157,10 @@ class MastodonClient {
       final value = (f['value'] as String? ?? '').trim();
       if (name.toLowerCase() == kE2eeProfileFieldName.toLowerCase() ||
           name.toLowerCase() == 'e2ee key') {
-        fields.add({'name': kE2eeProfileFieldName, 'value': publicKey.encode()});
+        fields.add({
+          'name': kE2eeProfileFieldName,
+          'value': publicKey.encode(),
+        });
         replaced = true;
       } else if (name.isNotEmpty || value.isNotEmpty) {
         fields.add({'name': name, 'value': value});
@@ -1171,9 +1168,15 @@ class MastodonClient {
     }
     if (!replaced) {
       if (fields.length >= 4) {
-        fields[3] = {'name': kE2eeProfileFieldName, 'value': publicKey.encode()};
+        fields[3] = {
+          'name': kE2eeProfileFieldName,
+          'value': publicKey.encode(),
+        };
       } else {
-        fields.add({'name': kE2eeProfileFieldName, 'value': publicKey.encode()});
+        fields.add({
+          'name': kE2eeProfileFieldName,
+          'value': publicKey.encode(),
+        });
       }
     }
 

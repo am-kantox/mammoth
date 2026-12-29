@@ -70,7 +70,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final Map<String, _ServerUserNote> _notesByAccountId = {};
   final Map<
     String,
-    ({Account account, AccountRelationship relationship, String remoteAccountId})
+    ({
+      Account account,
+      AccountRelationship relationship,
+      String remoteAccountId,
+    })
   >
   _relationshipsByAccountId = {};
   _ProfileFeedFilter _filter = _ProfileFeedFilter.posts;
@@ -157,9 +161,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final raw = acct.acct.trim().replaceFirst(RegExp(r'^@'), '');
     if (raw.contains('@')) return raw.toLowerCase();
     final urlHost = Uri.tryParse(acct.url)?.host ?? '';
-    final host = urlHost.isNotEmpty
-        ? urlHost
-        : (_effectiveViewer?.host ?? '');
+    final host = urlHost.isNotEmpty ? urlHost : (_effectiveViewer?.host ?? '');
     final user = raw.isNotEmpty ? raw : acct.username.trim();
     if (user.isNotEmpty && host.isNotEmpty) {
       return '$user@$host'.toLowerCase();
@@ -573,15 +575,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       await _saveNoteForAccount(result.account, result.note);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.noteSaved)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.noteSaved)));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Action failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Action failed: $e')));
       }
     }
   }
@@ -659,9 +659,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Action failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Action failed: $e')));
       }
     } finally {
       client.close();
@@ -681,12 +680,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final result =
         await showDialog<
-          ({
-            Account account,
-            String action,
-            bool notifications,
-            int duration,
-          })
+          ({Account account, String action, bool notifications, int duration})
         >(
           context: context,
           builder: (_) => _ModerationDialog(
@@ -1178,7 +1172,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ? Icons.shield_rounded
                               : Icons.shield_outlined,
                           size: 20,
-                          color: _relationshipsByAccountId.values.any(
+                          color:
+                              _relationshipsByAccountId.values.any(
                                 (r) => r.relationship.blocking,
                               )
                               ? Colors.redAccent
@@ -1237,16 +1232,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: (_peerKeyChanged
-                                    ? Colors.redAccent
-                                    : palette.accent)
-                                .withValues(alpha: 0.16),
+                            color:
+                                (_peerKeyChanged
+                                        ? Colors.redAccent
+                                        : palette.accent)
+                                    .withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(5),
                             border: Border.all(
-                              color: (_peerKeyChanged
-                                      ? Colors.redAccent
-                                      : palette.accent)
-                                  .withValues(alpha: 0.45),
+                              color:
+                                  (_peerKeyChanged
+                                          ? Colors.redAccent
+                                          : palette.accent)
+                                      .withValues(alpha: 0.45),
                             ),
                           ),
                           child: Row(
@@ -2149,16 +2146,16 @@ class _NoteEditorDialogState extends State<_NoteEditorDialog> {
         if (existingNote.isNotEmpty)
           TextButton(
             key: const Key('profile_note_clear_button'),
-            onPressed: () => Navigator.of(
-              context,
-            ).pop((account: _selectedAccount, note: '')),
+            onPressed: () =>
+                Navigator.of(context)
+                    .pop((account: _selectedAccount, note: '')),
             child: Text(l10n.clear),
           ),
         FilledButton(
           key: const Key('profile_note_save_button'),
-          onPressed: () => Navigator.of(
-            context,
-          ).pop((account: _selectedAccount, note: _controller.text)),
+          onPressed: () =>
+              Navigator.of(context)
+                  .pop((account: _selectedAccount, note: _controller.text)),
           child: Text(l10n.save),
         ),
       ],

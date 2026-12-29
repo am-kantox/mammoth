@@ -15,11 +15,7 @@ import '../thread_screen.dart';
 
 /// Manage Mastodon custom Lists, edit members, and browse List timelines.
 class ListsScreen extends StatefulWidget {
-  const ListsScreen({
-    super.key,
-    required this.appState,
-    this.clientFactory,
-  });
+  const ListsScreen({super.key, required this.appState, this.clientFactory});
 
   final AppState appState;
   final MastodonClient Function(Account account)? clientFactory;
@@ -95,10 +91,13 @@ class _ListsScreenState extends State<ListsScreen> {
   Future<void> _openEditor({UserList? existing}) async {
     final account = _selectedAccount;
     if (account == null) return;
-    final result = await showDialog<({String title, String repliesPolicy, bool exclusive})>(
-      context: context,
-      builder: (_) => _ListEditorDialog(existing: existing),
-    );
+    final result =
+        await showDialog<
+          ({String title, String repliesPolicy, bool exclusive})
+        >(
+          context: context,
+          builder: (_) => _ListEditorDialog(existing: existing),
+        );
     if (result == null || !mounted) return;
     final client = _clientFor(account);
     try {
@@ -119,9 +118,8 @@ class _ListsScreenState extends State<ListsScreen> {
       await _loadLists();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save list: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not save list: $e')));
       }
     } finally {
       client.close();
@@ -141,9 +139,8 @@ class _ListsScreenState extends State<ListsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not delete list: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not delete list: $e')));
       }
     } finally {
       client.close();
@@ -351,7 +348,9 @@ class _ListEditorDialogState extends State<_ListEditorDialog> {
   @override
   void initState() {
     super.initState();
-    _titleController = TextEditingController(text: widget.existing?.title ?? '');
+    _titleController = TextEditingController(
+      text: widget.existing?.title ?? '',
+    );
     _repliesPolicy = widget.existing?.repliesPolicy ?? 'list';
     _exclusive = widget.existing?.exclusive ?? false;
   }

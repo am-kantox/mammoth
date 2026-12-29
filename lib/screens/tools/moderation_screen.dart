@@ -112,7 +112,9 @@ class _ModerationScreenState extends State<ModerationScreen>
     try {
       await client.unmuteAccount(target.id);
       if (mounted) {
-        setState(() => _mutes = _mutes.where((a) => a.id != target.id).toList());
+        setState(
+          () => _mutes = _mutes.where((a) => a.id != target.id).toList(),
+        );
       }
     } finally {
       client.close();
@@ -150,9 +152,9 @@ class _ModerationScreenState extends State<ModerationScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not block domain: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not block domain: $e')));
       }
     } finally {
       client.close();

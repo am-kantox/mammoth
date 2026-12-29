@@ -95,7 +95,10 @@ class _FollowRequestsScreenState extends State<FollowRequestsScreen> {
     }
   }
 
-  Future<void> _respond(_FollowRequestEntry entry, {required bool accept}) async {
+  Future<void> _respond(
+    _FollowRequestEntry entry, {
+    required bool accept,
+  }) async {
     final client = _clientFor(entry.account);
     try {
       if (accept) {
@@ -116,9 +119,8 @@ class _FollowRequestsScreenState extends State<FollowRequestsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Action failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Action failed: $e')));
       }
     } finally {
       client.close();

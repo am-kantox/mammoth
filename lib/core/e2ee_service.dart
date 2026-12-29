@@ -197,10 +197,18 @@ class E2eeService {
   static Future<E2eeIdentity> generateIdentity() async {
     final encKeyPair = await _x25519.newKeyPair();
     final sigKeyPair = await _ed25519.newKeyPair();
-    final encPriv = Uint8List.fromList(await encKeyPair.extractPrivateKeyBytes());
-    final sigPriv = Uint8List.fromList(await sigKeyPair.extractPrivateKeyBytes());
-    final encPub = Uint8List.fromList((await encKeyPair.extractPublicKey()).bytes);
-    final sigPub = Uint8List.fromList((await sigKeyPair.extractPublicKey()).bytes);
+    final encPriv = Uint8List.fromList(
+      await encKeyPair.extractPrivateKeyBytes(),
+    );
+    final sigPriv = Uint8List.fromList(
+      await sigKeyPair.extractPrivateKeyBytes(),
+    );
+    final encPub = Uint8List.fromList(
+      (await encKeyPair.extractPublicKey()).bytes,
+    );
+    final sigPub = Uint8List.fromList(
+      (await sigKeyPair.extractPublicKey()).bytes,
+    );
     final combined = Uint8List(64)
       ..setRange(0, 32, encPub)
       ..setRange(32, 64, sigPub);
@@ -222,9 +230,7 @@ class E2eeService {
 
   /// Extracts the raw `MAMMOTH-E2EE-v1:...` token from [text], or `null`.
   static String? extractEnvelope(String text) {
-    final match = RegExp(
-      r'MAMMOTH-E2EE-v1:[A-Za-z0-9_-]+',
-    ).firstMatch(text);
+    final match = RegExp(r'MAMMOTH-E2EE-v1:[A-Za-z0-9_-]+').firstMatch(text);
     return match?.group(0);
   }
 
@@ -276,15 +282,14 @@ class E2eeService {
       nonce: nonce,
       aad: _aadBytes,
     );
-    final cipherAndMac = Uint8List(
-      secretBox.cipherText.length + secretBox.mac.bytes.length,
-    )
-      ..setRange(0, secretBox.cipherText.length, secretBox.cipherText)
-      ..setRange(
-        secretBox.cipherText.length,
-        secretBox.cipherText.length + secretBox.mac.bytes.length,
-        secretBox.mac.bytes,
-      );
+    final cipherAndMac =
+        Uint8List(secretBox.cipherText.length + secretBox.mac.bytes.length)
+          ..setRange(0, secretBox.cipherText.length, secretBox.cipherText)
+          ..setRange(
+            secretBox.cipherText.length,
+            secretBox.cipherText.length + secretBox.mac.bytes.length,
+            secretBox.mac.bytes,
+          );
 
     // 3. Wrap CEK per recipient using a fresh ephemeral X25519 keypair.
     final ephemeralKeyPair = await _x25519.newKeyPair();
@@ -310,15 +315,14 @@ class E2eeService {
         secretKey: kek,
         nonce: wrapNonce,
       );
-      final wrappedBytes = Uint8List(
-        wrappedBox.cipherText.length + wrappedBox.mac.bytes.length,
-      )
-        ..setRange(0, wrappedBox.cipherText.length, wrappedBox.cipherText)
-        ..setRange(
-          wrappedBox.cipherText.length,
-          wrappedBox.cipherText.length + wrappedBox.mac.bytes.length,
-          wrappedBox.mac.bytes,
-        );
+      final wrappedBytes =
+          Uint8List(wrappedBox.cipherText.length + wrappedBox.mac.bytes.length)
+            ..setRange(0, wrappedBox.cipherText.length, wrappedBox.cipherText)
+            ..setRange(
+              wrappedBox.cipherText.length,
+              wrappedBox.cipherText.length + wrappedBox.mac.bytes.length,
+              wrappedBox.mac.bytes,
+            );
       recipientEntries.add({
         'k': rec.keyId,
         'n': _b64uEncode(wrapNonce),
@@ -368,7 +372,8 @@ class E2eeService {
     final encoded = token.substring(kE2eeEnvelopePrefix.length);
     final Map<String, dynamic> env;
     try {
-      env = jsonDecode(utf8.decode(_b64uDecode(encoded))) as Map<String, dynamic>;
+      env =
+          jsonDecode(utf8.decode(_b64uDecode(encoded))) as Map<String, dynamic>;
     } catch (_) {
       throw E2eeException('Malformed E2EE envelope.');
     }
@@ -433,10 +438,7 @@ class E2eeService {
     );
     final shared = await _x25519.sharedSecretKey(
       keyPair: myEncKeyPair,
-      remotePublicKey: SimplePublicKey(
-        ephemeralPub,
-        type: KeyPairType.x25519,
-      ),
+      remotePublicKey: SimplePublicKey(ephemeralPub, type: KeyPairType.x25519),
     );
     final kek = await _hkdf.deriveKey(
       secretKey: shared,
@@ -554,13 +556,9 @@ class E2eeService {
     if (!trimmed.startsWith(kE2eeBackupPrefix)) {
       throw E2eeException('Invalid backup format.');
     }
-    final data =
-        jsonDecode(
-              utf8.decode(
-                _b64uDecode(trimmed.substring(kE2eeBackupPrefix.length)),
-              ),
-            )
-            as Map<String, dynamic>;
+    final data = jsonDecode(
+      utf8.decode(_b64uDecode(trimmed.substring(kE2eeBackupPrefix.length))),
+    ) as Map<String, dynamic>;
     final salt = _b64uDecode(data['s'] as String);
     final nonce = _b64uDecode(data['n'] as String);
     final combined = _b64uDecode(data['c'] as String);

@@ -134,9 +134,8 @@ class _ScheduledPostsScreenState extends State<ScheduledPostsScreen> {
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not reschedule: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not reschedule: $e')));
       }
     } finally {
       client.close();

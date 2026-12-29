@@ -65,8 +65,7 @@ class E2eeKeyStore extends ChangeNotifier {
 
   bool get isLoaded => _loaded;
 
-  List<E2eeIdentity> get allIdentities =>
-      List.unmodifiable(_identities.values);
+  List<E2eeIdentity> get allIdentities => List.unmodifiable(_identities.values);
 
   static String normalizeHandle(String raw) =>
       raw.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();

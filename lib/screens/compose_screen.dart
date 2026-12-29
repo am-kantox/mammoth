@@ -266,9 +266,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
 
             final myIdentity = await widget.appState.e2eeKeyStore
                 .getOrCreateIdentity(account.id);
-            final cleanBody = rawText
-                .replaceAll(mentionRegex, '')
-                .trim();
+            final cleanBody = rawText.replaceAll(mentionRegex, '').trim();
             final envelope = await E2eeService.encryptMessage(
               plaintext: cleanBody,
               sender: myIdentity,

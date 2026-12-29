@@ -440,7 +440,10 @@ class _ToolsScreenState extends State<ToolsScreen>
             ),
             title: Text(
               item.title,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 14.5,
+              ),
             ),
             subtitle: Text(
               item.subtitle,

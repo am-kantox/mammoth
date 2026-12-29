@@ -10,11 +10,7 @@ import '../../theme/mammoth_theme.dart';
 /// Manage server-side Mastodon Filters v2 (stop-words / keyword filters)
 /// across all connected Mastodon accounts.
 class FiltersScreen extends StatefulWidget {
-  const FiltersScreen({
-    super.key,
-    required this.appState,
-    this.clientFactory,
-  });
+  const FiltersScreen({super.key, required this.appState, this.clientFactory});
 
   final AppState appState;
   final MastodonClient Function(Account account)? clientFactory;
@@ -111,23 +107,24 @@ class _FiltersScreenState extends State<FiltersScreen> {
             .map((k) => k.id)
             .whereType<String>()
             .toSet();
-        final attrs = <({String? id, String keyword, bool wholeWord, bool destroy})>[
-          for (final kw in result.keywords)
-            (
-              id: kw.id,
-              keyword: kw.keyword,
-              wholeWord: kw.wholeWord,
-              destroy: false,
-            ),
-          for (final old in existing.keywords)
-            if (old.id != null && !keptIds.contains(old.id))
-              (
-                id: old.id,
-                keyword: old.keyword,
-                wholeWord: old.wholeWord,
-                destroy: true,
-              ),
-        ];
+        final attrs =
+            <({String? id, String keyword, bool wholeWord, bool destroy})>[
+              for (final kw in result.keywords)
+                (
+                  id: kw.id,
+                  keyword: kw.keyword,
+                  wholeWord: kw.wholeWord,
+                  destroy: false,
+                ),
+              for (final old in existing.keywords)
+                if (old.id != null && !keptIds.contains(old.id))
+                  (
+                    id: old.id,
+                    keyword: old.keyword,
+                    wholeWord: old.wholeWord,
+                    destroy: true,
+                  ),
+            ];
         await client.updateFilter(
           existing.id,
           title: result.title,
@@ -140,9 +137,8 @@ class _FiltersScreenState extends State<FiltersScreen> {
       await _loadFilters();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save filter: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not save filter: $e')));
       }
     } finally {
       client.close();
@@ -162,9 +158,9 @@ class _FiltersScreenState extends State<FiltersScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not delete filter: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not delete filter: $e')));
       }
     } finally {
       client.close();

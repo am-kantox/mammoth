@@ -416,9 +416,11 @@ const Map<String, Map<String, String>> _strings = {
     'toolLists': 'Lists',
     'toolListsSubtitle': 'Custom lists, members & list timelines',
     'toolFollowedTags': 'Followed hashtags',
-    'toolFollowedTagsSubtitle': 'Manage followed #tags and browse tag timelines',
+    'toolFollowedTagsSubtitle':
+        'Manage followed #tags and browse tag timelines',
     'toolModeration': 'Moderation',
-    'toolModerationSubtitle': 'Muted accounts, blocked accounts & domain blocks',
+    'toolModerationSubtitle':
+        'Muted accounts, blocked accounts & domain blocks',
     'toolFavourites': 'Favourites',
     'toolFavouritesSubtitle': 'Liked posts across your connected servers',
     'toolFollowRequests': 'Follow requests',
@@ -608,7 +610,8 @@ const Map<String, Map<String, String>> _strings = {
     'toolFollowRequests': 'Запросы на подписку',
     'toolFollowRequestsSubtitle': 'Принять или отклонить запросы на подписку',
     'toolScheduledPosts': 'Отложенные посты',
-    'toolScheduledPostsSubtitle': 'Просмотр, перенос и отмена запланированных постов',
+    'toolScheduledPostsSubtitle':
+        'Просмотр, перенос и отмена запланированных постов',
     'toolAnnouncements': 'Объявления сервера',
     'toolAnnouncementsSubtitle': 'Чтение и скрытие объявлений инстанса',
     'toolTrending': 'В тренде',
@@ -619,7 +622,8 @@ const Map<String, Map<String, String>> _strings = {
     'createList': 'Создать список',
     'noListsYet': 'Списков пока нет.',
     'delete': 'Удалить',
-    'signInMastodonTool': 'Войдите в аккаунт Mastodon, чтобы использовать этот инструмент.',
+    'signInMastodonTool':
+        'Войдите в аккаунт Mastodon, чтобы использовать этот инструмент.',
     'signInForBookmarks': 'Войдите в аккаунт Mastodon, чтобы видеть закладки.',
     'noBookmarksYet': 'Закладок пока нет.',
     'removeBookmark': 'Удалить из закладок',
@@ -777,21 +781,26 @@ const Map<String, Map<String, String>> _strings = {
     'search': 'Suche',
     'serverTools': 'Server',
     'toolDirectMessages': 'Direktnachrichten (E2EE)',
-    'toolDirectMessagesSubtitle': 'Verschlüsselte DMs & E2EE-Schlüsselverwaltung',
+    'toolDirectMessagesSubtitle':
+        'Verschlüsselte DMs & E2EE-Schlüsselverwaltung',
     'toolFilters': 'Filter',
-    'toolFiltersSubtitle': 'Stoppwörter, Stichwortregeln & serverseitiges Ausblenden',
+    'toolFiltersSubtitle':
+        'Stoppwörter, Stichwortregeln & serverseitiges Ausblenden',
     'toolLists': 'Listen',
     'toolListsSubtitle': 'Eigene Listen, Mitglieder & Listen-Timelines',
     'toolFollowedTags': 'Gefolgte Hashtags',
     'toolFollowedTagsSubtitle': 'Gefolgte #Tags verwalten und Timelines öffnen',
     'toolModeration': 'Moderation',
-    'toolModerationSubtitle': 'Stummgeschaltete & blockierte Konten sowie Domains',
+    'toolModerationSubtitle':
+        'Stummgeschaltete & blockierte Konten sowie Domains',
     'toolFavourites': 'Favoriten',
     'toolFavouritesSubtitle': 'Favorisierte Beiträge deiner verbundenen Server',
     'toolFollowRequests': 'Folgeanfragen',
-    'toolFollowRequestsSubtitle': 'Ausstehende Folgeanfragen annehmen oder ablehnen',
+    'toolFollowRequestsSubtitle':
+        'Ausstehende Folgeanfragen annehmen oder ablehnen',
     'toolScheduledPosts': 'Geplante Beiträge',
-    'toolScheduledPostsSubtitle': 'Geplante Beiträge ansehen, verschieben oder abbrechen',
+    'toolScheduledPostsSubtitle':
+        'Geplante Beiträge ansehen, verschieben oder abbrechen',
     'toolAnnouncements': 'Ankündigungen',
     'toolAnnouncementsSubtitle': 'Server-Ankündigungen lesen und schließen',
     'toolTrending': 'Trends',
@@ -802,7 +811,8 @@ const Map<String, Map<String, String>> _strings = {
     'createList': 'Liste erstellen',
     'noListsYet': 'Noch keine Listen.',
     'delete': 'Löschen',
-    'signInMastodonTool': 'Melde dich bei einem Mastodon-Konto an, um dieses Werkzeug zu nutzen.',
+    'signInMastodonTool':
+        'Melde dich bei einem Mastodon-Konto an, um dieses Werkzeug zu nutzen.',
     'signInForBookmarks':
         'Melde dich bei einem Mastodon-Konto an, um Lesezeichen zu sehen.',
     'noBookmarksYet': 'Noch keine Lesezeichen.',
@@ -960,7 +970,8 @@ const Map<String, Map<String, String>> _strings = {
     'search': 'Buscar',
     'serverTools': 'Servidor',
     'toolDirectMessages': 'Mensajes directos (E2EE)',
-    'toolDirectMessagesSubtitle': 'Bandeja de MD cifrados y gestión de claves E2EE',
+    'toolDirectMessagesSubtitle':
+        'Bandeja de MD cifrados y gestión de claves E2EE',
     'toolFilters': 'Filtros',
     'toolFiltersSubtitle': 'Palabras clave y ocultación en el servidor',
     'toolLists': 'Listas',
@@ -968,9 +979,11 @@ const Map<String, Map<String, String>> _strings = {
     'toolFollowedTags': 'Etiquetas seguidas',
     'toolFollowedTagsSubtitle': 'Gestionar #etiquetas seguidas y ver sus hilos',
     'toolModeration': 'Moderación',
-    'toolModerationSubtitle': 'Cuentas silenciadas, bloqueadas y dominios bloqueados',
+    'toolModerationSubtitle':
+        'Cuentas silenciadas, bloqueadas y dominios bloqueados',
     'toolFavourites': 'Favoritos',
-    'toolFavouritesSubtitle': 'Publicaciones favoritas en tus servidores conectados',
+    'toolFavouritesSubtitle':
+        'Publicaciones favoritas en tus servidores conectados',
     'toolFollowRequests': 'Solicitudes de seguimiento',
     'toolFollowRequestsSubtitle': 'Aceptar o rechazar solicitudes pendientes',
     'toolScheduledPosts': 'Publicaciones programadas',
@@ -985,7 +998,8 @@ const Map<String, Map<String, String>> _strings = {
     'createList': 'Crear lista',
     'noListsYet': 'Aún no hay listas.',
     'delete': 'Eliminar',
-    'signInMastodonTool': 'Inicia sesión en una cuenta de Mastodon para usar esta herramienta.',
+    'signInMastodonTool':
+        'Inicia sesión en una cuenta de Mastodon para usar esta herramienta.',
     'signInForBookmarks':
         'Inicia sesión en una cuenta de Mastodon para ver tus marcadores.',
     'noBookmarksYet': 'Aún no hay marcadores.',
@@ -1149,15 +1163,19 @@ const Map<String, Map<String, String>> _strings = {
     'toolLists': 'Llistes',
     'toolListsSubtitle': 'Llistes personalitzades, membres i cronologies',
     'toolFollowedTags': 'Etiquetes seguides',
-    'toolFollowedTagsSubtitle': 'Gestiona #etiquetes seguides i consulta les seves línies',
+    'toolFollowedTagsSubtitle':
+        'Gestiona #etiquetes seguides i consulta les seves línies',
     'toolModeration': 'Moderació',
-    'toolModerationSubtitle': 'Comptes silenciats, bloquejats i dominis bloquejats',
+    'toolModerationSubtitle':
+        'Comptes silenciats, bloquejats i dominis bloquejats',
     'toolFavourites': 'Favorits',
-    'toolFavouritesSubtitle': 'Publicacions favorites dels servidors connectats',
+    'toolFavouritesSubtitle':
+        'Publicacions favorites dels servidors connectats',
     'toolFollowRequests': 'Sol·licituds de seguiment',
     'toolFollowRequestsSubtitle': 'Accepta o rebutja sol·licituds pendents',
     'toolScheduledPosts': 'Publicacions programades',
-    'toolScheduledPostsSubtitle': 'Consulta, reprograma o cancel·la publicacions',
+    'toolScheduledPostsSubtitle':
+        'Consulta, reprograma o cancel·la publicacions',
     'toolAnnouncements': 'Anuncis',
     'toolAnnouncementsSubtitle': 'Llegeix i descarta anuncis del servidor',
     'toolTrending': 'Tendències',
@@ -1168,7 +1186,8 @@ const Map<String, Map<String, String>> _strings = {
     'createList': 'Crea una llista',
     'noListsYet': 'Encara no hi ha llistes.',
     'delete': 'Elimina',
-    'signInMastodonTool': 'Inicia sessió en un compte de Mastodon per utilitzar aquesta eina.',
+    'signInMastodonTool':
+        'Inicia sessió en un compte de Mastodon per utilitzar aquesta eina.',
     'signInForBookmarks':
         'Inicia sessió en un compte de Mastodon per veure els marcadors.',
     'noBookmarksYet': 'Encara no hi ha marcadors.',

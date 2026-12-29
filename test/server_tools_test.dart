@@ -352,7 +352,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Secondary server's Blocked status is displayed right in the profile header.
-      expect(find.byKey(const Key('profile_moderation_status')), findsOneWidget);
+      expect(
+        find.byKey(const Key('profile_moderation_status')),
+        findsOneWidget,
+      );
       expect(find.text('Blocked'), findsOneWidget);
 
       // Open multi-server moderation dialog and mute on primary server.
@@ -376,7 +379,12 @@ void main() {
     await appState.addOrUpdateAccount(primaryAccount);
 
     final lists = <Map<String, dynamic>>[
-      {'id': 'l1', 'title': 'Tech News', 'replies_policy': 'list', 'exclusive': false},
+      {
+        'id': 'l1',
+        'title': 'Tech News',
+        'replies_policy': 'list',
+        'exclusive': false,
+      },
     ];
 
     MastodonClient mockFactory(Account account) => MastodonClient(
@@ -447,7 +455,10 @@ void main() {
     // Create a new list.
     await tester.tap(find.byKey(const Key('lists_add_button')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('list_title_input')), 'Friends');
+    await tester.enterText(
+      find.byKey(const Key('list_title_input')),
+      'Friends',
+    );
     await tester.tap(find.byKey(const Key('list_save_button')));
     await tester.pumpAndSettle();
 
@@ -541,7 +552,12 @@ void main() {
         if (p == '/api/v1/mutes') {
           return http.Response(
             jsonEncode([
-              {'id': 'm1', 'username': 'noisy', 'acct': 'noisy', 'display_name': 'Noisy User'},
+              {
+                'id': 'm1',
+                'username': 'noisy',
+                'acct': 'noisy',
+                'display_name': 'Noisy User',
+              },
             ]),
             200,
           );
@@ -549,7 +565,12 @@ void main() {
         if (p == '/api/v1/blocks') {
           return http.Response(
             jsonEncode([
-              {'id': 'b1', 'username': 'bad', 'acct': 'bad', 'display_name': 'Bad User'},
+              {
+                'id': 'b1',
+                'username': 'bad',
+                'acct': 'bad',
+                'display_name': 'Bad User',
+              },
             ]),
             200,
           );
@@ -597,188 +618,225 @@ void main() {
     expect(find.text('troll.invalid'), findsOneWidget);
   });
 
-  testWidgets('FavouritesScreen, FollowRequestsScreen, ScheduledPostsScreen, AnnouncementsScreen, and TrendingScreen render and act', (
-    tester,
-  ) async {
-    final appState = AppState();
-    await appState.init();
-    await appState.addOrUpdateAccount(primaryAccount);
+  testWidgets(
+    'FavouritesScreen, FollowRequestsScreen, ScheduledPostsScreen, AnnouncementsScreen, and TrendingScreen render and act',
+    (tester) async {
+      final appState = AppState();
+      await appState.init();
+      await appState.addOrUpdateAccount(primaryAccount);
 
-    MastodonClient mockFactory(Account account) => MastodonClient(
-      instanceUrl: account.instanceUrl,
-      accessToken: account.accessToken,
-      httpClient: MockClient((request) async {
-        final p = request.url.path;
-        if (p == '/api/v1/favourites') {
-          return http.Response(
-            jsonEncode([
-              {
+      MastodonClient mockFactory(Account account) => MastodonClient(
+        instanceUrl: account.instanceUrl,
+        accessToken: account.accessToken,
+        httpClient: MockClient((request) async {
+          final p = request.url.path;
+          if (p == '/api/v1/favourites') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 'fav1',
+                  'uri': 'https://mastodon.social/statuses/fav1',
+                  'url': 'https://mastodon.social/@ada/fav1',
+                  'content': '<p>Starred wisdom</p>',
+                  'created_at': '2026-12-28T10:00:00Z',
+                  'favourited': true,
+                  'account': {
+                    'id': 'u1',
+                    'username': 'ada',
+                    'acct': 'ada',
+                    'display_name': 'Ada',
+                  },
+                },
+              ]),
+              200,
+            );
+          }
+          if (p == '/api/v1/statuses/fav1/unfavourite') {
+            return http.Response(
+              jsonEncode({
                 'id': 'fav1',
                 'uri': 'https://mastodon.social/statuses/fav1',
                 'url': 'https://mastodon.social/@ada/fav1',
                 'content': '<p>Starred wisdom</p>',
                 'created_at': '2026-12-28T10:00:00Z',
-                'favourited': true,
-                'account': {'id': 'u1', 'username': 'ada', 'acct': 'ada', 'display_name': 'Ada'},
-              },
-            ]),
-            200,
-          );
-        }
-        if (p == '/api/v1/statuses/fav1/unfavourite') {
-          return http.Response(
-            jsonEncode({
-              'id': 'fav1',
-              'uri': 'https://mastodon.social/statuses/fav1',
-              'url': 'https://mastodon.social/@ada/fav1',
-              'content': '<p>Starred wisdom</p>',
-              'created_at': '2026-12-28T10:00:00Z',
-              'favourited': false,
-              'account': {'id': 'u1', 'username': 'ada', 'acct': 'ada', 'display_name': 'Ada'},
-            }),
-            200,
-          );
-        }
-        if (p == '/api/v1/follow_requests') {
-          return http.Response(
-            jsonEncode([
-              {'id': 'req1', 'username': 'fan', 'acct': 'fan@mastodon.ml', 'display_name': 'New Follower'},
-            ]),
-            200,
-          );
-        }
-        if (p == '/api/v1/scheduled_statuses') {
-          return http.Response(
-            jsonEncode([
-              {
-                'id': 'sch1',
-                'scheduled_at': '2027-01-01T12:00:00Z',
-                'params': {'text': 'Happy New Year!', 'visibility': 'public'},
-                'media_attachments': [],
-              },
-            ]),
-            200,
-          );
-        }
-        if (p == '/api/v1/announcements') {
-          return http.Response(
-            jsonEncode([
-              {
-                'id': 'ann1',
-                'content': '<p>Server upgraded to 4.4</p>',
-                'published_at': '2026-12-28T08:00:00Z',
-                'read': false,
-              },
-            ]),
-            200,
-          );
-        }
-        if (p == '/api/v1/trends/tags') {
-          return http.Response(
-            jsonEncode([
-              {
-                'name': 'fediverse',
-                'history': [
-                  {'uses': '250', 'accounts': '90'},
-                ],
-              },
-            ]),
-            200,
-          );
-        }
-        if (p == '/api/v1/trends/statuses') {
-          return http.Response(
-            jsonEncode([
-              {
-                'id': 'tr1',
-                'uri': 'https://mastodon.social/statuses/tr1',
-                'url': 'https://mastodon.social/@ada/tr1',
-                'content': '<p>Viral post</p>',
-                'created_at': '2026-12-28T10:00:00Z',
-                'account': {'id': 'u1', 'username': 'ada', 'acct': 'ada', 'display_name': 'Ada'},
-              },
-            ]),
-            200,
-          );
-        }
-        if (p == '/api/v1/trends/links') {
-          return http.Response(
-            jsonEncode([
-              {'url': 'https://example.org', 'title': 'Trending Article', 'provider_name': 'Example'},
-            ]),
-            200,
-          );
-        }
-        return http.Response('{}', 200);
-      }),
-    );
+                'favourited': false,
+                'account': {
+                  'id': 'u1',
+                  'username': 'ada',
+                  'acct': 'ada',
+                  'display_name': 'Ada',
+                },
+              }),
+              200,
+            );
+          }
+          if (p == '/api/v1/follow_requests') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 'req1',
+                  'username': 'fan',
+                  'acct': 'fan@mastodon.ml',
+                  'display_name': 'New Follower',
+                },
+              ]),
+              200,
+            );
+          }
+          if (p == '/api/v1/scheduled_statuses') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 'sch1',
+                  'scheduled_at': '2027-01-01T12:00:00Z',
+                  'params': {'text': 'Happy New Year!', 'visibility': 'public'},
+                  'media_attachments': [],
+                },
+              ]),
+              200,
+            );
+          }
+          if (p == '/api/v1/announcements') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 'ann1',
+                  'content': '<p>Server upgraded to 4.4</p>',
+                  'published_at': '2026-12-28T08:00:00Z',
+                  'read': false,
+                },
+              ]),
+              200,
+            );
+          }
+          if (p == '/api/v1/trends/tags') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'name': 'fediverse',
+                  'history': [
+                    {'uses': '250', 'accounts': '90'},
+                  ],
+                },
+              ]),
+              200,
+            );
+          }
+          if (p == '/api/v1/trends/statuses') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 'tr1',
+                  'uri': 'https://mastodon.social/statuses/tr1',
+                  'url': 'https://mastodon.social/@ada/tr1',
+                  'content': '<p>Viral post</p>',
+                  'created_at': '2026-12-28T10:00:00Z',
+                  'account': {
+                    'id': 'u1',
+                    'username': 'ada',
+                    'acct': 'ada',
+                    'display_name': 'Ada',
+                  },
+                },
+              ]),
+              200,
+            );
+          }
+          if (p == '/api/v1/trends/links') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'url': 'https://example.org',
+                  'title': 'Trending Article',
+                  'provider_name': 'Example',
+                },
+              ]),
+              200,
+            );
+          }
+          return http.Response('{}', 200);
+        }),
+      );
 
-    // 1. FavouritesScreen
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildMammothTheme(),
-        home: FavouritesScreen(appState: appState, clientFactory: mockFactory),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Starred wisdom'), findsOneWidget);
-    await tester.tap(find.byTooltip('Unfavourite'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Starred wisdom'), findsNothing);
+      // 1. FavouritesScreen
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: FavouritesScreen(
+            appState: appState,
+            clientFactory: mockFactory,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Starred wisdom'), findsOneWidget);
+      await tester.tap(find.byTooltip('Unfavourite'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Starred wisdom'), findsNothing);
 
-    // 2. FollowRequestsScreen
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildMammothTheme(),
-        home: FollowRequestsScreen(appState: appState, clientFactory: mockFactory),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('New Follower'), findsOneWidget);
-    await tester.tap(find.byTooltip('Accept'));
-    await tester.pumpAndSettle();
-    expect(find.text('New Follower'), findsNothing);
+      // 2. FollowRequestsScreen
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: FollowRequestsScreen(
+            appState: appState,
+            clientFactory: mockFactory,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('New Follower'), findsOneWidget);
+      await tester.tap(find.byTooltip('Accept'));
+      await tester.pumpAndSettle();
+      expect(find.text('New Follower'), findsNothing);
 
-    // 3. ScheduledPostsScreen
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildMammothTheme(),
-        home: ScheduledPostsScreen(appState: appState, clientFactory: mockFactory),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Happy New Year!'), findsOneWidget);
-    await tester.tap(find.byTooltip('Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.text('Happy New Year!'), findsNothing);
+      // 3. ScheduledPostsScreen
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: ScheduledPostsScreen(
+            appState: appState,
+            clientFactory: mockFactory,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Happy New Year!'), findsOneWidget);
+      await tester.tap(find.byTooltip('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Happy New Year!'), findsNothing);
 
-    // 4. AnnouncementsScreen
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildMammothTheme(),
-        home: AnnouncementsScreen(appState: appState, clientFactory: mockFactory),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Server upgraded to 4.4'), findsOneWidget);
-    await tester.tap(find.text('Mark read'));
-    await tester.pumpAndSettle();
-    expect(find.text('Mark read'), findsNothing);
+      // 4. AnnouncementsScreen
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: AnnouncementsScreen(
+            appState: appState,
+            clientFactory: mockFactory,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Server upgraded to 4.4'), findsOneWidget);
+      await tester.tap(find.text('Mark read'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mark read'), findsNothing);
 
-    // 5. TrendingScreen
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildMammothTheme(),
-        home: TrendingScreen(appState: appState, clientFactory: mockFactory),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('#fediverse'), findsOneWidget);
-    await tester.tap(find.text('Posts'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Viral post'), findsOneWidget);
-    await tester.tap(find.text('Links'));
-    await tester.pumpAndSettle();
-    expect(find.text('Trending Article'), findsOneWidget);
-  });
+      // 5. TrendingScreen
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: TrendingScreen(appState: appState, clientFactory: mockFactory),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('#fediverse'), findsOneWidget);
+      await tester.tap(find.text('Posts'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Viral post'), findsOneWidget);
+      await tester.tap(find.text('Links'));
+      await tester.pumpAndSettle();
+      expect(find.text('Trending Article'), findsOneWidget);
+    },
+  );
 }

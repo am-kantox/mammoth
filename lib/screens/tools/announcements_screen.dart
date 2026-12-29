@@ -11,10 +11,7 @@ import '../../state/app_state.dart';
 import '../../theme/mammoth_theme.dart';
 
 class _AnnouncementEntry {
-  const _AnnouncementEntry({
-    required this.account,
-    required this.announcement,
-  });
+  const _AnnouncementEntry({required this.account, required this.announcement});
 
   final Account account;
   final ServerAnnouncement announcement;
@@ -90,9 +87,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     );
 
     collected.sort(
-      (a, b) => b.announcement.publishedAt.compareTo(
-        a.announcement.publishedAt,
-      ),
+      (a, b) =>
+          b.announcement.publishedAt.compareTo(a.announcement.publishedAt),
     );
 
     if (mounted) {

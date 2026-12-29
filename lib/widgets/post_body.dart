@@ -236,7 +236,11 @@ class _PostBodyState extends State<PostBody> {
         ),
         child: Row(
           children: [
-            Icon(Icons.lock_outline_rounded, size: 16, color: palette.textSecondary),
+            Icon(
+              Icons.lock_outline_rounded,
+              size: 16,
+              color: palette.textSecondary,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

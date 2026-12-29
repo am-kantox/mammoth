@@ -16,11 +16,7 @@ import 'hashtags_screen.dart';
 
 /// Browse Trending Tags, Posts, and Links on your Mastodon instance(s).
 class TrendingScreen extends StatefulWidget {
-  const TrendingScreen({
-    super.key,
-    required this.appState,
-    this.clientFactory,
-  });
+  const TrendingScreen({super.key, required this.appState, this.clientFactory});
 
   final AppState appState;
   final MastodonClient Function(Account account)? clientFactory;
@@ -210,7 +206,10 @@ class _TrendingScreenState extends State<TrendingScreen>
               itemBuilder: (context, index) {
                 final tag = _tags[index];
                 return ListTile(
-                  leading: Icon(Icons.trending_up_rounded, color: palette.accent),
+                  leading: Icon(
+                    Icons.trending_up_rounded,
+                    color: palette.accent,
+                  ),
                   title: Text(
                     '#${tag.name}',
                     style: const TextStyle(fontWeight: FontWeight.w600),

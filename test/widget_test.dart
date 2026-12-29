@@ -195,10 +195,7 @@ void main() {
       // Open modern visibility menu and pick Unlisted.
       await tester.tap(find.byKey(const Key('compose_visibility_picker')));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Public, hidden from discovery feeds'),
-        findsOneWidget,
-      );
+      expect(find.text('Public, hidden from discovery feeds'), findsOneWidget);
       await tester.tap(
         find.byKey(const Key('compose_visibility_option_unlisted')),
       );
