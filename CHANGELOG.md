@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-29
+
 ### Added
+- **Tier 1 End-to-End Encrypted Direct Messages ([FEP-e2ee-dm](docs/fep-e2ee-dm.md))**:
+  - Pure-Dart X25519 + HKDF-SHA256 + XChaCha20-Poly1305 + Ed25519 multi-recipient encryption (`MAMMOTH-E2EE-v1:...`) with optional inline encrypted media support and passphrase-protected key backup/restore (`MAMMOTH-KEY-BACKUP-v1:...`).
+  - **Direct Messages (E2EE)** inbox (`ConversationsScreen`) on **Tools → Server** with inline decryption and one-tap `Mammoth Key` (`mkey1:...`) publishing to Mastodon profile metadata fields.
+  - Lock toggle in `ComposeScreen` for `direct` posts (refuses to send plaintext if any `@mentioned` recipient lacks a published key), automatic decryption & signature verification badges in `PostBody`, and TOFU Safety Number verification & key-change warnings in `ProfileScreen`.
 - **Remembered post visibility & modern picker** (`ComposeScreen`): persists the user's last selected visibility (`public`, `unlisted`, `private`, `direct`) across sessions and replaces the plain dropdown with a styled capsule trigger and icon+description popup menu.
 - **Multi-server user notes in profiles** (`ProfileScreen`): loads, displays, and edits private personal notes for any user across all connected authenticated servers — both Mastodon (`/api/v1/accounts/:id/note`) and Amic (`/v1/me/approved/note`, with automatic approval on 404).
 - **Multi-server profile moderation** (`ProfileScreen`): displays active Mute/Block status from all connected Mastodon servers and lets you mute/unmute (with duration & hide-notifications options) or block/unblock on any connected server.
@@ -17,7 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Followed Hashtags** (`/api/v1/followed_tags`): follow/unfollow tags and browse live tag timelines.
   - **Moderation**: manage muted accounts, blocked accounts, and domain blocks.
   - **Favourites**, **Follow Requests**, **Scheduled Posts** (plus schedule picker in `ComposeScreen`), **Server Announcements**, and **Trending** (tags, posts, links).
-- **Documentation & tests**: added [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and expanded unit and widget test coverage across core parsers, models, storage, Mastodon/Amic API clients, and all Tools screens.
+- **Documentation, tests & tooling**:
+  - Added [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/E2EE_GUIDE.md](docs/E2EE_GUIDE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/fep-e2ee-dm.md](docs/fep-e2ee-dm.md), and [docs/ROADMAP.md](docs/ROADMAP.md) (documenting planned Tier 2 Signal/MLS-grade E2EE).
+  - Expanded unit and widget test suite to 89 tests covering core parsers, models, storage, Mastodon/Amic API clients, E2EE crypto/UI, and all Tools screens.
+  - Added version-controlled `.githooks/pre-commit` hook enforcing whitespace checks, `dart format`, `dart fix --dry-run`, strict `dart analyze` / `flutter analyze`, and `flutter test`.
 
 ## [0.3.1] - 2026-12-28
 
