@@ -305,12 +305,15 @@ class NotificationStore extends ChangeNotifier {
     List<ActivityNotification> items,
   ) async {
     onNewNotificationsInApp?.call(items);
-    final deliver =
-        onDeliverOsNotification ?? _localNotifications.showNotification;
     // Deliver up to 5 individual OS alerts per cycle so Notification Center stays clean.
-    for (final item in items.take(5)) {
-      await deliver(item);
+    final batch = items.take(5).toList(growable: false);
+    if (onDeliverOsNotification != null) {
+      for (final item in batch) {
+        await onDeliverOsNotification!(item);
+      }
+      return;
     }
+    await _localNotifications.showNotifications(batch);
   }
 
   Account? _accountById(String accountId) {

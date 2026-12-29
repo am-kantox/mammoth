@@ -1,17 +1,90 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mammoth/models/account.dart';
 import 'package:mammoth/models/notification_item.dart';
 import 'package:mammoth/screens/notifications_screen.dart';
+import 'package:mammoth/services/local_notification_service.dart';
 import 'package:mammoth/services/mastodon_client.dart';
 import 'package:mammoth/state/app_state.dart';
 import 'package:mammoth/state/notification_store.dart';
 import 'package:mammoth/theme/mammoth_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _RecordedNotification {
+  const _RecordedNotification({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.details,
+    required this.payload,
+  });
+
+  final int id;
+  final String? title;
+  final String? body;
+  final NotificationDetails? details;
+  final String? payload;
+}
+
+class _FakeNotificationsPlugin implements FlutterLocalNotificationsPlugin {
+  final List<_RecordedNotification> shown = <_RecordedNotification>[];
+  List<ActiveNotification> activeNotifications = const <ActiveNotification>[];
+
+  @override
+  Future<bool?> initialize({
+    required InitializationSettings settings,
+    DidReceiveNotificationResponseCallback? onDidReceiveNotificationResponse,
+    DidReceiveBackgroundNotificationResponseCallback?
+    onDidReceiveBackgroundNotificationResponse,
+  }) async {
+    return true;
+  }
+
+  @override
+  T? resolvePlatformSpecificImplementation<
+    T extends FlutterLocalNotificationsPlatform
+  >() {
+    return null;
+  }
+
+  @override
+  Future<void> show({
+    required int id,
+    String? title,
+    String? body,
+    NotificationDetails? notificationDetails,
+    String? payload,
+  }) async {
+    shown.add(
+      _RecordedNotification(
+        id: id,
+        title: title,
+        body: body,
+        details: notificationDetails,
+        payload: payload,
+      ),
+    );
+  }
+
+  @override
+  Future<List<ActiveNotification>> getActiveNotifications() async {
+    return activeNotifications;
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    shown.clear();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 Map<String, dynamic> _notifJson(
   String id, {
@@ -329,6 +402,114 @@ void main() {
       expect(store.unreadCount, 0);
 
       store.dispose();
+    },
+  );
+
+  test('LocalNotificationService stacks Android notifications under a single group summary and sets Darwin threadIdentifier', () async {
+    final previousPlatform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final fakePlugin = _FakeNotificationsPlugin();
+      final service = LocalNotificationService(plugin: fakePlugin);
+
+      final items = [
+        ActivityNotification.fromMastodonJson(
+          _notifJson('201', author: 'Rachel', text: 'First mention'),
+        ),
+        ActivityNotification.fromMastodonJson(
+          _notifJson(
+            '202',
+            type: 'reblog',
+            author: 'Bob',
+            text: 'Boosted post',
+          ),
+        ),
+      ];
+
+      await service.showNotifications(items);
+
+      // 2 child notifications + 1 Android group summary notification.
+      expect(fakePlugin.shown.length, 3);
+
+      final firstChild = fakePlugin.shown[0];
+      final secondChild = fakePlugin.shown[1];
+      final summary = fakePlugin.shown[2];
+
+      expect(firstChild.id, isNot(LocalNotificationService.androidSummaryId));
+      expect(secondChild.id, isNot(LocalNotificationService.androidSummaryId));
+      expect(
+        firstChild.details?.android?.groupKey,
+        LocalNotificationService.androidGroupKey,
+      );
+      expect(firstChild.details?.android?.setAsGroupSummary, isFalse);
+      expect(
+        firstChild.details?.android?.groupAlertBehavior,
+        GroupAlertBehavior.summary,
+      );
+      expect(
+        firstChild.details?.iOS?.threadIdentifier,
+        LocalNotificationService.darwinThreadIdentifier,
+      );
+      expect(
+        firstChild.details?.macOS?.threadIdentifier,
+        LocalNotificationService.darwinThreadIdentifier,
+      );
+
+      expect(summary.id, LocalNotificationService.androidSummaryId);
+      expect(summary.title, 'Mammoth');
+      expect(summary.body, '2 new notifications');
+      expect(summary.details?.android?.setAsGroupSummary, isTrue);
+      expect(
+        summary.details?.android?.groupKey,
+        LocalNotificationService.androidGroupKey,
+      );
+      expect(
+        summary.details?.android?.groupAlertBehavior,
+        GroupAlertBehavior.summary,
+      );
+      expect(summary.details?.android?.number, 2);
+      final style =
+          summary.details?.android?.styleInformation as InboxStyleInformation?;
+      expect(style, isNotNull);
+      expect(style!.contentTitle, '2 new notifications');
+      expect(style.summaryText, 'Mammoth');
+      expect(style.lines.length, 2);
+    } finally {
+      debugDefaultTargetPlatformOverride = previousPlatform;
+    }
+  });
+
+  test(
+    'LocalNotificationService does not post Android group summary on iOS',
+    () async {
+      final previousPlatform = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        final fakePlugin = _FakeNotificationsPlugin();
+        final service = LocalNotificationService(plugin: fakePlugin);
+
+        final items = [
+          ActivityNotification.fromMastodonJson(
+            _notifJson('301', author: 'Rachel', text: 'iOS mention'),
+          ),
+          ActivityNotification.fromMastodonJson(
+            _notifJson('302', author: 'Bob', text: 'Second mention'),
+          ),
+        ];
+
+        await service.showNotifications(items);
+
+        expect(fakePlugin.shown.length, 2);
+        for (final shown in fakePlugin.shown) {
+          expect(shown.id, isNot(LocalNotificationService.androidSummaryId));
+          expect(
+            shown.details?.iOS?.threadIdentifier,
+            LocalNotificationService.darwinThreadIdentifier,
+          );
+        }
+      } finally {
+        debugDefaultTargetPlatformOverride = previousPlatform;
+      }
     },
   );
 }

@@ -54,6 +54,7 @@ class NotificationPollWorker(
         }
 
         ensureNotificationChannel()
+        val deliveredLines = mutableListOf<String>()
 
         for (i in 0 until accounts.length()) {
             val acct = accounts.optJSONObject(i) ?: continue
@@ -93,7 +94,7 @@ class NotificationPollWorker(
                     val item = items.optJSONObject(j) ?: continue
                     val id = item.optString("id", "")
                     if (id.isEmpty() || id == sinceId) continue
-                    postSystemNotification(item)
+                    deliveredLines.add(postSystemNotification(item))
                 }
 
                 if (newestId.isNotEmpty()) {
@@ -102,6 +103,10 @@ class NotificationPollWorker(
             } catch (_: Exception) {
                 // Keep quiet on transient network errors; WorkManager retries next cycle.
             }
+        }
+
+        if (deliveredLines.isNotEmpty()) {
+            postGroupSummary(deliveredLines)
         }
 
         return Result.success()
@@ -163,7 +168,7 @@ class NotificationPollWorker(
         }
     }
 
-    private fun postSystemNotification(item: JSONObject) {
+    private fun postSystemNotification(item: JSONObject): String {
         val id = item.optString("id", "")
         val type = item.optString("type", "")
         val account = item.optJSONObject("account")
@@ -187,13 +192,14 @@ class NotificationPollWorker(
             account?.optString("acct", "")?.let { "@$it" }.orEmpty()
         }
 
+        val notificationId = notificationIdFor(id)
         val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("open_tab", "notifications")
         }
         val pendingIntent = PendingIntent.getActivity(
             applicationContext,
-            id.hashCode() and 0x7FFFFFFF,
+            notificationId,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -208,11 +214,99 @@ class NotificationPollWorker(
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setGroup(GROUP_KEY)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
             .setContentIntent(pendingIntent)
             .build()
 
         NotificationManagerCompat.from(applicationContext)
-            .notify(id.hashCode() and 0x7FFFFFFF, notification)
+            .notify(notificationId, notification)
+
+        return if (plainBody.isNotEmpty()) "$title: $plainBody" else title
+    }
+
+    private fun postGroupSummary(fallbackLines: List<String>) {
+        val lines = mutableListOf<String>()
+        var totalCount = 0
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE)
+                    as NotificationManager
+                val activeChildren = manager.activeNotifications
+                    .filter { it.id != SUMMARY_NOTIFICATION_ID && it.notification.group == GROUP_KEY }
+                    .sortedByDescending { it.postTime }
+                if (activeChildren.isNotEmpty()) {
+                    totalCount = activeChildren.size
+                    for (sbn in activeChildren.take(5)) {
+                        val extras = sbn.notification.extras
+                        val title = extras.getCharSequence(NotificationCompat.EXTRA_TITLE)
+                            ?.toString()?.trim().orEmpty()
+                        val text = extras.getCharSequence(NotificationCompat.EXTRA_TEXT)
+                            ?.toString()?.trim().orEmpty()
+                        val line = when {
+                            title.isNotEmpty() && text.isNotEmpty() -> "$title: $text"
+                            title.isNotEmpty() -> title
+                            else -> text
+                        }
+                        if (line.isNotEmpty()) {
+                            lines.add(line)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Fall back to the batch lines if querying active notifications fails.
+            }
+        }
+
+        if (lines.isEmpty()) {
+            lines.addAll(fallbackLines.take(5))
+        }
+        if (totalCount == 0) {
+            totalCount = fallbackLines.size.coerceAtLeast(1)
+        }
+
+        val summaryTitle = if (totalCount == 1) {
+            "1 new notification"
+        } else {
+            "$totalCount new notifications"
+        }
+
+        val inboxStyle = NotificationCompat.InboxStyle()
+            .setBigContentTitle(summaryTitle)
+            .setSummaryText("Mammoth")
+        for (line in lines.take(5)) {
+            inboxStyle.addLine(line)
+        }
+
+        val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("open_tab", "notifications")
+        }
+        val summaryPendingIntent = PendingIntent.getActivity(
+            applicationContext,
+            SUMMARY_NOTIFICATION_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val summary = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Mammoth")
+            .setContentText(summaryTitle)
+            .setStyle(inboxStyle)
+            .setNumber(totalCount)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setGroup(GROUP_KEY)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+            .setContentIntent(summaryPendingIntent)
+            .build()
+
+        NotificationManagerCompat.from(applicationContext)
+            .notify(SUMMARY_NOTIFICATION_ID, summary)
     }
 
     private fun stripHtml(html: String): String {
@@ -236,7 +330,13 @@ class NotificationPollWorker(
         const val CHANNEL_NAME = "ActivityPub Notifications"
         const val CHANNEL_DESCRIPTION = "Mentions, replies, boosts, favourites, and follows"
         const val GROUP_KEY = "com.oeditus.mammoth.ACTIVITY"
+        const val SUMMARY_NOTIFICATION_ID = 0
         private const val UNIQUE_WORK_NAME = "mammoth_notification_poll"
+
+        internal fun notificationIdFor(rawId: String): Int {
+            val id = rawId.hashCode() and 0x7FFFFFFF
+            return if (id == SUMMARY_NOTIFICATION_ID) 1 else id
+        }
 
         fun schedule(context: Context) {
             val constraints = Constraints.Builder()
