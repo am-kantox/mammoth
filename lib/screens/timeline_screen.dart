@@ -308,7 +308,8 @@ class TimelineScreenState extends State<TimelineScreen>
   /// Public hook to trigger a feed refresh (preserving the current viewport).
   Future<void> refreshFeed() => _loadFeed(reset: false);
 
-  /// Called when the user taps the Home button while already on the main feed:
+  /// Called when the user taps either the bottom Home nav button or the top
+  /// Home timeline button while already on the main feed:
   /// 1. Marks visible posts read & collapses read blocks (same as backgrounding),
   /// 2. Downloads the latest updates from all connected servers, and
   /// 3. Scrolls the feed smoothly up to the newest toot.
@@ -317,6 +318,7 @@ class TimelineScreenState extends State<TimelineScreen>
     await _readTracker.collapseIfIdle();
     if (!mounted) return;
     _expandedReadBlockKeys.clear();
+    _scrollToNewestPosts();
     if (_timelineKind != TimelineKind.home) {
       setState(() => _timelineKind = TimelineKind.home);
       await _loadFeed(reset: true);
@@ -1090,35 +1092,88 @@ class TimelineScreenState extends State<TimelineScreen>
       );
     }
 
+    final palette = MammothPalette.of(context);
+    final segments = [
+      (
+        key: const Key('timeline_kind_home'),
+        value: TimelineKind.home,
+        icon: Icons.home_rounded,
+        tooltip: l10n.timelineHome,
+        enabled: hasWritableAccount,
+      ),
+      (
+        key: const Key('timeline_kind_local'),
+        value: TimelineKind.local,
+        icon: Icons.groups_rounded,
+        tooltip: l10n.timelineLocal,
+        enabled: true,
+      ),
+      (
+        key: const Key('timeline_kind_federated'),
+        value: TimelineKind.federated,
+        icon: Icons.public_rounded,
+        tooltip: l10n.timelineFederated,
+        enabled: true,
+      ),
+    ];
+
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          child: SegmentedButton<TimelineKind>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(
-                value: TimelineKind.home,
-                icon: const Icon(Icons.home_rounded),
-                tooltip: l10n.timelineHome,
-                enabled: hasWritableAccount,
-              ),
-              ButtonSegment(
-                value: TimelineKind.local,
-                icon: const Icon(Icons.groups_rounded),
-                tooltip: l10n.timelineLocal,
-              ),
-              ButtonSegment(
-                value: TimelineKind.federated,
-                icon: const Icon(Icons.public_rounded),
-                tooltip: l10n.timelineFederated,
-              ),
-            ],
-            selected: {_timelineKind},
-            onSelectionChanged: (set) {
-              setState(() => _timelineKind = set.first);
-              _loadFeed(reset: true);
-            },
+          child: Container(
+            height: 40,
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: palette.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              children: [
+                for (var i = 0; i < segments.length; i++) ...[
+                  if (i > 0) Container(width: 1, color: palette.border),
+                  Expanded(
+                    child: Tooltip(
+                      message: segments[i].tooltip,
+                      child: InkWell(
+                        key: segments[i].key,
+                        onTap: !segments[i].enabled
+                            ? null
+                            : () {
+                                final target = segments[i].value;
+                                if (target == TimelineKind.home &&
+                                    _timelineKind == TimelineKind.home) {
+                                  handleHomeButtonPressed();
+                                } else if (target == _timelineKind) {
+                                  _scrollToNewestPosts();
+                                  _loadFeed(reset: false);
+                                } else {
+                                  setState(() => _timelineKind = target);
+                                  _loadFeed(reset: true);
+                                }
+                              },
+                        child: Container(
+                          color: _timelineKind == segments[i].value
+                              ? palette.accent.withValues(alpha: 0.16)
+                              : Colors.transparent,
+                          alignment: Alignment.center,
+                          child: Icon(
+                            segments[i].icon,
+                            size: 20,
+                            color: !segments[i].enabled
+                                ? palette.textSecondary.withValues(alpha: 0.4)
+                                : (_timelineKind == segments[i].value
+                                      ? palette.accent
+                                      : palette.textSecondary),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
         if (_accountErrors.isNotEmpty)

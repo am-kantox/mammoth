@@ -439,9 +439,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Existing post #20'), findsNothing);
 
-      // Now simulate newer posts available on the server and press Home!
+      // Now simulate newer posts available on the server and TAP the Home button!
       includeLatest = true;
-      await timelineKey.currentState!.handleHomeButtonPressed();
+      await tester.tap(find.byKey(const Key('timeline_kind_home')));
       await tester.pumpAndSettle();
 
       // 1. Latest posts were downloaded and we scrolled all the way up to #103.
@@ -449,6 +449,43 @@ void main() {
 
       // 2. Previously read posts were collapsed into a "Read ... ago" banner.
       expect(find.textContaining('Read '), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'NavigationBar fires onDestinationSelected(0) when already on tab 0',
+    (tester) async {
+      var homeRetapped = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: const SizedBox.shrink(),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: 0,
+              onDestinationSelected: (i) {
+                if (i == 0) homeRetapped++;
+              },
+              destinations: const [
+                NavigationDestination(
+                  key: Key('nav_home'),
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home_rounded),
+                  label: 'Timeline',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.notifications_outlined),
+                  label: 'Notifications',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('nav_home')));
+      await tester.pump();
+      expect(homeRetapped, 1);
     },
   );
 }
