@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/account.dart';
+import '../services/desktop_tray_service.dart';
 import '../services/local_notification_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
@@ -45,6 +46,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _updateService = UpdateService();
     final localNotifications = LocalNotificationService(
       onNotificationTap: (_) {
+        DesktopTrayService.showWindow();
         if (mounted) {
           setState(() => _tabIndex = 1);
         }

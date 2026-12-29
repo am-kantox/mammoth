@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/settings.dart';
+import '../services/desktop_tray_service.dart';
 import '../services/translation_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
@@ -372,6 +373,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: _checkingUpdate ? null : _checkNow,
                 ),
               ),
+              if (DesktopTrayService.isDesktopTraySupported) ...[
+                const SizedBox(height: 12),
+                Card(
+                  child: ListTile(
+                    key: const Key('setting_quit_mammoth'),
+                    leading: Icon(
+                      Icons.power_settings_new_rounded,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    title: Text(
+                      l10n.quitMammoth,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      l10n.quitMammothSubtitle,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                    onTap: DesktopTrayService.quitApp,
+                  ),
+                ),
+              ],
             ],
           ),
         );
