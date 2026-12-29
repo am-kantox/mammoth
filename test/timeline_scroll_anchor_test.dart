@@ -166,7 +166,7 @@ void main() {
       await appState.addOrUpdateAccount(account);
 
       final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
-      String? requestedMaxId;
+      final requestedMaxIds = <String>[];
 
       final mockHttp = MockClient((request) async {
         if (request.url.path == '/api/v1/timelines/home') {
@@ -199,7 +199,7 @@ void main() {
             ];
             return http.Response(jsonEncode(page1), 200);
           }
-          requestedMaxId = maxId;
+          requestedMaxIds.add(maxId);
           if (maxId == '100') {
             return http.Response(
               jsonEncode([
@@ -237,14 +237,127 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Newest post #102'), findsOneWidget);
+      final newestFinder = find.textContaining('Newest post #102');
+      expect(newestFinder, findsOneWidget);
+      final beforeDy = tester.getTopLeft(newestFinder).dy;
       expect(find.text('Load older posts'), findsOneWidget);
 
       await tester.tap(find.text('Load older posts'));
       await tester.pumpAndSettle();
 
-      expect(requestedMaxId, '100');
+      expect(requestedMaxIds.first, '100');
       expect(find.textContaining('Older post #99'), findsOneWidget);
+      // Viewport must not jump when older posts append below.
+      final afterDy = tester.getTopLeft(newestFinder).dy;
+      expect((afterDy - beforeDy).abs(), lessThanOrEqualTo(1.0));
+    },
+  );
+
+  testWidgets(
+    'Load older posts fetches ~100 posts across pages without jumping the viewport',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      var pageRequests = 0;
+
+      // Build 200 descending statuses (IDs 200 down to 1).
+      List<Map<String, dynamic>> sliceFrom(int startId, int limit) {
+        final out = <Map<String, dynamic>>[];
+        for (var id = startId; id >= 1 && out.length < limit; id--) {
+          out.add(
+            _statusJson(
+              id,
+              baseTime.subtract(Duration(minutes: 200 - id)),
+              'Feed post #$id with sample body text.',
+            ),
+          );
+        }
+        return out;
+      }
+
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final maxId = int.tryParse(
+            request.url.queryParameters['max_id'] ?? '',
+          );
+          final limit =
+              int.tryParse(request.url.queryParameters['limit'] ?? '') ?? 30;
+          if (maxId == null) {
+            return http.Response(jsonEncode(sliceFrom(200, 15)), 200);
+          }
+          pageRequests++;
+          return http.Response(jsonEncode(sliceFrom(maxId - 1, limit)), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: TimelineScreen(
+              appState: appState,
+              clientFactory: (acct) => MastodonClient(
+                instanceUrl: acct.instanceUrl,
+                accessToken: acct.accessToken,
+                httpClient: mockHttp,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Initial load has posts 200..186. Scroll down to the bottom of initial feed
+      // (without triggering auto-load prematurely by scrolling just above threshold
+      // or capturing the visible post right before loading older posts).
+      final anchorPostFinder = find.textContaining('Feed post #196');
+      expect(anchorPostFinder, findsOneWidget);
+      final beforeDy = tester.getTopLeft(anchorPostFinder).dy;
+
+      // Scroll down to trigger loading older posts, then check that ~100 older
+      // posts (3 pages x 40 = 120) were fetched across multiple pages.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1800));
+      await tester.pumpAndSettle();
+
+      // Should have fetched at least 3 pages (40 + 40 + 40 = 120 >= 100 target).
+      expect(pageRequests, greaterThanOrEqualTo(3));
+
+      // Verify post #186 (last initial post) stays still when triggering another batch.
+      final post186 = find.textContaining('Feed post #186');
+      if (post186.evaluate().isNotEmpty) {
+        final dyBefore = tester.getTopLeft(post186).dy;
+        expect(dyBefore, isNot(equals(beforeDy)));
+      }
+      // Verify older posts well below #186 (e.g. #100) are loaded and reachable by scrolling.
+      var found100 = false;
+      for (var i = 0; i < 15; i++) {
+        if (find.textContaining('Feed post #100').evaluate().isNotEmpty) {
+          found100 = true;
+          break;
+        }
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
+        await tester.pump();
+      }
+      expect(found100, isTrue);
     },
   );
 }

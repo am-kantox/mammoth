@@ -229,6 +229,7 @@ class Status {
   const Status({
     required this.id,
     this.timelineId,
+    this.timelineCreatedAt,
     required this.uri,
     required this.url,
     required this.account,
@@ -256,6 +257,11 @@ class Status {
   /// Outer timeline entry ID when this status is a boost/reblog (used for
   /// `max_id` pagination so boosts of old posts do not corrupt the cursor).
   final String? timelineId;
+
+  /// Outer timeline entry timestamp when this status is a boost/reblog (used
+  /// for chronological feed ordering so old boosted posts appear when boosted
+  /// rather than sinking to the bottom of the timeline).
+  final DateTime? timelineCreatedAt;
   final String uri;
   final String url;
   final StatusAccount account;
@@ -285,6 +291,10 @@ class Status {
   String get paginationId =>
       (timelineId != null && timelineId!.isNotEmpty) ? timelineId! : id;
 
+  /// Chronological timestamp for feed sorting (uses the boost time for reblogs
+  /// so older pages always append strictly below already-loaded items).
+  DateTime get sortTimestamp => timelineCreatedAt ?? createdAt;
+
   bool get canBoost => visibility == 'public' || visibility == 'unlisted';
 
   /// True if any matching server-side filter has action `hide`.
@@ -309,6 +319,7 @@ class Status {
     return Status(
       id: id,
       timelineId: timelineId,
+      timelineCreatedAt: timelineCreatedAt,
       uri: uri,
       url: url,
       account: account,
@@ -344,12 +355,16 @@ class Status {
       );
       final inner = Status.fromMastodonJson(reblogJson);
       final outerId = '${json['id'] ?? ''}';
+      final outerCreatedAt = DateTime.tryParse(
+        json['created_at'] as String? ?? '',
+      );
       final mergedFiltered = outerFiltered.isNotEmpty
           ? outerFiltered
           : inner.filtered;
       return Status(
         id: inner.id,
         timelineId: outerId.isNotEmpty ? outerId : inner.paginationId,
+        timelineCreatedAt: outerCreatedAt,
         uri: inner.uri,
         url: inner.url,
         account: inner.account,

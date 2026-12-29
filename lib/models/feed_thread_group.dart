@@ -71,7 +71,9 @@ List<UnifiedFeedItem> mergeUnifiedFeedItems(List<AccountStatusRef> rawItems) {
     );
   }
 
-  merged.sort((a, b) => b.status.createdAt.compareTo(a.status.createdAt));
+  merged.sort(
+    (a, b) => b.status.sortTimestamp.compareTo(a.status.sortTimestamp),
+  );
   return merged;
 }
 

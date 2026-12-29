@@ -501,8 +501,9 @@ class TimelineScreenState extends State<TimelineScreen>
     await _resolveFeedContexts(merged, gen);
   }
 
-  /// Loads the next page of older messages across all feed-enabled accounts
-  /// that still have older posts available.
+  /// Loads a batch (~100) of older messages across all feed-enabled accounts
+  /// that still have older posts available, appending them strictly below the
+  /// current scroll position without jumping the viewport.
   Future<void> _loadMore() async {
     if (_loading || _loadingMore) return;
     final feedAccounts = _feedMastodonAccounts
@@ -513,6 +514,11 @@ class TimelineScreenState extends State<TimelineScreen>
         )
         .toList(growable: false);
     if (feedAccounts.isEmpty) return;
+
+    const targetBatchSize = 100;
+    const pageSize = 40;
+    const maxPagesPerAccount = 5;
+    final perAccountTarget = (targetBatchSize / feedAccounts.length).ceil();
 
     final gen = _loadGeneration;
     setState(() => _loadingMore = true);
@@ -531,18 +537,17 @@ class TimelineScreenState extends State<TimelineScreen>
             : _timelineKind;
         final client = _createMastodonClient(account);
         try {
-          // Advance up to 3 pages if an entire page consisted of boosts/posts
-          // already present in the feed so "Load older posts" reliably adds
-          // older items when available.
-          for (var attempt = 0; attempt < 3; attempt++) {
+          var addedForAccount = 0;
+          for (var attempt = 0; attempt < maxPagesPerAccount; attempt++) {
             final page = await client.fetchTimelinePage(
               kindForAccount,
+              limit: pageSize,
               maxId: maxId,
             );
             final statuses = page.statuses;
             if (statuses.isEmpty) {
               _hasMoreByAccountId[account.id] = false;
-              return;
+              break;
             }
             final nextMaxId = page.nextMaxId;
             if (nextMaxId == null || nextMaxId == maxId) {
@@ -551,7 +556,6 @@ class TimelineScreenState extends State<TimelineScreen>
               _maxIdByAccountId[account.id] = nextMaxId;
               maxId = nextMaxId;
             }
-            var addedForAccount = 0;
             for (final s in statuses) {
               if (s.isHiddenByFilter) continue;
               final ref = AccountStatusRef(account: account, status: s);
@@ -560,7 +564,7 @@ class TimelineScreenState extends State<TimelineScreen>
                 addedForAccount++;
               }
             }
-            if (addedForAccount > 0 ||
+            if (addedForAccount >= perAccountTarget ||
                 !(_hasMoreByAccountId[account.id] ?? false)) {
               break;
             }
@@ -577,7 +581,10 @@ class TimelineScreenState extends State<TimelineScreen>
     if (newlyAdded.isNotEmpty) {
       _rawRefs.addAll(newlyAdded);
       final merged = mergeUnifiedFeedItems(_rawRefs);
-      _setStatePreservingViewport(() {
+      // Appending strictly older items below the current scroll position does
+      // not shift any visible item above; avoid re-anchoring the center sliver
+      // so the viewport stays completely still while older posts sit below.
+      setState(() {
         _items = merged;
         if (errors.isNotEmpty) {
           _accountErrors
@@ -586,7 +593,7 @@ class TimelineScreenState extends State<TimelineScreen>
         }
         _loadingMore = false;
       });
-      await _resolveFeedContexts(merged, gen);
+      await _resolveFeedContexts(merged, gen, preserveAnchor: false);
     } else {
       setState(() {
         if (errors.isNotEmpty) {
@@ -602,8 +609,9 @@ class TimelineScreenState extends State<TimelineScreen>
   /// Resolves thread contexts per owning account with bounded concurrency.
   Future<void> _resolveFeedContexts(
     List<UnifiedFeedItem> items,
-    int gen,
-  ) async {
+    int gen, {
+    bool preserveAnchor = true,
+  }) async {
     final candidates = items
         .where((i) => i.status.inReplyToId != null || i.status.repliesCount > 0)
         .toList();
@@ -671,7 +679,11 @@ class TimelineScreenState extends State<TimelineScreen>
           changed = true;
         }
         if (changed && mounted && gen == _loadGeneration) {
-          _setStatePreservingViewport(() {});
+          if (preserveAnchor) {
+            _setStatePreservingViewport(() {});
+          } else {
+            setState(() {});
+          }
         }
       }
     } finally {
