@@ -185,7 +185,15 @@ class FeedReadTracker extends ChangeNotifier {
     return !readAt.isAfter(cutoff);
   }
 
-  /// Called when the app goes to background/inactive.
+  /// Persists any pending read timestamps to local storage without collapsing
+  /// currently visible posts (used when the phone locks / app pauses so the
+  /// viewport stays completely untouched on unlock).
+  Future<void> persistReadState() async {
+    await _persistIfDirty();
+  }
+
+  /// Called when the app goes to background/inactive or when the user
+  /// explicitly resets to the top of the feed.
   /// Runs AT MOST ONCE per active reading session: if no new read activity
   /// occurred since [lastCollapsedAt], returns `false` immediately with zero
   /// work and zero disk I/O.
@@ -206,8 +214,12 @@ class FeedReadTracker extends ChangeNotifier {
 
   /// Builds the display list by folding contiguous runs of collapsed read
   /// [FeedThreadGroup]s into [CollapsedReadBlockEntry] items while keeping
-  /// unread or newly-read (current session) groups expanded.
-  List<FeedDisplayEntry> buildDisplayEntries(List<FeedThreadGroup> groups) {
+  /// unread, newly-read (current session), or [pinnedStatusIds] (currently
+  /// viewed / restored viewport) groups expanded.
+  List<FeedDisplayEntry> buildDisplayEntries(
+    List<FeedThreadGroup> groups, {
+    Set<String> pinnedStatusIds = const {},
+  }) {
     if (groups.isEmpty) return const [];
 
     final entries = <FeedDisplayEntry>[];
@@ -230,7 +242,10 @@ class FeedReadTracker extends ChangeNotifier {
     }
 
     for (final group in groups) {
-      if (isGroupCollapsed(group)) {
+      final isPinned =
+          pinnedStatusIds.isNotEmpty &&
+          group.allNodes.any((n) => pinnedStatusIds.contains(n.status.id));
+      if (!isPinned && isGroupCollapsed(group)) {
         final ts = readAtForGroup(group)!;
         currentRun.add(group);
         if (runLatestReadAt == null || ts.isAfter(runLatestReadAt!)) {

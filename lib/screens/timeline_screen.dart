@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,6 +11,7 @@ import '../models/amic_models.dart';
 import '../models/feed_thread_group.dart';
 import '../models/status.dart';
 import '../services/mastodon_client.dart';
+import '../services/storage_service.dart';
 import '../state/app_state.dart';
 import '../state/feed_read_tracker.dart';
 import '../theme/mammoth_theme.dart';
@@ -77,10 +80,24 @@ class TimelineScreenState extends State<TimelineScreen>
   int _loadGeneration = 0;
 
   // Viewport anchor state: keeps the toot the user is currently looking at
-  // pinned to its exact vertical position whenever new toots load or the
-  // feed mutates (thread grouping, read-block collapsing, etc.).
+  // pinned to its exact vertical position across lock/unlock, metric changes,
+  // cold restarts, new toots arriving, thread grouping, and status updates.
+  final StorageService _storage = StorageService();
   String? _anchorEntryKey;
   String? _anchorStatusId;
+  ({String entryKey, Set<String> statusIds, double offsetFromTop})?
+  _lastKnownAnchor;
+  ({String entryKey, Set<String> statusIds, double offsetFromTop})?
+  _lockedLifecycleAnchor;
+  ({
+    TimelineKind timelineKind,
+    String entryKey,
+    Set<String> statusIds,
+    Set<String> visibleStatusIds,
+    double offsetFromTop,
+  })?
+  _pendingRestoredAnchor;
+  Set<String> _pinnedUncollapsedStatusIds = const {};
   int _newPostsAboveCount = 0;
 
   @override
@@ -93,7 +110,85 @@ class TimelineScreenState extends State<TimelineScreen>
     WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
     widget.appState.addListener(_onStateChanged);
+    _initAndLoad();
+  }
+
+  Future<void> _initAndLoad() async {
+    await _loadSavedAnchorFor(_timelineKind);
+    if (!mounted) return;
     _refreshIfNeeded(force: true);
+  }
+
+  Future<void> _loadSavedAnchorFor(TimelineKind kind) async {
+    final raw = await _storage.loadTimelineViewportAnchor(kind.name);
+    if (raw == null) {
+      _pendingRestoredAnchor = null;
+      return;
+    }
+    final entryKey = raw['entryKey'] as String?;
+    final rawIds = raw['statusIds'] as List<dynamic>?;
+    final offset = (raw['offsetFromTop'] as num?)?.toDouble();
+    if (entryKey == null || entryKey.isEmpty || offset == null) {
+      _pendingRestoredAnchor = null;
+      return;
+    }
+    final statusIds =
+        rawIds?.whereType<String>().where((s) => s.isNotEmpty).toSet() ??
+        const <String>{};
+    final rawVisibleIds = raw['visibleStatusIds'] as List<dynamic>?;
+    final visibleStatusIds =
+        rawVisibleIds?.whereType<String>().where((s) => s.isNotEmpty).toSet() ??
+        statusIds;
+    _pendingRestoredAnchor = (
+      timelineKind: kind,
+      entryKey: entryKey,
+      statusIds: statusIds,
+      visibleStatusIds: visibleStatusIds,
+      offsetFromTop: offset,
+    );
+  }
+
+  Set<String> _captureVisibleStatusIds() {
+    final viewportBox =
+        _listViewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewportBox == null || !viewportBox.hasSize) return const <String>{};
+    final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
+    final viewportBottom = viewportTop + viewportBox.size.height;
+
+    final ids = <String>{};
+    for (final mounted in _mountedEntries.values.toList(growable: false)) {
+      if (!mounted.context.mounted) continue;
+      final box = mounted.context.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero).dy;
+      final bottom = top + box.size.height;
+      if (bottom <= viewportTop + 2 || top >= viewportBottom) continue;
+      ids.addAll(mounted.statusIds);
+    }
+    return ids;
+  }
+
+  Future<void> _persistViewportAnchor(
+    ({String entryKey, Set<String> statusIds, double offsetFromTop}) anchor,
+  ) async {
+    final visibleIds = _captureVisibleStatusIds();
+    final combinedVisible = visibleIds.isNotEmpty
+        ? visibleIds
+        : anchor.statusIds;
+    await _storage.saveTimelineViewportAnchor(_timelineKind.name, {
+      'entryKey': anchor.entryKey,
+      'statusIds': anchor.statusIds.toList(growable: false),
+      'visibleStatusIds': combinedVisible.toList(growable: false),
+      'offsetFromTop': anchor.offsetFromTop,
+      'savedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  Future<void> _clearSavedViewportAnchor([TimelineKind? kind]) async {
+    await _storage.saveTimelineViewportAnchor(
+      (kind ?? _timelineKind).name,
+      null,
+    );
   }
 
   @override
@@ -171,12 +266,16 @@ class TimelineScreenState extends State<TimelineScreen>
         );
       }
     }
+    if (best != null) {
+      _lastKnownAnchor = best;
+    }
     return best;
   }
 
   /// Resolves [captured] against the current [_items] and [_contextsByKey] so
   /// we never shift the `center` sliver to a stale or missing key.
-  ({String entryKey, String? statusId})? _resolveAnchorInCurrentEntries(
+  ({String entryKey, String? statusId, int index, String? collapsedBlockKey})?
+  _resolveAnchorInCurrentEntries(
     ({String entryKey, Set<String> statusIds, double offsetFromTop}) captured,
   ) {
     if (_items.isEmpty) return null;
@@ -184,10 +283,14 @@ class TimelineScreenState extends State<TimelineScreen>
       items: _items,
       contextsByKey: _contextsByKey,
     );
-    final entries = _readTracker.buildDisplayEntries(groups);
+    final entries = _readTracker.buildDisplayEntries(
+      groups,
+      pinnedStatusIds: _pinnedUncollapsedStatusIds,
+    );
     if (entries.isEmpty) return null;
 
-    for (final e in entries) {
+    for (var i = 0; i < entries.length; i++) {
+      final e = entries[i];
       final k = _entryKey(e);
       if (k == captured.entryKey) {
         return (
@@ -195,18 +298,74 @@ class TimelineScreenState extends State<TimelineScreen>
           statusId: captured.statusIds.isNotEmpty
               ? captured.statusIds.first
               : null,
+          index: i,
+          collapsedBlockKey: e is CollapsedReadBlockEntry ? e.blockKey : null,
         );
       }
     }
-    for (final e in entries) {
+    for (var i = 0; i < entries.length; i++) {
+      final e = entries[i];
       final ids = _entryStatusIds(e);
       for (final id in captured.statusIds) {
         if (ids.contains(id)) {
-          return (entryKey: _entryKey(e), statusId: id);
+          return (
+            entryKey: _entryKey(e),
+            statusId: id,
+            index: i,
+            collapsedBlockKey: e is CollapsedReadBlockEntry ? e.blockKey : null,
+          );
         }
       }
     }
     return null;
+  }
+
+  double _desiredScrollPixelsForAnchor(int anchorIndex, double offsetFromTop) {
+    final raw = -offsetFromTop;
+    if (anchorIndex == 0 && raw < 0.0) {
+      return 0.0;
+    }
+    return raw;
+  }
+
+  /// Explicitly restores [target] to its exact vertical offset in the viewport
+  /// and runs multi-frame post-layout revalidation to cancel any drift.
+  bool _restoreViewportAnchor(
+    ({String entryKey, Set<String> statusIds, double offsetFromTop}) target, {
+    int revalidationPasses = 3,
+    bool expandIfCollapsed = false,
+  }) {
+    if (!mounted || _items.isEmpty) return false;
+    final resolved = _resolveAnchorInCurrentEntries(target);
+    if (resolved == null) return false;
+
+    setState(() {
+      if (expandIfCollapsed && resolved.collapsedBlockKey != null) {
+        _expandedReadBlockKeys.add(resolved.collapsedBlockKey!);
+      }
+      _anchorEntryKey = resolved.entryKey;
+      _anchorStatusId = resolved.statusId;
+    });
+
+    if (_scrollController.hasClients) {
+      _scrollController.position.correctPixels(
+        _desiredScrollPixelsForAnchor(resolved.index, target.offsetFromTop),
+      );
+    }
+    _scheduleViewportRevalidation(target, remainingPasses: revalidationPasses);
+    return true;
+  }
+
+  /// Captures and persists the currently viewed message after scrolling stops
+  /// without mutating the scroll position or interrupting consecutive swipes.
+  void _commitCurrentViewportAnchor({bool persist = true}) {
+    if (!mounted || _items.isEmpty || !_scrollController.hasClients) return;
+    final captured = _captureViewportAnchor();
+    if (captured == null) return;
+    _lastKnownAnchor = captured;
+    if (persist) {
+      unawaited(_persistViewportAnchor(captured));
+    }
   }
 
   /// Post-frame revalidation pass that verifies the anchored entry sits at its
@@ -263,10 +422,12 @@ class TimelineScreenState extends State<TimelineScreen>
     bool preserveAnchor = true,
   }) {
     final captured = preserveAnchor && _items.isNotEmpty
-        ? _captureViewportAnchor()
+        ? (_lockedLifecycleAnchor ??
+              _captureViewportAnchor() ??
+              _lastKnownAnchor)
         : null;
 
-    var anchorUpdated = false;
+    int? resolvedAnchorIndex;
     setState(() {
       fn();
       if (captured != null) {
@@ -274,19 +435,29 @@ class TimelineScreenState extends State<TimelineScreen>
         if (resolved != null) {
           _anchorEntryKey = resolved.entryKey;
           _anchorStatusId = resolved.statusId;
-          anchorUpdated = true;
+          resolvedAnchorIndex = resolved.index;
         }
       }
     });
 
     if (captured == null) return;
-    if (anchorUpdated && _scrollController.hasClients) {
-      _scrollController.position.correctPixels(-captured.offsetFromTop);
+    if (resolvedAnchorIndex != null && _scrollController.hasClients) {
+      _scrollController.position.correctPixels(
+        _desiredScrollPixelsForAnchor(
+          resolvedAnchorIndex!,
+          captured.offsetFromTop,
+        ),
+      );
     }
     _scheduleViewportRevalidation(captured);
   }
 
   void _scrollToNewestPosts() {
+    _lockedLifecycleAnchor = null;
+    _lastKnownAnchor = null;
+    _pendingRestoredAnchor = null;
+    _pinnedUncollapsedStatusIds = const {};
+    unawaited(_clearSavedViewportAnchor());
     setState(() {
       _anchorEntryKey = null;
       _anchorStatusId = null;
@@ -334,9 +505,35 @@ class TimelineScreenState extends State<TimelineScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.inactive) {
+      // Capture and lock the exact viewed message on the first transition away
+      // from resumed so locking the phone never mutates or collapses the
+      // visible viewport.
+      _lockedLifecycleAnchor ??= _captureViewportAnchor() ?? _lastKnownAnchor;
+      final locked = _lockedLifecycleAnchor;
+      if (locked != null) {
+        unawaited(_persistViewportAnchor(locked));
+      }
       _markVisibleGroupsRead();
-      _readTracker.collapseIfIdle();
+      unawaited(_readTracker.persistReadState());
+    } else if (state == AppLifecycleState.resumed) {
+      final anchor = _lockedLifecycleAnchor ?? _lastKnownAnchor;
+      _lockedLifecycleAnchor = null;
+      if (anchor != null && _items.isNotEmpty) {
+        _restoreViewportAnchor(anchor, revalidationPasses: 4);
+      }
     }
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    final anchor =
+        _lockedLifecycleAnchor ?? _captureViewportAnchor() ?? _lastKnownAnchor;
+    if (anchor == null || _items.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _items.isEmpty) return;
+      _restoreViewportAnchor(anchor, revalidationPasses: 3);
+    });
   }
 
   void _scheduleMarkVisibleGroupsRead() {
@@ -431,7 +628,7 @@ class TimelineScreenState extends State<TimelineScreen>
     if (accounts.isEmpty) return;
     final gen = ++_loadGeneration;
 
-    setState(() {
+    _setStatePreservingViewport(() {
       _loading = true;
       _error = null;
       _accountErrors.clear();
@@ -440,7 +637,7 @@ class TimelineScreenState extends State<TimelineScreen>
         _anchorStatusId = null;
         _newPostsAboveCount = 0;
       }
-    });
+    }, preserveAnchor: !reset && _items.isNotEmpty);
 
     final mastodonAccounts = _mastodonAccounts;
     if (mastodonAccounts.isEmpty) {
@@ -560,6 +757,16 @@ class TimelineScreenState extends State<TimelineScreen>
       }
     }
 
+    final pendingRestore =
+        reset &&
+            _pendingRestoredAnchor != null &&
+            _pendingRestoredAnchor!.timelineKind == _timelineKind
+        ? _pendingRestoredAnchor
+        : null;
+    if (pendingRestore != null) {
+      _pendingRestoredAnchor = null;
+    }
+
     _setStatePreservingViewport(() {
       _items = merged;
       _accountErrors
@@ -571,6 +778,21 @@ class TimelineScreenState extends State<TimelineScreen>
         _newPostsAboveCount += addedNewAbove;
       }
     }, preserveAnchor: hadExistingItems);
+
+    if (pendingRestore != null && merged.isNotEmpty) {
+      _pinnedUncollapsedStatusIds = pendingRestore.visibleStatusIds;
+      final target = (
+        entryKey: pendingRestore.entryKey,
+        statusIds: pendingRestore.statusIds,
+        offsetFromTop: pendingRestore.offsetFromTop,
+      );
+      _restoreViewportAnchor(
+        target,
+        revalidationPasses: 4,
+        expandIfCollapsed: true,
+      );
+    }
+
     _scheduleMarkVisibleGroupsRead();
 
     await _resolveFeedContexts(merged, gen);
@@ -659,7 +881,7 @@ class TimelineScreenState extends State<TimelineScreen>
       final merged = mergeUnifiedFeedItems(_rawRefs);
       // Appending strictly older items below the current scroll position does
       // not shift any visible item above; revalidate after layout so the
-      // visible post remains nailed even if thread grouping mutates.
+      // visible post remains nailed without interrupting active scrolling.
       setState(() {
         _items = merged;
         if (errors.isNotEmpty) {
@@ -777,7 +999,7 @@ class TimelineScreenState extends State<TimelineScreen>
   }
 
   void _updateStatusForAccount(Account account, Status updated) {
-    setState(() {
+    _setStatePreservingViewport(() {
       _items = _items.map((item) {
         if (item.primaryAccount.id == account.id &&
             item.status.id == updated.id) {
@@ -999,7 +1221,10 @@ class TimelineScreenState extends State<TimelineScreen>
       items: _items,
       contextsByKey: _contextsByKey,
     );
-    final displayEntries = _readTracker.buildDisplayEntries(groups);
+    final displayEntries = _readTracker.buildDisplayEntries(
+      groups,
+      pinnedStatusIds: _pinnedUncollapsedStatusIds,
+    );
 
     // Resolve the current viewport anchor index so items inserted or resized
     // above the anchor grow upward in the negative sliver without shifting
@@ -1170,6 +1395,11 @@ class TimelineScreenState extends State<TimelineScreen>
                                   _scrollToNewestPosts();
                                   _loadFeed(reset: false);
                                 } else {
+                                  _lockedLifecycleAnchor = null;
+                                  _lastKnownAnchor = null;
+                                  _pendingRestoredAnchor = null;
+                                  _pinnedUncollapsedStatusIds = const {};
+                                  unawaited(_clearSavedViewportAnchor(target));
                                   setState(() => _timelineKind = target);
                                   _loadFeed(reset: true);
                                 }
@@ -1242,7 +1472,19 @@ class TimelineScreenState extends State<TimelineScreen>
                       )
                     : NotificationListener<ScrollEndNotification>(
                         onNotification: (_) {
-                          _markVisibleGroupsRead();
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!mounted || !_scrollController.hasClients) {
+                              return;
+                            }
+                            if (_scrollController
+                                .position
+                                .isScrollingNotifier
+                                .value) {
+                              return;
+                            }
+                            _markVisibleGroupsRead();
+                            _commitCurrentViewportAnchor();
+                          });
                           return false;
                         },
                         child: CustomScrollView(

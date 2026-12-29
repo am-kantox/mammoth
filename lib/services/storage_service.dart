@@ -97,6 +97,43 @@ class StorageService {
   }
 
   static const _feedReadStateKey = 'mammoth_feed_read_state_v1';
+  static const _timelineAnchorPrefix = 'mammoth_timeline_anchor_v1_';
+
+  /// Reloads SharedPreferences from disk so values written by native
+  /// background workers (e.g. Android NotificationPollWorker) are visible
+  /// immediately in Dart.
+  Future<void> reload() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+  }
+
+  Future<Map<String, dynamic>?> loadTimelineViewportAnchor(
+    String timelineKind,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_timelineAnchorPrefix$timelineKind');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // Ignore corrupt persisted anchor.
+    }
+    return null;
+  }
+
+  Future<void> saveTimelineViewportAnchor(
+    String timelineKind,
+    Map<String, dynamic>? anchor,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = '$_timelineAnchorPrefix$timelineKind';
+    if (anchor == null) {
+      await prefs.remove(key);
+    } else {
+      await prefs.setString(key, jsonEncode(anchor));
+    }
+  }
 
   Future<Map<String, dynamic>?> loadFeedReadState() async {
     final prefs = await SharedPreferences.getInstance();

@@ -512,4 +512,81 @@ void main() {
       }
     },
   );
+
+  test('NotificationStore skips duplicate OS alerts for items already delivered by background poller while locked', () async {
+    final appState = AppState();
+    await appState.init();
+    await appState.addOrUpdateAccount(testAccount);
+
+    var pollPhase = 0;
+    final osDelivered = <ActivityNotification>[];
+
+    final store = NotificationStore(
+      appState: appState,
+      pollInterval: const Duration(hours: 1),
+      onDeliverOsNotification: (item) async => osDelivered.add(item),
+      clientFactory: (_) => MastodonClient(
+        instanceUrl: testAccount.instanceUrl,
+        accessToken: testAccount.accessToken,
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/api/v1/markers' &&
+              request.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                'notifications': {'last_read_id': '100'},
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/v1/notifications') {
+            if (pollPhase == 0) {
+              return http.Response(
+                jsonEncode([
+                  _notifJson('101', author: 'Rachel', text: 'Initial'),
+                ]),
+                200,
+              );
+            }
+            return http.Response(
+              jsonEncode([
+                _notifJson('103', author: 'Dave', text: 'Arrived after unlock'),
+                _notifJson(
+                  '102',
+                  author: 'Charlie',
+                  text: 'Delivered while locked',
+                ),
+              ]),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        }),
+      ),
+    );
+
+    await store.refresh();
+    expect(osDelivered, isEmpty);
+
+    // Simulate native background worker delivering notification 102 while locked.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'mammoth_notif_last_notified_${testAccount.id}',
+      '102',
+    );
+
+    pollPhase = 1;
+    await store.pollForNew();
+
+    // Both 102 and 103 are added to the in-app list & unread count...
+    expect(store.notifications.map((n) => n.id).toList(), [
+      '103',
+      '102',
+      '101',
+    ]);
+    expect(store.unreadCount, 3);
+    // ...but ONLY 103 triggers a new OS alert (102 was already shown while locked).
+    expect(osDelivered.map((n) => n.id).toList(), ['103']);
+
+    store.dispose();
+  });
 }

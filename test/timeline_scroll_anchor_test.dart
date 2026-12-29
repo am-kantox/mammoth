@@ -488,4 +488,168 @@ void main() {
       expect(homeRetapped, 1);
     },
   );
+
+  testWidgets(
+    'Locking and unlocking the phone keeps the viewed post at the exact same position without collapsing it',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final posts = [
+            for (var i = 20; i >= 1; i--)
+              _statusJson(
+                i,
+                baseTime.add(Duration(minutes: i)),
+                'Lock test post #$i with body text.',
+              ),
+          ];
+          return http.Response(jsonEncode(posts), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: TimelineScreen(
+              appState: appState,
+              clientFactory: (acct) => MastodonClient(
+                instanceUrl: acct.instanceUrl,
+                accessToken: acct.accessToken,
+                httpClient: mockHttp,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll down to Post #14.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+      await tester.pumpAndSettle();
+
+      final targetFinder = find.textContaining('Lock test post #14');
+      expect(targetFinder, findsOneWidget);
+      final beforeDy = tester.getTopLeft(targetFinder).dy;
+
+      // Simulate locking the phone (inactive -> hidden -> paused) and unlocking
+      // (hidden -> inactive -> resumed).
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      // Post #14 must still be visible (not collapsed) at the exact same y.
+      expect(targetFinder, findsOneWidget);
+      final afterDy = tester.getTopLeft(targetFinder).dy;
+      expect((afterDy - beforeDy).abs(), lessThanOrEqualTo(1.5));
+    },
+  );
+
+  testWidgets(
+    'Persisted viewport anchor restores the exact viewed post and offset after cold restart',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final posts = [
+            for (var i = 20; i >= 1; i--)
+              _statusJson(
+                i,
+                baseTime.add(Duration(minutes: i)),
+                'Cold restore post #$i with body text.',
+              ),
+          ];
+          return http.Response(jsonEncode(posts), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      Widget buildApp(Key key) => MaterialApp(
+        theme: buildMammothTheme(brightness: Brightness.dark),
+        home: Scaffold(
+          body: TimelineScreen(
+            key: key,
+            appState: appState,
+            clientFactory: (acct) => MastodonClient(
+              instanceUrl: acct.instanceUrl,
+              accessToken: acct.accessToken,
+              httpClient: mockHttp,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildApp(const ValueKey('session_1')));
+      await tester.pumpAndSettle();
+
+      // Scroll down to Post #14 and lock the phone to persist the anchor.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+      await tester.pumpAndSettle();
+
+      final targetFinder = find.textContaining('Cold restore post #14');
+      expect(targetFinder, findsOneWidget);
+      final beforeDy = tester.getTopLeft(targetFinder).dy;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+
+      // Simulate cold restart with a fresh TimelineScreen instance.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(buildApp(const ValueKey('session_2')));
+      await tester.pumpAndSettle();
+
+      expect(targetFinder, findsOneWidget);
+      final afterDy = tester.getTopLeft(targetFinder).dy;
+      expect((afterDy - beforeDy).abs(), lessThanOrEqualTo(1.5));
+    },
+  );
 }

@@ -11,7 +11,12 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        NotificationPollWorker.schedule(applicationContext)
+        NotificationPollWorker.scheduleAll(applicationContext)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        NotificationPollWorker.scheduleAll(applicationContext)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

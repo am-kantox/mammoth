@@ -240,6 +240,15 @@ class NotificationStore extends ChangeNotifier {
     final unreadNewAll = <ActivityNotification>[];
     var changed = false;
 
+    // Reload SharedPreferences so watermarks written by native background
+    // pollers while the phone was locked are visible before deduplicating
+    // OS notifications.
+    try {
+      await _storage.reload();
+    } catch (_) {
+      // Safe fallback in test or non-mobile environments.
+    }
+
     await Future.wait(
       accounts.map((account) async {
         final existing = _notificationsByAccount[account.id];
@@ -270,18 +279,31 @@ class NotificationStore extends ChangeNotifier {
               .toList(growable: false);
           if (trulyNew.isEmpty) return;
 
-          _notificationsByAccount[account.id] = [...trulyNew, ...existing];
-          final highest = _maxId(
+          final persistedNotified = await _storage
+              .loadNotificationLastNotifiedId(account.id);
+          final alreadyNotifiedUpTo = _maxId(
             _highestNotifiedIdByAccount[account.id],
-            trulyNew.first.id,
+            persistedNotified,
           );
+
+          _notificationsByAccount[account.id] = [...trulyNew, ...existing];
+          final highest = _maxId(alreadyNotifiedUpTo, trulyNew.first.id);
           if (highest != null) {
             _highestNotifiedIdByAccount[account.id] = highest;
             await _storage.saveNotificationLastNotifiedId(account.id, highest);
           }
           changed = true;
 
-          unreadNewAll.addAll(trulyNew.where(isUnread));
+          unreadNewAll.addAll(
+            trulyNew.where((n) {
+              if (!isUnread(n)) return false;
+              if (alreadyNotifiedUpTo != null &&
+                  compareActivityIds(n.id, alreadyNotifiedUpTo) <= 0) {
+                return false;
+              }
+              return true;
+            }),
+          );
         } catch (_) {
           // Background polling errors stay quiet to avoid disrupting the user.
         } finally {
