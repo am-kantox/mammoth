@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-29
+
+### Fixed
+- **Top Home button re-tap on Timeline**: replaced `SegmentedButton` with a custom tappable segmented bar so tapping the top **Home** button while already on Home immediately marks visible posts read & collapses read blocks, scrolls up while refreshing from all connected servers, and lands on the newest toot.
+
 ## [0.4.1] - 2026-12-29
 
 ### Added
