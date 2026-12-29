@@ -215,5 +215,34 @@ void main() {
         expect(bodyText.contains('ExifSECR'), isFalse);
       },
     );
+
+    test('sets and parses personal account note via setAccountNote', () async {
+      String? sentComment;
+      final mock = MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/v1/accounts/42/note');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        sentComment = body['comment'] as String;
+        return http.Response(
+          jsonEncode({
+            'id': '42',
+            'following': true,
+            'followed_by': false,
+            'note': sentComment,
+          }),
+          200,
+        );
+      });
+
+      final client = MastodonClient(
+        instanceUrl: 'https://mastodon.social',
+        accessToken: 'tok',
+        httpClient: mock,
+      );
+      final rel = await client.setAccountNote('42', 'Met at FOSDEM');
+      expect(sentComment, 'Met at FOSDEM');
+      expect(rel.note, 'Met at FOSDEM');
+      expect(rel.following, isTrue);
+    });
   });
 }

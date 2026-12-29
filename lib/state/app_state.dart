@@ -156,6 +156,14 @@ class AppState extends ChangeNotifier {
     await _storage.saveSettings(_settings);
   }
 
+  Future<void> setLastPostVisibility(String visibility) async {
+    final normalized = normalizePostVisibility(visibility);
+    if (_settings.lastPostVisibility == normalized) return;
+    _settings = _settings.copyWith(lastPostVisibility: normalized);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
   String maybeSanitizeUrl(String url) =>
       _settings.sanitizeLinks ? LinkSanitizer.sanitizeUrl(url) : url;
 

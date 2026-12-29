@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/exif_stripper.dart';
 import '../core/link_sanitizer.dart';
+import '../l10n/app_localizations.dart';
 import '../models/account.dart';
+import '../models/settings.dart';
 import '../models/status.dart';
 import '../services/clipboard_image_service.dart';
 import '../state/app_state.dart';
@@ -53,7 +55,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   late final TextEditingController _textController;
   final _spoilerController = TextEditingController();
   final List<_PendingPhoto> _photos = [];
-  String _visibility = 'public';
+  late String _visibility;
   bool _showCw = false;
   bool _sending = false;
   String? _error;
@@ -61,10 +63,20 @@ class _ComposeScreenState extends State<ComposeScreen> {
   @override
   void initState() {
     super.initState();
+    _visibility = normalizePostVisibility(
+      widget.appState.settings.lastPostVisibility,
+    );
     final initial = widget.replyTo != null
         ? '${widget.replyTo!.account.handle} '
         : '';
     _textController = TextEditingController(text: initial);
+  }
+
+  void _selectVisibility(String value) {
+    final normalized = normalizePostVisibility(value);
+    if (_visibility == normalized) return;
+    setState(() => _visibility = normalized);
+    widget.appState.setLastPostVisibility(normalized);
   }
 
   @override
@@ -152,6 +164,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             );
             mediaIds.add(uploaded.id);
           }
+          await widget.appState.setLastPostVisibility(_visibility);
           await client.postStatus(
             text: rawText,
             sanitizeLinks: sanitize,
@@ -332,27 +345,211 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   ),
                 ),
                 const Spacer(),
-                DropdownButton<String>(
+                _VisibilityPicker(
                   value: _visibility,
-                  underline: const SizedBox.shrink(),
-                  items: const [
-                    DropdownMenuItem(value: 'public', child: Text('Public')),
-                    DropdownMenuItem(
-                      value: 'unlisted',
-                      child: Text('Unlisted'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'private',
-                      child: Text('Followers'),
-                    ),
-                    DropdownMenuItem(value: 'direct', child: Text('Direct')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _visibility = v);
-                  },
+                  onSelected: _selectVisibility,
                 ),
               ],
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VisibilityOption {
+  const _VisibilityOption({
+    required this.value,
+    required this.label,
+    required this.description,
+    required this.icon,
+  });
+
+  final String value;
+  final String label;
+  final String description;
+  final IconData icon;
+}
+
+class _VisibilityPicker extends StatelessWidget {
+  const _VisibilityPicker({required this.value, required this.onSelected});
+
+  final String value;
+  final ValueChanged<String> onSelected;
+
+  List<_VisibilityOption> _options(AppLocalizations l10n) => [
+    _VisibilityOption(
+      value: 'public',
+      label: l10n.visibilityPublic,
+      description: l10n.visibilityPublicDesc,
+      icon: Icons.public_rounded,
+    ),
+    _VisibilityOption(
+      value: 'unlisted',
+      label: l10n.visibilityUnlisted,
+      description: l10n.visibilityUnlistedDesc,
+      icon: Icons.lock_open_rounded,
+    ),
+    _VisibilityOption(
+      value: 'private',
+      label: l10n.visibilityFollowers,
+      description: l10n.visibilityFollowersDesc,
+      icon: Icons.group_rounded,
+    ),
+    _VisibilityOption(
+      value: 'direct',
+      label: l10n.visibilityDirect,
+      description: l10n.visibilityDirectDesc,
+      icon: Icons.alternate_email_rounded,
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
+    final l10n = AppLocalizations.of(context);
+    final options = _options(l10n);
+    final current = options.firstWhere(
+      (o) => o.value == value,
+      orElse: () => options.first,
+    );
+
+    return PopupMenuButton<String>(
+      key: const Key('compose_visibility_picker'),
+      initialValue: current.value,
+      onSelected: onSelected,
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 6),
+      elevation: 8,
+      color: palette.surfaceElevated,
+      surfaceTintColor: Colors.transparent,
+      constraints: const BoxConstraints(minWidth: 252, maxWidth: 296),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: palette.border),
+      ),
+      tooltip: current.label,
+      itemBuilder: (context) => [
+        for (final opt in options)
+          PopupMenuItem<String>(
+            key: Key('compose_visibility_option_${opt.value}'),
+            value: opt.value,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: _VisibilityMenuTile(
+              option: opt,
+              selected: opt.value == current.value,
+              palette: palette,
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: palette.surfaceElevated,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: palette.accent.withValues(alpha: 0.42)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(current.icon, size: 16, color: palette.accent),
+            const SizedBox(width: 6),
+            Text(
+              current.label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: palette.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 18,
+              color: palette.textSecondary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VisibilityMenuTile extends StatelessWidget {
+  const _VisibilityMenuTile({
+    required this.option,
+    required this.selected,
+    required this.palette,
+  });
+
+  final _VisibilityOption option;
+  final bool selected;
+  final MammothPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: selected
+            ? palette.accent.withValues(alpha: 0.13)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: selected
+                  ? palette.accent.withValues(alpha: 0.2)
+                  : palette.surface,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: selected
+                    ? palette.accent.withValues(alpha: 0.4)
+                    : palette.border,
+              ),
+            ),
+            child: Icon(
+              option.icon,
+              size: 17,
+              color: selected ? palette.accent : palette.textSecondary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  option.label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    color: selected ? palette.accent : palette.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  option.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.25,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (selected) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.check_rounded, size: 18, color: palette.accent),
+          ],
         ],
       ),
     );

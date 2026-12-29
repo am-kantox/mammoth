@@ -118,6 +118,7 @@ class AccountRelationship {
     this.requested = false,
     this.muting = false,
     this.blocking = false,
+    this.note = '',
   });
 
   final String id;
@@ -126,6 +127,7 @@ class AccountRelationship {
   final bool requested;
   final bool muting;
   final bool blocking;
+  final String note;
 
   factory AccountRelationship.fromMastodonJson(Map<String, dynamic> json) {
     return AccountRelationship(
@@ -135,6 +137,7 @@ class AccountRelationship {
       requested: json['requested'] as bool? ?? false,
       muting: json['muting'] as bool? ?? false,
       blocking: json['blocking'] as bool? ?? false,
+      note: json['note'] as String? ?? '',
     );
   }
 }

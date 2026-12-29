@@ -173,4 +173,54 @@ void main() {
 
     expect(find.text('clipboard_test.jpg (-10B EXIF)'), findsOneWidget);
   });
+
+  testWidgets(
+    'ComposeScreen remembers last chosen visibility across restarts',
+    (tester) async {
+      final appState = AppState();
+      await appState.init();
+      expect(appState.settings.lastPostVisibility, 'public');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: ComposeScreen(appState: appState),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Default visibility is Public.
+      expect(find.text('Public'), findsOneWidget);
+
+      // Open modern visibility menu and pick Unlisted.
+      await tester.tap(find.byKey(const Key('compose_visibility_picker')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Public, hidden from discovery feeds'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const Key('compose_visibility_option_unlisted')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(appState.settings.lastPostVisibility, 'unlisted');
+      expect(find.text('Unlisted'), findsOneWidget);
+
+      // Simulate a fresh AppState loaded from SharedPreferences.
+      final reloaded = AppState();
+      await reloaded.init();
+      expect(reloaded.settings.lastPostVisibility, 'unlisted');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: ComposeScreen(appState: reloaded),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unlisted'), findsOneWidget);
+    },
+  );
 }

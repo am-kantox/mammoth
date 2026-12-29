@@ -6,7 +6,9 @@ import '../core/html_text_parser.dart';
 import '../core/time_formatter.dart';
 import '../l10n/app_localizations.dart';
 import '../models/account.dart';
+import '../models/amic_models.dart';
 import '../models/status.dart';
+import '../services/amic_client.dart';
 import '../services/mastodon_client.dart';
 import '../services/translation_service.dart';
 import '../state/app_state.dart';
@@ -20,8 +22,23 @@ import 'thread_screen.dart';
 
 enum _ProfileFeedFilter { posts, postsAndReplies, media }
 
+class _ServerUserNote {
+  const _ServerUserNote({
+    required this.account,
+    required this.note,
+    this.remoteAccountId,
+    this.amicActor,
+  });
+
+  final Account account;
+  final String note;
+  final String? remoteAccountId;
+  final String? amicActor;
+}
+
 /// Displays a Fediverse user's profile: banner, avatar, bio, metadata fields,
-/// follower/following/post counts, follow/unfollow control, and their posts.
+/// follower/following/post counts, follow/unfollow control, personal notes from
+/// all connected servers (including Amic), and their posts.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
@@ -29,12 +46,14 @@ class ProfileScreen extends StatefulWidget {
     required this.initialAccount,
     this.viewerAccount,
     this.clientFactory,
+    this.amicClientFactory,
   });
 
   final AppState appState;
   final StatusAccount initialAccount;
   final Account? viewerAccount;
   final MastodonClient Function(Account account)? clientFactory;
+  final AmicClient Function(Account account)? amicClientFactory;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -46,11 +65,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   AccountProfile? _profile;
   AccountRelationship? _relationship;
   List<Status> _statuses = const [];
+  final Map<String, _ServerUserNote> _notesByAccountId = {};
   _ProfileFeedFilter _filter = _ProfileFeedFilter.posts;
   bool _loadingProfile = true;
   bool _loadingStatuses = true;
+  bool _loadingNotes = false;
   bool _loadingMore = false;
   bool _togglingFollow = false;
+  bool _savingNote = false;
   bool _hasMore = true;
   String? _nextMaxId;
   String? _error;
@@ -85,13 +107,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return mastodon.isNotEmpty ? mastodon.first : null;
   }
 
+  MastodonClient _createMastodonClientFor(Account account) {
+    if (widget.clientFactory != null) {
+      return widget.clientFactory!(account);
+    }
+    return widget.appState.createMastodonClientFor(account);
+  }
+
+  AmicClient _createAmicClientFor(Account account) {
+    if (widget.amicClientFactory != null) {
+      return widget.amicClientFactory!(account);
+    }
+    return widget.appState.createAmicClientFor(account);
+  }
+
   MastodonClient _createClient() {
     final viewer = _effectiveViewer;
-    if (viewer != null && widget.clientFactory != null) {
-      return widget.clientFactory!(viewer);
-    }
     if (viewer != null) {
-      return widget.appState.createMastodonClientFor(viewer);
+      return _createMastodonClientFor(viewer);
     }
     return widget.appState.createMastodonClient();
   }
@@ -99,12 +132,117 @@ class _ProfileScreenState extends State<ProfileScreen> {
   StatusAccount get _displayAccount =>
       _profile?.account ?? widget.initialAccount;
 
+  String _normalizeActorUrl(String raw) {
+    var trimmed = raw.trim().toLowerCase();
+    while (trimmed.endsWith('/')) {
+      trimmed = trimmed.substring(0, trimmed.length - 1);
+    }
+    return trimmed;
+  }
+
+  /// Canonical lowercase `user@host` handle of the viewed profile.
+  String get _canonicalHandle {
+    final acct = _displayAccount;
+    final raw = acct.acct.trim().replaceFirst(RegExp(r'^@'), '');
+    if (raw.contains('@')) return raw.toLowerCase();
+    final urlHost = Uri.tryParse(acct.url)?.host ?? '';
+    final host = urlHost.isNotEmpty
+        ? urlHost
+        : (_effectiveViewer?.host ?? '');
+    final user = raw.isNotEmpty ? raw : acct.username.trim();
+    if (user.isNotEmpty && host.isNotEmpty) {
+      return '$user@$host'.toLowerCase();
+    }
+    return user.toLowerCase();
+  }
+
+  String get _canonicalDisplayHandle => _canonicalHandle.isNotEmpty
+      ? '@$_canonicalHandle'
+      : _displayAccount.handle;
+
+  bool _isSameAsAccount(Account account) {
+    final targetHandle = _canonicalHandle;
+    final accHandle = account.fullHandle
+        .trim()
+        .replaceFirst(RegExp(r'^@'), '')
+        .toLowerCase();
+    if (targetHandle.isNotEmpty && targetHandle == accHandle) return true;
+    final targetUrl = _normalizeActorUrl(_displayAccount.url);
+    final accUrl = _normalizeActorUrl(account.actorId);
+    return targetUrl.isNotEmpty && targetUrl == accUrl;
+  }
+
   bool get _isOwnProfile {
     final viewer = _effectiveViewer;
     if (viewer == null) return false;
     final targetAcct = _displayAccount.acct.toLowerCase();
     return targetAcct == viewer.acct.toLowerCase() ||
-        targetAcct == viewer.username.toLowerCase();
+        targetAcct == viewer.username.toLowerCase() ||
+        _isSameAsAccount(viewer);
+  }
+
+  /// All connected authenticated accounts (Mastodon and Amic) that can store a
+  /// personal note about the viewed user.
+  List<Account> get _noteEligibleAccounts {
+    final result = <Account>[];
+    final seenIds = <String>{};
+    void maybeAdd(Account account) {
+      if (!seenIds.add(account.id)) return;
+      if (account.isReadOnly) return;
+      if (account.kind == ServerKind.amic &&
+          (account.sessionCookie == null || account.sessionCookie!.isEmpty)) {
+        return;
+      }
+      if (_isSameAsAccount(account)) return;
+      result.add(account);
+    }
+
+    for (final account in widget.appState.accounts) {
+      maybeAdd(account);
+    }
+    if (widget.viewerAccount != null) {
+      maybeAdd(widget.viewerAccount!);
+    }
+    return result;
+  }
+
+  bool _matchesAmicItem(AmicApprovedItem item) {
+    final targetHandle = _canonicalHandle;
+    final itemHandle = item.handle
+        .trim()
+        .replaceFirst(RegExp(r'^@'), '')
+        .toLowerCase();
+    if (targetHandle.isNotEmpty &&
+        itemHandle.isNotEmpty &&
+        itemHandle == targetHandle) {
+      return true;
+    }
+    final itemActor = item.actor.trim();
+    final itemActorAsHandle = itemActor
+        .replaceFirst(RegExp(r'^@'), '')
+        .toLowerCase();
+    if (targetHandle.isNotEmpty && itemActorAsHandle == targetHandle) {
+      return true;
+    }
+    final targetUrl = _normalizeActorUrl(_displayAccount.url);
+    final itemActorUrl = _normalizeActorUrl(itemActor);
+    if (targetUrl.isNotEmpty &&
+        itemActorUrl.isNotEmpty &&
+        targetUrl == itemActorUrl) {
+      return true;
+    }
+    if (targetHandle.contains('@')) {
+      final parts = targetHandle.split('@');
+      if (parts.length == 2) {
+        final user = parts[0];
+        final host = parts[1];
+        if (itemActorUrl == 'https://$host/users/$user' ||
+            itemActorUrl == 'https://$host/@$user') {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   void _onScroll() {
@@ -166,9 +304,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
           client
               .fetchRelationship(resolvedId)
               .then((rel) {
-                if (mounted) setState(() => _relationship = rel);
+                if (!mounted) return;
+                setState(() {
+                  _relationship = rel;
+                  if (rel != null) {
+                    _notesByAccountId[viewer.id] = _ServerUserNote(
+                      account: viewer,
+                      note: rel.note.trim(),
+                      remoteAccountId: resolvedId,
+                    );
+                  }
+                });
               })
               .catchError((_) {}),
+        _loadNotesFromOtherServers(
+          viewerAccountId: canQueryRelationship ? viewer.id : null,
+        ),
         if (resolvedId.isNotEmpty)
           _fetchStatusesWithClient(client, resolvedId, append: false),
       ]);
@@ -182,6 +333,209 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } finally {
       client.close();
+    }
+  }
+
+  Future<void> _loadNotesFromOtherServers({String? viewerAccountId}) async {
+    final eligible = _noteEligibleAccounts
+        .where((a) => a.id != viewerAccountId)
+        .toList(growable: false);
+    if (eligible.isEmpty) return;
+
+    if (mounted) setState(() => _loadingNotes = true);
+
+    Future<void> fetchForAccount(Account account) async {
+      if (account.kind == ServerKind.amic) {
+        final amicClient = _createAmicClientFor(account);
+        try {
+          final approved = await amicClient.fetchApproved();
+          AmicApprovedItem? matched;
+          for (final item in approved.items) {
+            if (_matchesAmicItem(item)) {
+              matched = item;
+              break;
+            }
+          }
+          if (!mounted) return;
+          setState(() {
+            _notesByAccountId[account.id] = _ServerUserNote(
+              account: account,
+              note: matched?.note?.trim() ?? '',
+              amicActor: matched?.actor,
+            );
+          });
+        } catch (_) {
+          // Best-effort: other connected servers may be unreachable or unauthorized.
+        } finally {
+          amicClient.close();
+        }
+        return;
+      }
+
+      // Connected Mastodon server other than the primary viewer.
+      final handle = _canonicalHandle;
+      if (handle.isEmpty) return;
+      final mastodonClient = _createMastodonClientFor(account);
+      try {
+        final remoteProfile = await mastodonClient.lookupAccount(handle);
+        final remoteId = remoteProfile.account.id.trim();
+        if (remoteId.isEmpty) return;
+        final rel = await mastodonClient.fetchRelationship(remoteId);
+        if (!mounted) return;
+        setState(() {
+          _notesByAccountId[account.id] = _ServerUserNote(
+            account: account,
+            note: rel?.note.trim() ?? '',
+            remoteAccountId: remoteId,
+          );
+        });
+      } catch (_) {
+        // Remote user may not yet be federated on this server.
+      } finally {
+        mastodonClient.close();
+      }
+    }
+
+    try {
+      await Future.wait(eligible.map(fetchForAccount));
+    } finally {
+      if (mounted) setState(() => _loadingNotes = false);
+    }
+  }
+
+  Future<void> _saveNoteForAccount(Account account, String noteText) async {
+    final trimmed = noteText.trim();
+    setState(() => _savingNote = true);
+    try {
+      if (account.kind == ServerKind.amic) {
+        final amicClient = _createAmicClientFor(account);
+        try {
+          final existing = _notesByAccountId[account.id];
+          final actorTarget = (existing?.amicActor?.isNotEmpty == true)
+              ? existing!.amicActor!
+              : (_displayAccount.url.trim().isNotEmpty
+                    ? _displayAccount.url.trim()
+                    : _canonicalDisplayHandle);
+          try {
+            await amicClient.setApprovedNote(actor: actorTarget, note: trimmed);
+          } on AmicApiException catch (e) {
+            if (e.statusCode == 404 && trimmed.isNotEmpty) {
+              await amicClient.approveSuggestion(actorTarget);
+              await amicClient.setApprovedNote(
+                actor: actorTarget,
+                note: trimmed,
+              );
+            } else {
+              rethrow;
+            }
+          }
+          if (mounted) {
+            setState(() {
+              _notesByAccountId[account.id] = _ServerUserNote(
+                account: account,
+                note: trimmed,
+                amicActor: actorTarget,
+              );
+            });
+          }
+        } finally {
+          amicClient.close();
+        }
+        return;
+      }
+
+      // Mastodon server
+      final client = _createMastodonClientFor(account);
+      try {
+        var remoteId = _notesByAccountId[account.id]?.remoteAccountId;
+        if (remoteId == null || remoteId.isEmpty) {
+          if (_effectiveViewer?.id == account.id &&
+              _displayAccount.id.trim().isNotEmpty) {
+            remoteId = _displayAccount.id.trim();
+          } else {
+            final handle = _canonicalHandle;
+            try {
+              final found = await client.lookupAccount(handle);
+              remoteId = found.account.id.trim();
+            } catch (_) {
+              final search = await client.search(
+                _canonicalDisplayHandle,
+                type: 'accounts',
+                resolve: true,
+                limit: 1,
+              );
+              if (search.accounts.isNotEmpty) {
+                remoteId = search.accounts.first.id.trim();
+              }
+            }
+          }
+        }
+        if (remoteId == null || remoteId.isEmpty) {
+          throw StateError(
+            'Could not resolve $_canonicalDisplayHandle on ${account.host}',
+          );
+        }
+        final updatedRel = await client.setAccountNote(remoteId, trimmed);
+        if (mounted) {
+          setState(() {
+            if (_effectiveViewer?.id == account.id) {
+              _relationship = updatedRel;
+            }
+            _notesByAccountId[account.id] = _ServerUserNote(
+              account: account,
+              note: updatedRel.note.trim(),
+              remoteAccountId: remoteId,
+            );
+          });
+        }
+      } finally {
+        client.close();
+      }
+    } finally {
+      if (mounted) setState(() => _savingNote = false);
+    }
+  }
+
+  Future<void> _openNoteEditor({Account? initialAccount}) async {
+    final eligible = _noteEligibleAccounts;
+    if (eligible.isEmpty || _savingNote) return;
+
+    final l10n = AppLocalizations.of(context);
+    final selectedAccount =
+        initialAccount ??
+        eligible.firstWhere(
+          (a) => a.id == _effectiveViewer?.id,
+          orElse: () => eligible.first,
+        );
+
+    final existingNotes = <String, String>{
+      for (final a in eligible) a.id: _notesByAccountId[a.id]?.note ?? '',
+    };
+
+    final result = await showDialog<({Account account, String note})>(
+      context: context,
+      builder: (_) => _NoteEditorDialog(
+        handle: _canonicalDisplayHandle,
+        accounts: eligible,
+        initialAccount: selectedAccount,
+        existingNotes: existingNotes,
+      ),
+    );
+
+    if (result == null || !mounted) return;
+    try {
+      await _saveNoteForAccount(result.account, result.note);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.noteSaved)),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Action failed: $e')),
+        );
+      }
     }
   }
 
@@ -397,6 +751,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           viewerAccount: _effectiveViewer,
           initialAccount: acct,
           clientFactory: widget.clientFactory,
+          amicClientFactory: widget.amicClientFactory,
         ),
       ),
     );
@@ -773,10 +1128,198 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                 ],
+                if (_noteEligibleAccounts.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  _buildNotesSection(context, palette: palette),
+                ],
               ],
             ),
           ),
           const Divider(height: 1),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNotesSection(
+    BuildContext context, {
+    required MammothPalette palette,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final eligible = _noteEligibleAccounts;
+    final nonEmptyNotes = <_ServerUserNote>[];
+    for (final account in eligible) {
+      final entry = _notesByAccountId[account.id];
+      if (entry != null && entry.note.trim().isNotEmpty) {
+        nonEmptyNotes.add(entry);
+      }
+    }
+
+    if (nonEmptyNotes.isEmpty) {
+      return Row(
+        children: [
+          OutlinedButton.icon(
+            key: const Key('profile_add_note_button'),
+            onPressed: _savingNote ? null : () => _openNoteEditor(),
+            icon: const Icon(Icons.note_add_outlined, size: 16),
+            label: Text(l10n.addNote),
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          if (_loadingNotes) ...[
+            const SizedBox(width: 10),
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 1.8),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return Container(
+      key: const Key('profile_notes_section'),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 6, 6),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.sticky_note_2_outlined,
+                  size: 15,
+                  color: palette.accent,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  l10n.userNotes,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                if (_loadingNotes) ...[
+                  const SizedBox(width: 8),
+                  const SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(strokeWidth: 1.6),
+                  ),
+                ],
+                const Spacer(),
+                TextButton.icon(
+                  key: const Key('profile_add_note_button'),
+                  onPressed: _savingNote ? null : () => _openNoteEditor(),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: Text(
+                    l10n.addNote,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (var i = 0; i < nonEmptyNotes.length; i++) ...[
+            Divider(height: 1, color: palette.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 6, 9),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: Color(
+                                  nonEmptyNotes[i].account.ribbonColorValue,
+                                ),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                nonEmptyNotes[i].account.fullHandle,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ),
+                            if (nonEmptyNotes[i].account.kind ==
+                                ServerKind.amic) ...[
+                              const SizedBox(width: 6),
+                              _Badge(label: 'Amic', palette: palette),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          nonEmptyNotes[i].note,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.35,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: Key(
+                      'profile_edit_note_${nonEmptyNotes[i].account.id}',
+                    ),
+                    tooltip: l10n.editNote,
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      size: 16,
+                      color: palette.textSecondary,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 30,
+                      minHeight: 30,
+                    ),
+                    onPressed: _savingNote
+                        ? null
+                        : () => _openNoteEditor(
+                            initialAccount: nonEmptyNotes[i].account,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -993,6 +1536,166 @@ class _ProfileStatusTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _NoteEditorDialog extends StatefulWidget {
+  const _NoteEditorDialog({
+    required this.handle,
+    required this.accounts,
+    required this.initialAccount,
+    required this.existingNotes,
+  });
+
+  final String handle;
+  final List<Account> accounts;
+  final Account initialAccount;
+  final Map<String, String> existingNotes;
+
+  @override
+  State<_NoteEditorDialog> createState() => _NoteEditorDialogState();
+}
+
+class _NoteEditorDialogState extends State<_NoteEditorDialog> {
+  late Account _selectedAccount;
+  late final Map<String, String> _drafts;
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedAccount = widget.initialAccount;
+    _drafts = Map<String, String>.from(widget.existingNotes);
+    _controller = TextEditingController(
+      text: _drafts[_selectedAccount.id] ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = MammothPalette.of(context);
+    final existingNote = widget.existingNotes[_selectedAccount.id] ?? '';
+
+    return AlertDialog(
+      title: Text(l10n.noteForUser(widget.handle)),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.accounts.length > 1) ...[
+              Text(
+                l10n.server,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final acc in widget.accounts)
+                    ChoiceChip(
+                      key: Key('note_server_chip_${acc.id}'),
+                      selected: acc.id == _selectedAccount.id,
+                      showCheckmark: false,
+                      avatar: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: Color(acc.ribbonColorValue),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      label: Text(
+                        acc.kind == ServerKind.amic
+                            ? 'Amic (${acc.host})'
+                            : acc.host,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onSelected: (_) {
+                        _drafts[_selectedAccount.id] = _controller.text;
+                        setState(() {
+                          _selectedAccount = acc;
+                          _controller.text = _drafts[acc.id] ?? '';
+                          _controller.selection = TextSelection.collapsed(
+                            offset: _controller.text.length,
+                          );
+                        });
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ] else ...[
+              Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: Color(_selectedAccount.ribbonColorValue),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _selectedAccount.kind == ServerKind.amic
+                        ? 'Amic · ${_selectedAccount.host}'
+                        : _selectedAccount.fullHandle,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            TextField(
+              key: const Key('profile_note_input'),
+              controller: _controller,
+              autofocus: true,
+              minLines: 2,
+              maxLines: 5,
+              decoration: InputDecoration(hintText: l10n.noteHint),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        if (existingNote.isNotEmpty)
+          TextButton(
+            key: const Key('profile_note_clear_button'),
+            onPressed: () => Navigator.of(
+              context,
+            ).pop((account: _selectedAccount, note: '')),
+            child: Text(l10n.clear),
+          ),
+        FilledButton(
+          key: const Key('profile_note_save_button'),
+          onPressed: () => Navigator.of(
+            context,
+          ).pop((account: _selectedAccount, note: _controller.text)),
+          child: Text(l10n.save),
+        ),
+      ],
     );
   }
 }

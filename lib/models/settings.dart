@@ -43,6 +43,22 @@ const List<AccentColorOption> kAccentColorOptions = [
   AccentColorOption(name: 'Slate', argb: 0xFF8E9AAB),
 ];
 
+/// Supported Mastodon post visibility values.
+const List<String> kValidPostVisibilities = [
+  'public',
+  'unlisted',
+  'private',
+  'direct',
+];
+
+/// Normalizes a visibility string to a valid Mastodon visibility value.
+String normalizePostVisibility(String? value) {
+  if (value != null && kValidPostVisibilities.contains(value)) {
+    return value;
+  }
+  return 'public';
+}
+
 /// Intentionally spartan application settings.
 class SpartanSettings {
   const SpartanSettings({
@@ -55,6 +71,7 @@ class SpartanSettings {
     this.translationTargetLanguage = 'en',
     this.localTranslationEndpoint = 'http://127.0.0.1:5000',
     this.interfaceLanguage = '',
+    this.lastPostVisibility = 'public',
   });
 
   /// Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, ...)
@@ -85,6 +102,9 @@ class SpartanSettings {
   /// Preferred UI language code (`''` = system default, or `en`, `ru`, `de`, `es`, `ca`).
   final String interfaceLanguage;
 
+  /// Last selected post visibility (`public`, `unlisted`, `private`, or `direct`).
+  final String lastPostVisibility;
+
   SpartanSettings copyWith({
     bool? sanitizeLinks,
     bool? stripExif,
@@ -95,6 +115,7 @@ class SpartanSettings {
     String? translationTargetLanguage,
     String? localTranslationEndpoint,
     String? interfaceLanguage,
+    String? lastPostVisibility,
   }) {
     return SpartanSettings(
       sanitizeLinks: sanitizeLinks ?? this.sanitizeLinks,
@@ -108,6 +129,9 @@ class SpartanSettings {
       localTranslationEndpoint:
           localTranslationEndpoint ?? this.localTranslationEndpoint,
       interfaceLanguage: interfaceLanguage ?? this.interfaceLanguage,
+      lastPostVisibility: lastPostVisibility != null
+          ? normalizePostVisibility(lastPostVisibility)
+          : this.lastPostVisibility,
     );
   }
 
@@ -121,6 +145,7 @@ class SpartanSettings {
     'translationTargetLanguage': translationTargetLanguage,
     'localTranslationEndpoint': localTranslationEndpoint,
     'interfaceLanguage': interfaceLanguage,
+    'lastPostVisibility': lastPostVisibility,
   };
 
   factory SpartanSettings.fromJson(Map<String, dynamic> json) {
@@ -147,6 +172,9 @@ class SpartanSettings {
           json['localTranslationEndpoint'] as String? ??
           'http://127.0.0.1:5000',
       interfaceLanguage: json['interfaceLanguage'] as String? ?? '',
+      lastPostVisibility: normalizePostVisibility(
+        json['lastPostVisibility'] as String?,
+      ),
     );
   }
 }

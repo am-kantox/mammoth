@@ -197,6 +197,25 @@ class AppLocalizations {
   String get media => _t('media');
   String get followers => _t('followers');
   String get noPostsToShow => _t('noPostsToShow');
+  String get userNotes => _t('userNotes');
+  String get addNote => _t('addNote');
+  String get editNote => _t('editNote');
+  String noteForUser(String handle) => _fmt('noteForUser', {'handle': handle});
+  String get noteHint => _t('noteHint');
+  String get save => _t('save');
+  String get clear => _t('clear');
+  String get server => _t('server');
+  String get noteSaved => _t('noteSaved');
+
+  // Compose visibility
+  String get visibilityPublic => _t('visibilityPublic');
+  String get visibilityPublicDesc => _t('visibilityPublicDesc');
+  String get visibilityUnlisted => _t('visibilityUnlisted');
+  String get visibilityUnlistedDesc => _t('visibilityUnlistedDesc');
+  String get visibilityFollowers => _t('visibilityFollowers');
+  String get visibilityFollowersDesc => _t('visibilityFollowersDesc');
+  String get visibilityDirect => _t('visibilityDirect');
+  String get visibilityDirectDesc => _t('visibilityDirectDesc');
 
   // Accounts sheet
   String get addAccount => _t('addAccount');
@@ -378,6 +397,23 @@ const Map<String, Map<String, String>> _strings = {
     'media': 'Media',
     'followers': 'Followers',
     'noPostsToShow': 'No posts to show.',
+    'userNotes': 'Notes',
+    'addNote': 'Add note',
+    'editNote': 'Edit note',
+    'noteForUser': 'Note for {handle}',
+    'noteHint': 'Personal note about this user…',
+    'save': 'Save',
+    'clear': 'Clear',
+    'server': 'Server',
+    'noteSaved': 'Note saved',
+    'visibilityPublic': 'Public',
+    'visibilityPublicDesc': 'Visible to everyone & public timelines',
+    'visibilityUnlisted': 'Unlisted',
+    'visibilityUnlistedDesc': 'Public, hidden from discovery feeds',
+    'visibilityFollowers': 'Followers',
+    'visibilityFollowersDesc': 'Visible to your followers only',
+    'visibilityDirect': 'Direct',
+    'visibilityDirectDesc': 'Mentioned people only',
     'addAccount': 'Add account',
     'removeAccount': 'Remove account',
     'showInMainFeed': 'Show in main feed',
@@ -516,6 +552,23 @@ const Map<String, Map<String, String>> _strings = {
     'media': 'Медиа',
     'followers': 'Подписчики',
     'noPostsToShow': 'Нет постов для отображения.',
+    'userNotes': 'Заметки',
+    'addNote': 'Добавить заметку',
+    'editNote': 'Изменить заметку',
+    'noteForUser': 'Заметка о {handle}',
+    'noteHint': 'Личная заметка об этом пользователе…',
+    'save': 'Сохранить',
+    'clear': 'Очистить',
+    'server': 'Сервер',
+    'noteSaved': 'Заметка сохранена',
+    'visibilityPublic': 'Публичный',
+    'visibilityPublicDesc': 'Виден всем и в публичных лентах',
+    'visibilityUnlisted': 'Скрытый из лент',
+    'visibilityUnlistedDesc': 'Публичный, но не попадает в общие ленты',
+    'visibilityFollowers': 'Подписчикам',
+    'visibilityFollowersDesc': 'Виден только вашим подписчикам',
+    'visibilityDirect': 'Личный',
+    'visibilityDirectDesc': 'Только упомянутым пользователям',
     'addAccount': 'Добавить аккаунт',
     'removeAccount': 'Удалить аккаунт',
     'showInMainFeed': 'Показывать в общей ленте',
@@ -655,6 +708,23 @@ const Map<String, Map<String, String>> _strings = {
     'media': 'Medien',
     'followers': 'Follower',
     'noPostsToShow': 'Keine Beiträge vorhanden.',
+    'userNotes': 'Notizen',
+    'addNote': 'Notiz hinzufügen',
+    'editNote': 'Notiz bearbeiten',
+    'noteForUser': 'Notiz für {handle}',
+    'noteHint': 'Persönliche Notiz zu diesem Nutzer…',
+    'save': 'Speichern',
+    'clear': 'Leeren',
+    'server': 'Server',
+    'noteSaved': 'Notiz gespeichert',
+    'visibilityPublic': 'Öffentlich',
+    'visibilityPublicDesc': 'Für alle und in öffentlichen Timelines sichtbar',
+    'visibilityUnlisted': 'Nicht gelistet',
+    'visibilityUnlistedDesc': 'Öffentlich, aber nicht in Entdecken-Feeds',
+    'visibilityFollowers': 'Follower',
+    'visibilityFollowersDesc': 'Nur für deine Follower sichtbar',
+    'visibilityDirect': 'Direkt',
+    'visibilityDirectDesc': 'Nur für erwähnte Personen',
     'addAccount': 'Konto hinzufügen',
     'removeAccount': 'Konto entfernen',
     'showInMainFeed': 'Im Hauptfeed anzeigen',
@@ -793,6 +863,23 @@ const Map<String, Map<String, String>> _strings = {
     'media': 'Multimedia',
     'followers': 'Seguidores',
     'noPostsToShow': 'No hay publicaciones para mostrar.',
+    'userNotes': 'Notas',
+    'addNote': 'Añadir nota',
+    'editNote': 'Editar nota',
+    'noteForUser': 'Nota para {handle}',
+    'noteHint': 'Nota personal sobre este usuario…',
+    'save': 'Guardar',
+    'clear': 'Borrar',
+    'server': 'Servidor',
+    'noteSaved': 'Nota guardada',
+    'visibilityPublic': 'Público',
+    'visibilityPublicDesc': 'Visible para todos y en líneas públicas',
+    'visibilityUnlisted': 'Sin listar',
+    'visibilityUnlistedDesc': 'Público, oculto en exploración',
+    'visibilityFollowers': 'Seguidores',
+    'visibilityFollowersDesc': 'Solo visible para tus seguidores',
+    'visibilityDirect': 'Directo',
+    'visibilityDirectDesc': 'Solo personas mencionadas',
     'addAccount': 'Añadir cuenta',
     'removeAccount': 'Eliminar cuenta',
     'showInMainFeed': 'Mostrar en la cronología principal',
@@ -931,6 +1018,23 @@ const Map<String, Map<String, String>> _strings = {
     'media': 'Mèdia',
     'followers': 'Seguidors',
     'noPostsToShow': 'No hi ha publicacions per mostrar.',
+    'userNotes': 'Notes',
+    'addNote': 'Afegeix una nota',
+    'editNote': 'Edita la nota',
+    'noteForUser': 'Nota per a {handle}',
+    'noteHint': 'Nota personal sobre aquest usuari…',
+    'save': 'Desa',
+    'clear': 'Esborra',
+    'server': 'Servidor',
+    'noteSaved': 'Nota desada',
+    'visibilityPublic': 'Públic',
+    'visibilityPublicDesc': 'Visible per a tothom i a les línies públiques',
+    'visibilityUnlisted': 'No llistat',
+    'visibilityUnlistedDesc': 'Públic, amagat de les línies d’exploració',
+    'visibilityFollowers': 'Seguidors',
+    'visibilityFollowersDesc': 'Només visible per als teus seguidors',
+    'visibilityDirect': 'Directe',
+    'visibilityDirectDesc': 'Només persones mencionades',
     'addAccount': 'Afegeix un compte',
     'removeAccount': 'Elimina el compte',
     'showInMainFeed': 'Mostra a la línia principal',

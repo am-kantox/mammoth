@@ -504,6 +504,22 @@ class MastodonClient {
     );
   }
 
+  /// Sets or clears the private personal note for [accountId]
+  /// (`POST /api/v1/accounts/:id/note`).
+  Future<AccountRelationship> setAccountNote(
+    String accountId,
+    String comment,
+  ) async {
+    final resp = await _http.post(
+      _uri('/api/v1/accounts/$accountId/note'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({'comment': comment}),
+    );
+    return AccountRelationship.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
   /// Translates a status using the instance's `/api/v1/statuses/:id/translate`
   /// endpoint (Mastodon 4.0+).
   Future<
