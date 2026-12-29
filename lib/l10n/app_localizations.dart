@@ -279,6 +279,8 @@ class AppLocalizations {
       _fmt('checkForUpdatesSubtitle', {'version': version});
   String get quitMammoth => _t('quitMammoth');
   String get quitMammothSubtitle => _t('quitMammothSubtitle');
+  String get editPost => _t('editPost');
+  String get editedLabel => _t('editedLabel');
   String upToDateMessage(String version) =>
       _fmt('upToDateMessage', {'version': version});
 
@@ -506,6 +508,8 @@ const Map<String, Map<String, String>> _strings = {
     'quitMammoth': 'Quit Mammoth',
     'quitMammothSubtitle':
         'Close the app completely instead of hiding it in the system tray',
+    'editPost': 'Edit post',
+    'editedLabel': 'edited',
     'upToDateMessage': 'Mammoth v{version} is up to date.',
     'updateAvailable': 'Update available: {tag}',
     'currentVersionArrow': 'Current version: v{current} → {tag}',
@@ -694,6 +698,8 @@ const Map<String, Map<String, String>> _strings = {
     'quitMammoth': 'Выйти из Mammoth',
     'quitMammothSubtitle':
         'Полностью закрыть приложение вместо сворачивания в системный трей',
+    'editPost': 'Редактировать',
+    'editedLabel': 'изменено',
     'upToDateMessage': 'Установлена актуальная версия Mammoth v{version}.',
     'updateAvailable': 'Доступно обновление: {tag}',
     'currentVersionArrow': 'Текущая версия: v{current} → {tag}',
@@ -887,6 +893,8 @@ const Map<String, Map<String, String>> _strings = {
     'quitMammoth': 'Mammoth beenden',
     'quitMammothSubtitle':
         'App vollständig beenden statt im System-Tray auszublenden',
+    'editPost': 'Beitrag bearbeiten',
+    'editedLabel': 'bearbeitet',
     'upToDateMessage': 'Mammoth v{version} ist auf dem neuesten Stand.',
     'updateAvailable': 'Update verfügbar: {tag}',
     'currentVersionArrow': 'Aktuelle Version: v{current} → {tag}',
@@ -1076,6 +1084,8 @@ const Map<String, Map<String, String>> _strings = {
         'Mammoth v{version} · comprueba GitHub Releases a diario',
     'quitMammoth': 'Salir de Mammoth',
     'quitMammothSubtitle': 'Cerrar la aplicación por completo en lugar de ocultarla en la bandeja del sistema',
+    'editPost': 'Editar publicación',
+    'editedLabel': 'editado',
     'upToDateMessage': 'Mammoth v{version} está actualizado.',
     'updateAvailable': 'Actualización disponible: {tag}',
     'currentVersionArrow': 'Versión actual: v{current} → {tag}',
@@ -1266,6 +1276,8 @@ const Map<String, Map<String, String>> _strings = {
         'Mammoth v{version} · comprova GitHub Releases diàriament',
     'quitMammoth': 'Surt de Mammoth',
     'quitMammothSubtitle': 'Tanca l’aplicació completament en lloc d’amagar-la a la safata del sistema',
+    'editPost': 'Edita la publicació',
+    'editedLabel': 'editat',
     'upToDateMessage': 'Mammoth v{version} està actualitzat.',
     'updateAvailable': 'Actualització disponible: {tag}',
     'currentVersionArrow': 'Versió actual: v{current} → {tag}',

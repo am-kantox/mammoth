@@ -235,6 +235,7 @@ class Status {
     required this.account,
     required this.contentHtml,
     required this.createdAt,
+    this.editedAt,
     this.spoilerText = '',
     this.inReplyToId,
     this.inReplyToAccountId,
@@ -267,6 +268,7 @@ class Status {
   final StatusAccount account;
   final String contentHtml;
   final DateTime createdAt;
+  final DateTime? editedAt;
   final String spoilerText;
   final String? inReplyToId;
   final String? inReplyToAccountId;
@@ -309,6 +311,10 @@ class Status {
   }
 
   Status copyWith({
+    String? contentHtml,
+    DateTime? editedAt,
+    String? spoilerText,
+    List<MediaAttachment>? mediaAttachments,
     int? repliesCount,
     int? reblogsCount,
     int? favouritesCount,
@@ -323,9 +329,10 @@ class Status {
       uri: uri,
       url: url,
       account: account,
-      contentHtml: contentHtml,
+      contentHtml: contentHtml ?? this.contentHtml,
       createdAt: createdAt,
-      spoilerText: spoilerText,
+      editedAt: editedAt ?? this.editedAt,
+      spoilerText: spoilerText ?? this.spoilerText,
       inReplyToId: inReplyToId,
       inReplyToAccountId: inReplyToAccountId,
       repliesCount: repliesCount ?? this.repliesCount,
@@ -336,7 +343,7 @@ class Status {
       bookmarked: bookmarked ?? this.bookmarked,
       visibility: visibility,
       language: language,
-      mediaAttachments: mediaAttachments,
+      mediaAttachments: mediaAttachments ?? this.mediaAttachments,
       card: card,
       rebloggedBy: rebloggedBy,
       filtered: filtered,
@@ -370,6 +377,7 @@ class Status {
         account: inner.account,
         contentHtml: inner.contentHtml,
         createdAt: inner.createdAt,
+        editedAt: inner.editedAt,
         spoilerText: inner.spoilerText,
         inReplyToId: inner.inReplyToId,
         inReplyToAccountId: inner.inReplyToAccountId,
@@ -406,6 +414,9 @@ class Status {
       createdAt:
           DateTime.tryParse(json['created_at'] as String? ?? '') ??
           DateTime.now().toUtc(),
+      editedAt: json['edited_at'] is String
+          ? DateTime.tryParse(json['edited_at'] as String)
+          : null,
       spoilerText: json['spoiler_text'] as String? ?? '',
       inReplyToId: json['in_reply_to_id']?.toString(),
       inReplyToAccountId: json['in_reply_to_account_id']?.toString(),
@@ -422,6 +433,27 @@ class Status {
           ? PreviewCard.fromMastodonJson(cardJson)
           : null,
       filtered: outerFiltered,
+    );
+  }
+}
+
+/// Raw editable source of a Mastodon status (`GET /api/v1/statuses/:id/source`).
+class StatusSource {
+  const StatusSource({
+    required this.id,
+    required this.text,
+    this.spoilerText = '',
+  });
+
+  final String id;
+  final String text;
+  final String spoilerText;
+
+  factory StatusSource.fromMastodonJson(Map<String, dynamic> json) {
+    return StatusSource(
+      id: '${json['id'] ?? ''}',
+      text: json['text'] as String? ?? '',
+      spoilerText: json['spoiler_text'] as String? ?? '',
     );
   }
 }

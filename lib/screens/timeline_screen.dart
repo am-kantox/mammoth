@@ -814,6 +814,22 @@ class TimelineScreenState extends State<TimelineScreen>
     });
   }
 
+  Future<void> _editStatus(Account account, Status status) async {
+    if (!account.ownsStatus(status)) return;
+    final updated = await Navigator.of(context).push<Status>(
+      MaterialPageRoute(
+        builder: (_) => ComposeScreen(
+          appState: widget.appState,
+          account: account,
+          editStatus: status,
+        ),
+      ),
+    );
+    if (updated != null && mounted) {
+      _updateStatusForAccount(account, updated);
+    }
+  }
+
   Future<void> _toggleFavourite(Account account, Status status) async {
     if (account.isReadOnly || account.kind != ServerKind.mastodon) return;
     final client = widget.appState.createMastodonClientFor(account);
@@ -1046,6 +1062,11 @@ class TimelineScreenState extends State<TimelineScreen>
           onBookmark: (status) {
             _readTracker.markGroupRead(group);
             _toggleBookmark(owner, status);
+          },
+          canEdit: owner.ownsStatus,
+          onEdit: (status) {
+            _readTracker.markGroupRead(group);
+            _editStatus(owner, status);
           },
           onShare: _shareStatus,
           onTranslate: (status) => _translateStatus(owner, status),

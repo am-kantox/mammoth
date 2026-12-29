@@ -27,6 +27,8 @@ class FeedThreadCard extends StatefulWidget {
     this.onBoost,
     this.onFavourite,
     this.onBookmark,
+    this.canEdit,
+    this.onEdit,
     this.onShare,
     this.onTranslate,
     this.onTranslatePickLanguage,
@@ -46,6 +48,8 @@ class FeedThreadCard extends StatefulWidget {
   final void Function(Status status)? onBoost;
   final void Function(Status status)? onFavourite;
   final void Function(Status status)? onBookmark;
+  final bool Function(Status status)? canEdit;
+  final void Function(Status status)? onEdit;
   final void Function(Status status)? onShare;
   final void Function(Status status)? onTranslate;
   final void Function(Status status)? onTranslatePickLanguage;
@@ -153,6 +157,11 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
               onBookmark: widget.onBookmark == null
                   ? null
                   : () => widget.onBookmark!(visible.node.status),
+              onEdit:
+                  widget.onEdit != null &&
+                      (widget.canEdit?.call(visible.node.status) ?? true)
+                  ? () => widget.onEdit!(visible.node.status)
+                  : null,
               onShare: widget.onShare == null
                   ? null
                   : () => widget.onShare!(visible.node.status),
@@ -322,6 +331,7 @@ class _FeedNodeRow extends StatelessWidget {
     this.onBoost,
     this.onFavourite,
     this.onBookmark,
+    this.onEdit,
     this.onShare,
     this.onTranslate,
     this.onTranslatePickLanguage,
@@ -340,6 +350,7 @@ class _FeedNodeRow extends StatelessWidget {
   final VoidCallback? onBoost;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
+  final VoidCallback? onEdit;
   final VoidCallback? onShare;
   final VoidCallback? onTranslate;
   final VoidCallback? onTranslatePickLanguage;
@@ -490,7 +501,7 @@ class _FeedNodeRow extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           Text(
-                            '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
+                            '${status.account.handle} · ${formatRelativeTime(status.createdAt)}${status.editedAt != null ? ' · ${AppLocalizations.of(context).editedLabel}' : ''}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -520,6 +531,7 @@ class _FeedNodeRow extends StatelessWidget {
               onBoost: onBoost,
               onFavourite: onFavourite,
               onBookmark: onBookmark,
+              onEdit: onEdit,
               onTranslate: onTranslate,
               onTranslatePickLanguage: onTranslatePickLanguage,
               isTranslated:

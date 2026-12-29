@@ -222,6 +222,25 @@ class _ThreadScreenState extends State<ThreadScreen> {
     );
   }
 
+  Future<void> _openEdit(Status target) async {
+    final account = _effectiveAccount;
+    if (widget.isSample || account == null || !account.ownsStatus(target)) {
+      return;
+    }
+    final updated = await Navigator.of(context).push<Status>(
+      MaterialPageRoute(
+        builder: (_) => ComposeScreen(
+          appState: widget.appState,
+          account: account,
+          editStatus: target,
+        ),
+      ),
+    );
+    if (updated != null && mounted) {
+      _replaceStatusInMemory(updated);
+    }
+  }
+
   Future<void> _openReply(Status target) async {
     final posted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -286,6 +305,10 @@ class _ThreadScreenState extends State<ThreadScreen> {
                   onBoost: _toggleBoost,
                   onFavourite: _toggleFavourite,
                   onBookmark: _toggleBookmark,
+                  canEdit: widget.isSample || active == null
+                      ? (_) => false
+                      : active.ownsStatus,
+                  onEdit: widget.isSample ? null : _openEdit,
                   onShare: _shareStatus,
                   onTranslate: (status) => _translateStatus(status),
                   onTranslatePickLanguage: (status) =>

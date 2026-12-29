@@ -372,6 +372,44 @@ class MastodonClient {
     );
   }
 
+  /// Fetches the raw editable source text and content warning of a status
+  /// (`GET /api/v1/statuses/:id/source`).
+  Future<StatusSource> fetchStatusSource(String statusId) async {
+    final resp = await _http.get(
+      _uri('/api/v1/statuses/$statusId/source'),
+      headers: _headers(),
+    );
+    return StatusSource.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  /// Edits an existing Mastodon status (`PUT /api/v1/statuses/:id`),
+  /// sanitizing outgoing links when [sanitizeLinks] is true.
+  Future<Status> editStatus({
+    required String statusId,
+    required String text,
+    required bool sanitizeLinks,
+    String? spoilerText,
+    List<String> mediaIds = const [],
+  }) async {
+    final effectiveText = sanitizeLinks
+        ? LinkSanitizer.sanitizeText(text)
+        : text;
+    final resp = await _http.put(
+      _uri('/api/v1/statuses/$statusId'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({
+        'status': effectiveText,
+        'spoiler_text': spoilerText?.trim() ?? '',
+        'media_ids': mediaIds,
+      }),
+    );
+    return Status.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
   Future<Status> toggleFavourite(Status status) async {
     final action = status.favourited ? 'unfavourite' : 'favourite';
     final resp = await _http.post(

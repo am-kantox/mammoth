@@ -1,3 +1,5 @@
+import 'status.dart';
+
 enum ServerKind { mastodon, amic }
 
 class PresetInstance {
@@ -110,6 +112,25 @@ class Account {
 
   /// Best ActivityPub handle or URI to query Amic discovery with.
   String get amicIdentity => actorId.isNotEmpty ? actorId : fullHandle;
+
+  /// Returns true if [status] was authored by this signed-in Mastodon account
+  /// (and can therefore be edited via `PUT /api/v1/statuses/:id`).
+  bool ownsStatus(Status status) {
+    if (kind != ServerKind.mastodon || isReadOnly) return false;
+    final myCanonical = fullHandle
+        .toLowerCase()
+        .replaceFirst(RegExp(r'^@'), '')
+        .trim();
+    final rawAcct = status.account.acct
+        .toLowerCase()
+        .replaceFirst(RegExp(r'^@'), '')
+        .trim();
+    if (rawAcct.isEmpty) return false;
+    final statusCanonical = rawAcct.contains('@')
+        ? rawAcct
+        : '$rawAcct@${host.toLowerCase()}';
+    return statusCanonical == myCanonical;
+  }
 
   /// Deterministic ARGB ribbon color for distinguishing accounts in the unified feed.
   int get ribbonColorValue {

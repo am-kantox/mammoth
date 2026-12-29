@@ -815,6 +815,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
+  Future<void> _editStatus(Status status) async {
+    final viewer = _effectiveViewer;
+    if (viewer == null || !viewer.ownsStatus(status)) return;
+    final updated = await Navigator.of(context).push<Status>(
+      MaterialPageRoute(
+        builder: (_) => ComposeScreen(
+          appState: widget.appState,
+          account: viewer,
+          editStatus: status,
+        ),
+      ),
+    );
+    if (updated != null && mounted) {
+      _replaceStatus(updated);
+    }
+  }
+
   Future<void> _toggleFavourite(Status status) async {
     final viewer = _effectiveViewer;
     if (viewer == null || viewer.isReadOnly) return;
@@ -1062,6 +1079,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         onBoost: () => _toggleBoost(status),
                         onFavourite: () => _toggleFavourite(status),
                         onBookmark: () => _toggleBookmark(status),
+                        onEdit: viewer != null && viewer.ownsStatus(status)
+                            ? () => _editStatus(status)
+                            : null,
                         onShare: () => _shareStatus(status),
                         onTranslate: () => _translateStatus(status),
                         onTranslatePickLanguage: () =>
@@ -1885,6 +1905,7 @@ class _ProfileStatusTile extends StatelessWidget {
     this.onBoost,
     this.onFavourite,
     this.onBookmark,
+    this.onEdit,
     this.onShare,
     this.onTranslate,
     this.onTranslatePickLanguage,
@@ -1900,6 +1921,7 @@ class _ProfileStatusTile extends StatelessWidget {
   final VoidCallback? onBoost;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
+  final VoidCallback? onEdit;
   final VoidCallback? onShare;
   final VoidCallback? onTranslate;
   final VoidCallback? onTranslatePickLanguage;
@@ -1961,7 +1983,7 @@ class _ProfileStatusTile extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
+                          '${status.account.handle} · ${formatRelativeTime(status.createdAt)}${status.editedAt != null ? ' · ${AppLocalizations.of(context).editedLabel}' : ''}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1990,6 +2012,7 @@ class _ProfileStatusTile extends StatelessWidget {
               onBoost: onBoost,
               onFavourite: onFavourite,
               onBookmark: onBookmark,
+              onEdit: onEdit,
               onTranslate: onTranslate,
               onTranslatePickLanguage: onTranslatePickLanguage,
               isTranslated:

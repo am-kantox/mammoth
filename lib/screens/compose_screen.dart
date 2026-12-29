@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/e2ee_service.dart';
 import '../core/exif_stripper.dart';
+import '../core/html_text_parser.dart';
 import '../core/link_sanitizer.dart';
 import '../l10n/app_localizations.dart';
 import '../models/account.dart';
@@ -38,6 +39,7 @@ class ComposeScreen extends StatefulWidget {
     required this.appState,
     this.account,
     this.replyTo,
+    this.editStatus,
     this.readClipboardImage,
     this.clientFactory,
     this.initialDirectRecipient,
@@ -49,6 +51,10 @@ class ComposeScreen extends StatefulWidget {
   /// Account to publish from (defaults to `appState.activeAccount`).
   final Account? account;
   final Status? replyTo;
+
+  /// When non-null, edits this existing Mastodon status (`PUT /api/v1/statuses/:id`)
+  /// and pops with the updated [Status].
+  final Status? editStatus;
 
   /// Optional override for reading an image from the clipboard (useful in tests).
   final Future<ClipboardImage?> Function()? readClipboardImage;
@@ -70,26 +76,77 @@ class _ComposeScreenState extends State<ComposeScreen> {
   late final TextEditingController _textController;
   final _spoilerController = TextEditingController();
   final List<_PendingPhoto> _photos = [];
+  final List<MediaAttachment> _existingMedia = [];
   late String _visibility;
   bool _showCw = false;
   bool _encryptDirect = false;
   DateTime? _scheduledAt;
+  bool _loadingSource = false;
+  bool _userEditedText = false;
   bool _sending = false;
   String? _error;
+
+  bool get _isEditing => widget.editStatus != null;
 
   @override
   void initState() {
     super.initState();
-    _encryptDirect = widget.initialEncryptDirect;
-    _visibility = (widget.initialDirectRecipient != null || _encryptDirect)
-        ? 'direct'
-        : normalizePostVisibility(widget.appState.settings.lastPostVisibility);
-    final initial = widget.replyTo != null
-        ? '${widget.replyTo!.account.handle} '
-        : (widget.initialDirectRecipient != null
-              ? '${widget.initialDirectRecipient!.startsWith('@') ? widget.initialDirectRecipient! : '@${widget.initialDirectRecipient!}'} '
-              : '');
-    _textController = TextEditingController(text: initial);
+    final edit = widget.editStatus;
+    if (edit != null) {
+      _visibility = normalizePostVisibility(edit.visibility);
+      _showCw = edit.spoilerText.trim().isNotEmpty;
+      _spoilerController.text = edit.spoilerText;
+      _existingMedia.addAll(edit.mediaAttachments);
+      _textController = TextEditingController(
+        text: htmlToPlainText(edit.contentHtml),
+      );
+      _loadEditSource(edit);
+    } else {
+      _encryptDirect = widget.initialEncryptDirect;
+      _visibility = (widget.initialDirectRecipient != null || _encryptDirect)
+          ? 'direct'
+          : normalizePostVisibility(
+              widget.appState.settings.lastPostVisibility,
+            );
+      final initial = widget.replyTo != null
+          ? '${widget.replyTo!.account.handle} '
+          : (widget.initialDirectRecipient != null
+                ? '${widget.initialDirectRecipient!.startsWith('@') ? widget.initialDirectRecipient! : '@${widget.initialDirectRecipient!}'} '
+                : '');
+      _textController = TextEditingController(text: initial);
+    }
+  }
+
+  Future<void> _loadEditSource(Status edit) async {
+    final account = _effectiveAccount;
+    if (account == null ||
+        account.isReadOnly ||
+        account.kind != ServerKind.mastodon) {
+      return;
+    }
+    setState(() => _loadingSource = true);
+    final client = widget.clientFactory != null
+        ? widget.clientFactory!(account)
+        : widget.appState.createMastodonClientFor(account);
+    try {
+      final source = await client.fetchStatusSource(edit.id);
+      if (!mounted || _userEditedText) return;
+      setState(() {
+        if (source.text.isNotEmpty) {
+          _textController.text = source.text;
+          _textController.selection = TextSelection.collapsed(
+            offset: source.text.length,
+          );
+        }
+        _spoilerController.text = source.spoilerText;
+        _showCw = source.spoilerText.trim().isNotEmpty;
+      });
+    } catch (_) {
+      // Keep the HTML-to-plain-text fallback if the server omits /source.
+    } finally {
+      client.close();
+      if (mounted) setState(() => _loadingSource = false);
+    }
   }
 
   void _selectVisibility(String value) {
@@ -275,7 +332,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
             payloadText = '${mentions.join(' ')}\n$envelope';
           }
 
-          final mediaIds = <String>[];
+          final mediaIds = <String>[
+            for (final existing in _existingMedia) existing.id,
+          ];
           for (final photo in _photos) {
             final uploaded = await client.uploadMedia(
               bytes: photo.originalBytes,
@@ -283,6 +342,17 @@ class _ComposeScreenState extends State<ComposeScreen> {
               stripExif: widget.appState.settings.stripExif,
             );
             mediaIds.add(uploaded.id);
+          }
+          if (_isEditing) {
+            final updated = await client.editStatus(
+              statusId: widget.editStatus!.id,
+              text: payloadText,
+              sanitizeLinks: sanitize,
+              spoilerText: _showCw ? _spoilerController.text : '',
+              mediaIds: mediaIds,
+            );
+            if (mounted) Navigator.of(context).pop(updated);
+            return;
           }
           await widget.appState.setLastPostVisibility(_visibility);
           await client.postStatus(
@@ -319,14 +389,17 @@ class _ComposeScreenState extends State<ComposeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.replyTo != null
-              ? 'Reply to ${widget.replyTo!.account.effectiveName}'
-              : (isAmic ? 'New Amic Note' : 'New Post'),
+          _isEditing
+              ? AppLocalizations.of(context).editPost
+              : (widget.replyTo != null
+                    ? 'Reply to ${widget.replyTo!.account.effectiveName}'
+                    : (isAmic ? 'New Amic Note' : 'New Post')),
         ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: FilledButton(
+              key: const Key('compose_submit_button'),
               onPressed: _sending ? null : _publish,
               child: _sending
                   ? const SizedBox(
@@ -334,7 +407,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(_scheduledAt != null ? 'Schedule' : 'Publish'),
+                  : Text(
+                      _isEditing
+                          ? AppLocalizations.of(context).save
+                          : (_scheduledAt != null ? 'Schedule' : 'Publish'),
+                    ),
             ),
           ),
         ],
@@ -342,6 +419,10 @@ class _ComposeScreenState extends State<ComposeScreen> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          if (_loadingSource) ...[
+            const LinearProgressIndicator(minHeight: 2),
+            const SizedBox(height: 10),
+          ],
           if (account != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -357,7 +438,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     ),
                   ),
                   Text(
-                    '${widget.replyTo != null ? "Replying" : "Posting"} as ${account.fullHandle}',
+                    '${_isEditing ? "Editing" : (widget.replyTo != null ? "Replying" : "Posting")} as ${account.fullHandle}',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: MammothPalette.of(context).textSecondary,
@@ -372,16 +453,22 @@ class _ComposeScreenState extends State<ComposeScreen> {
           ],
           if (_showCw && !isAmic) ...[
             TextField(
+              key: const Key('compose_cw_field'),
               controller: _spoilerController,
+              onChanged: (_) => _userEditedText = true,
               decoration: const InputDecoration(labelText: 'Content warning'),
             ),
             const SizedBox(height: 10),
           ],
           TextField(
+            key: const Key('compose_text_field'),
             controller: _textController,
             maxLines: 8,
             minLines: 5,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) {
+              _userEditedText = true;
+              setState(() {});
+            },
             decoration: const InputDecoration(hintText: 'Write your post…'),
           ),
           if (linksWillBeCleaned) ...[
@@ -419,12 +506,22 @@ class _ComposeScreenState extends State<ComposeScreen> {
               ),
             ),
           ],
-          if (_photos.isNotEmpty) ...[
+          if (_existingMedia.isNotEmpty || _photos.isNotEmpty) ...[
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
+                for (var i = 0; i < _existingMedia.length; i++)
+                  Chip(
+                    avatar: const Icon(Icons.image_outlined, size: 16),
+                    label: Text(
+                      _existingMedia[i].description?.trim().isNotEmpty == true
+                          ? _existingMedia[i].description!.trim()
+                          : 'Attachment ${i + 1}',
+                    ),
+                    onDeleted: () => setState(() => _existingMedia.removeAt(i)),
+                  ),
                 for (var i = 0; i < _photos.length; i++)
                   Chip(
                     avatar: const Icon(Icons.image_outlined, size: 16),
@@ -478,18 +575,19 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     color: _showCw ? MammothColors.star : null,
                   ),
                 ),
-                IconButton(
-                  key: const Key('compose_schedule_button'),
-                  tooltip: 'Schedule post',
-                  onPressed: _pickSchedule,
-                  icon: Icon(
-                    Icons.schedule_rounded,
-                    color: _scheduledAt != null
-                        ? MammothPalette.of(context).accent
-                        : null,
+                if (!_isEditing)
+                  IconButton(
+                    key: const Key('compose_schedule_button'),
+                    tooltip: 'Schedule post',
+                    onPressed: _pickSchedule,
+                    icon: Icon(
+                      Icons.schedule_rounded,
+                      color: _scheduledAt != null
+                          ? MammothPalette.of(context).accent
+                          : null,
+                    ),
                   ),
-                ),
-                if (_visibility == 'direct')
+                if (!_isEditing && _visibility == 'direct')
                   IconButton(
                     key: const Key('compose_e2ee_toggle'),
                     tooltip: _encryptDirect
@@ -507,10 +605,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     ),
                   ),
                 const Spacer(),
-                _VisibilityPicker(
-                  value: _visibility,
-                  onSelected: _selectVisibility,
-                ),
+                if (!_isEditing)
+                  _VisibilityPicker(
+                    value: _visibility,
+                    onSelected: _selectVisibility,
+                  ),
               ],
             ),
         ],

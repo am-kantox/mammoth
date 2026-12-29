@@ -29,6 +29,7 @@ class ThreadPostTile extends StatelessWidget {
     this.onBoost,
     this.onFavourite,
     this.onBookmark,
+    this.onEdit,
     this.onShare,
     this.onTranslate,
     this.onTranslatePickLanguage,
@@ -47,6 +48,7 @@ class ThreadPostTile extends StatelessWidget {
   final VoidCallback? onBoost;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
+  final VoidCallback? onEdit;
   final VoidCallback? onShare;
   final VoidCallback? onTranslate;
   final VoidCallback? onTranslatePickLanguage;
@@ -94,6 +96,7 @@ class ThreadPostTile extends StatelessWidget {
                     hasChildren: node.hasChildren,
                     isCollapsed: isCollapsed,
                     onToggleCollapse: onToggleCollapse,
+                    onEdit: onEdit,
                     onShare: onShare,
                     onOpenProfile: onOpenProfile,
                   ),
@@ -112,6 +115,7 @@ class ThreadPostTile extends StatelessWidget {
                     onBoost: onBoost,
                     onFavourite: onFavourite,
                     onBookmark: onBookmark,
+                    onEdit: onEdit,
                     onTranslate: onTranslate,
                     onTranslatePickLanguage: onTranslatePickLanguage,
                     isTranslated:
@@ -230,6 +234,7 @@ class _AuthorHeader extends StatelessWidget {
     required this.hasChildren,
     required this.isCollapsed,
     required this.onToggleCollapse,
+    this.onEdit,
     this.onShare,
     this.onOpenProfile,
   });
@@ -238,6 +243,7 @@ class _AuthorHeader extends StatelessWidget {
   final bool hasChildren;
   final bool isCollapsed;
   final VoidCallback onToggleCollapse;
+  final VoidCallback? onEdit;
   final VoidCallback? onShare;
   final void Function(StatusAccount account)? onOpenProfile;
 
@@ -288,7 +294,7 @@ class _AuthorHeader extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
+                    '${status.account.handle} · ${formatRelativeTime(status.createdAt)}${status.editedAt != null ? ' · ${AppLocalizations.of(context).editedLabel}' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -328,12 +334,15 @@ class _AuthorHeader extends StatelessWidget {
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 28, minHeight: 32),
           onSelected: (value) {
+            if (value == 'edit' && onEdit != null) onEdit!();
             if (value == 'share' && onShare != null) onShare!();
             if (value == 'collapse' && hasChildren) onToggleCollapse();
           },
           itemBuilder: (context) {
             final l10n = AppLocalizations.of(context);
             return [
+              if (onEdit != null)
+                PopupMenuItem(value: 'edit', child: Text(l10n.editPost)),
               if (hasChildren)
                 PopupMenuItem(
                   value: 'collapse',
@@ -403,6 +412,7 @@ class PostActionBar extends StatelessWidget {
     this.onBoost,
     this.onFavourite,
     this.onBookmark,
+    this.onEdit,
     this.onTranslate,
     this.onTranslatePickLanguage,
     this.isTranslated = false,
@@ -414,6 +424,7 @@ class PostActionBar extends StatelessWidget {
   final VoidCallback? onBoost;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
+  final VoidCallback? onEdit;
   final VoidCallback? onTranslate;
   final VoidCallback? onTranslatePickLanguage;
   final bool isTranslated;
@@ -456,6 +467,16 @@ class PostActionBar extends StatelessWidget {
           color: status.bookmarked ? palette.bookmark : palette.textSecondary,
           onTap: onBookmark,
         ),
+        if (onEdit != null)
+          Tooltip(
+            message: AppLocalizations.of(context).editPost,
+            child: _ActionIconButton(
+              key: Key('edit_button_${status.id}'),
+              icon: Icons.edit_outlined,
+              color: palette.textSecondary,
+              onTap: onEdit,
+            ),
+          ),
         if (onTranslate != null || onTranslatePickLanguage != null)
           Tooltip(
             message: AppLocalizations.of(context).translateTooltip,

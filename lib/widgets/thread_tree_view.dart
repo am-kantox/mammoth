@@ -25,6 +25,8 @@ class ThreadTreeView extends StatefulWidget {
     this.onBoost,
     this.onFavourite,
     this.onBookmark,
+    this.canEdit,
+    this.onEdit,
     this.onShare,
     this.onTranslate,
     this.onTranslatePickLanguage,
@@ -43,6 +45,8 @@ class ThreadTreeView extends StatefulWidget {
   final void Function(Status status)? onBoost;
   final void Function(Status status)? onFavourite;
   final void Function(Status status)? onBookmark;
+  final bool Function(Status status)? canEdit;
+  final void Function(Status status)? onEdit;
   final void Function(Status status)? onShare;
   final void Function(Status status)? onTranslate;
   final void Function(Status status)? onTranslatePickLanguage;
@@ -147,6 +151,10 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
             onBookmark: widget.onBookmark == null
                 ? null
                 : () => widget.onBookmark!(focal),
+            onEdit:
+                widget.onEdit != null && (widget.canEdit?.call(focal) ?? true)
+                ? () => widget.onEdit!(focal)
+                : null,
             onShare: widget.onShare == null
                 ? null
                 : () => widget.onShare!(focal),
@@ -187,6 +195,11 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
                 onBookmark: widget.onBookmark == null
                     ? null
                     : () => widget.onBookmark!(node.status),
+                onEdit:
+                    widget.onEdit != null &&
+                        (widget.canEdit?.call(node.status) ?? true)
+                    ? () => widget.onEdit!(node.status)
+                    : null,
                 onShare: widget.onShare == null
                     ? null
                     : () => widget.onShare!(node.status),
@@ -334,6 +347,7 @@ class _FocalPostCard extends StatelessWidget {
     this.onBoost,
     this.onFavourite,
     this.onBookmark,
+    this.onEdit,
     this.onShare,
     this.onTranslate,
     this.onTranslatePickLanguage,
@@ -348,6 +362,7 @@ class _FocalPostCard extends StatelessWidget {
   final VoidCallback? onBoost;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
+  final VoidCallback? onEdit;
   final VoidCallback? onShare;
   final VoidCallback? onTranslate;
   final VoidCallback? onTranslatePickLanguage;
@@ -405,7 +420,7 @@ class _FocalPostCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '${status.account.handle} · ${formatRelativeTime(status.createdAt)}',
+                          '${status.account.handle} · ${formatRelativeTime(status.createdAt)}${status.editedAt != null ? ' · ${AppLocalizations.of(context).editedLabel}' : ''}',
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.textSecondary,
@@ -435,6 +450,7 @@ class _FocalPostCard extends StatelessWidget {
             onBoost: onBoost,
             onFavourite: onFavourite,
             onBookmark: onBookmark,
+            onEdit: onEdit,
             onTranslate: onTranslate,
             onTranslatePickLanguage: onTranslatePickLanguage,
             isTranslated:
