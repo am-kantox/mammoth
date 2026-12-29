@@ -32,6 +32,8 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tabIndex = 0;
+  final GlobalKey<TimelineScreenState> _timelineKey =
+      GlobalKey<TimelineScreenState>();
   late final NotificationStore _notificationStore;
   late final UpdateService _updateService;
   bool _checkingForUpdate = false;
@@ -266,7 +268,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           body: IndexedStack(
             index: _tabIndex,
             children: [
-              TimelineScreen(appState: widget.appState),
+              TimelineScreen(key: _timelineKey, appState: widget.appState),
               NotificationsScreen(
                 appState: widget.appState,
                 store: _notificationStore,
@@ -295,9 +297,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             height: 60,
             labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
             selectedIndex: _tabIndex,
-            onDestinationSelected: (i) => setState(() => _tabIndex = i),
+            onDestinationSelected: (i) {
+              if (i == 0 && _tabIndex == 0) {
+                _timelineKey.currentState?.handleHomeButtonPressed();
+              } else {
+                setState(() => _tabIndex = i);
+              }
+            },
             destinations: [
               NavigationDestination(
+                key: const Key('nav_home'),
                 icon: const Icon(Icons.home_outlined),
                 selectedIcon: const Icon(Icons.home_rounded),
                 label: l10n.tabTimeline,

@@ -142,7 +142,7 @@ class TimelineScreenState extends State<TimelineScreen>
     };
   }
 
-  ({String entryKey, String? statusId, double offsetFromTop})?
+  ({String entryKey, Set<String> statusIds, double offsetFromTop})?
   _captureViewportAnchor() {
     final viewportBox =
         _listViewportKey.currentContext?.findRenderObject() as RenderBox?;
@@ -150,7 +150,7 @@ class TimelineScreenState extends State<TimelineScreen>
     final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
     final viewportBottom = viewportTop + viewportBox.size.height;
 
-    ({String entryKey, String? statusId, double offsetFromTop})? best;
+    ({String entryKey, Set<String> statusIds, double offsetFromTop})? best;
     double? bestTop;
 
     for (final mounted in _mountedEntries.values.toList(growable: false)) {
@@ -166,9 +166,7 @@ class TimelineScreenState extends State<TimelineScreen>
         bestTop = top;
         best = (
           entryKey: mounted.entryKey,
-          statusId: mounted.statusIds.isNotEmpty
-              ? mounted.statusIds.first
-              : null,
+          statusIds: Set<String>.unmodifiable(mounted.statusIds),
           offsetFromTop: top - viewportTop,
         );
       }
@@ -176,31 +174,47 @@ class TimelineScreenState extends State<TimelineScreen>
     return best;
   }
 
-  void _setStatePreservingViewport(
-    VoidCallback fn, {
-    bool preserveAnchor = true,
-  }) {
-    final captured = preserveAnchor && _items.isNotEmpty
-        ? _captureViewportAnchor()
-        : null;
+  /// Resolves [captured] against the current [_items] and [_contextsByKey] so
+  /// we never shift the `center` sliver to a stale or missing key.
+  ({String entryKey, String? statusId})? _resolveAnchorInCurrentEntries(
+    ({String entryKey, Set<String> statusIds, double offsetFromTop}) captured,
+  ) {
+    if (_items.isEmpty) return null;
+    final groups = buildUnifiedFeedThreadGroups(
+      items: _items,
+      contextsByKey: _contextsByKey,
+    );
+    final entries = _readTracker.buildDisplayEntries(groups);
+    if (entries.isEmpty) return null;
 
-    setState(() {
-      fn();
-      if (captured != null) {
-        _anchorEntryKey = captured.entryKey;
-        _anchorStatusId = captured.statusId;
+    for (final e in entries) {
+      final k = _entryKey(e);
+      if (k == captured.entryKey) {
+        return (
+          entryKey: k,
+          statusId: captured.statusIds.isNotEmpty
+              ? captured.statusIds.first
+              : null,
+        );
       }
-    });
-
-    if (captured == null) return;
-    // Because `_anchorEntryKey` is now the `center` sliver (origin 0), placing
-    // its top at `captured.offsetFromTop` relative to the viewport requires
-    // scroll offset `-captured.offsetFromTop`. `correctPixels` updates the
-    // offset before layout with zero visual flicker.
-    if (_scrollController.hasClients) {
-      _scrollController.position.correctPixels(-captured.offsetFromTop);
     }
+    for (final e in entries) {
+      final ids = _entryStatusIds(e);
+      for (final id in captured.statusIds) {
+        if (ids.contains(id)) {
+          return (entryKey: _entryKey(e), statusId: id);
+        }
+      }
+    }
+    return null;
+  }
 
+  /// Post-frame revalidation pass that verifies the anchored entry sits at its
+  /// exact pre-mutation pixel offset and corrects any drift > 0.5px.
+  void _scheduleViewportRevalidation(
+    ({String entryKey, Set<String> statusIds, double offsetFromTop}) captured, {
+    int remainingPasses = 2,
+  }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
       final viewportBox =
@@ -208,13 +222,11 @@ class TimelineScreenState extends State<TimelineScreen>
       if (viewportBox == null || !viewportBox.hasSize) return;
       final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
 
-      // Locate the anchored entry by exact key or fallback by status ID.
       var target = _mountedEntries[captured.entryKey];
-      if ((target == null || !target.context.mounted) &&
-          captured.statusId != null) {
+      if (target == null || !target.context.mounted) {
         for (final entry in _mountedEntries.values) {
-          if (entry.context.mounted &&
-              entry.statusIds.contains(captured.statusId)) {
+          if (!entry.context.mounted) continue;
+          if (entry.statusIds.any(captured.statusIds.contains)) {
             target = entry;
             break;
           }
@@ -235,24 +247,85 @@ class TimelineScreenState extends State<TimelineScreen>
         );
         if ((nextPixels - pos.pixels).abs() > 0.5) {
           _scrollController.jumpTo(nextPixels);
+          if (remainingPasses > 1) {
+            _scheduleViewportRevalidation(
+              captured,
+              remainingPasses: remainingPasses - 1,
+            );
+          }
         }
       }
     });
   }
 
+  void _setStatePreservingViewport(
+    VoidCallback fn, {
+    bool preserveAnchor = true,
+  }) {
+    final captured = preserveAnchor && _items.isNotEmpty
+        ? _captureViewportAnchor()
+        : null;
+
+    var anchorUpdated = false;
+    setState(() {
+      fn();
+      if (captured != null) {
+        final resolved = _resolveAnchorInCurrentEntries(captured);
+        if (resolved != null) {
+          _anchorEntryKey = resolved.entryKey;
+          _anchorStatusId = resolved.statusId;
+          anchorUpdated = true;
+        }
+      }
+    });
+
+    if (captured == null) return;
+    if (anchorUpdated && _scrollController.hasClients) {
+      _scrollController.position.correctPixels(-captured.offsetFromTop);
+    }
+    _scheduleViewportRevalidation(captured);
+  }
+
   void _scrollToNewestPosts() {
-    if (!_scrollController.hasClients) return;
-    final target = _scrollController.position.minScrollExtent;
-    setState(() => _newPostsAboveCount = 0);
-    _scrollController.animateTo(
-      target,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
+    setState(() {
+      _anchorEntryKey = null;
+      _anchorStatusId = null;
+      _newPostsAboveCount = 0;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final target = _scrollController.position.minScrollExtent;
+      if ((_scrollController.position.pixels - target).abs() > 1.0) {
+        _scrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
   }
 
   /// Public hook to trigger a feed refresh (preserving the current viewport).
   Future<void> refreshFeed() => _loadFeed(reset: false);
+
+  /// Called when the user taps the Home button while already on the main feed:
+  /// 1. Marks visible posts read & collapses read blocks (same as backgrounding),
+  /// 2. Downloads the latest updates from all connected servers, and
+  /// 3. Scrolls the feed smoothly up to the newest toot.
+  Future<void> handleHomeButtonPressed() async {
+    _markVisibleGroupsRead();
+    await _readTracker.collapseIfIdle();
+    if (!mounted) return;
+    _expandedReadBlockKeys.clear();
+    if (_timelineKind != TimelineKind.home) {
+      setState(() => _timelineKind = TimelineKind.home);
+      await _loadFeed(reset: true);
+    } else {
+      await _loadFeed(reset: false);
+    }
+    if (!mounted) return;
+    _scrollToNewestPosts();
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -579,11 +652,12 @@ class TimelineScreenState extends State<TimelineScreen>
 
     if (!mounted || gen != _loadGeneration) return;
     if (newlyAdded.isNotEmpty) {
+      final captured = _captureViewportAnchor();
       _rawRefs.addAll(newlyAdded);
       final merged = mergeUnifiedFeedItems(_rawRefs);
       // Appending strictly older items below the current scroll position does
-      // not shift any visible item above; avoid re-anchoring the center sliver
-      // so the viewport stays completely still while older posts sit below.
+      // not shift any visible item above; revalidate after layout so the
+      // visible post remains nailed even if thread grouping mutates.
       setState(() {
         _items = merged;
         if (errors.isNotEmpty) {
@@ -593,6 +667,9 @@ class TimelineScreenState extends State<TimelineScreen>
         }
         _loadingMore = false;
       });
+      if (captured != null) {
+        _scheduleViewportRevalidation(captured);
+      }
       await _resolveFeedContexts(merged, gen, preserveAnchor: false);
     } else {
       setState(() {
@@ -682,7 +759,11 @@ class TimelineScreenState extends State<TimelineScreen>
           if (preserveAnchor) {
             _setStatePreservingViewport(() {});
           } else {
+            final captured = _captureViewportAnchor();
             setState(() {});
+            if (captured != null) {
+              _scheduleViewportRevalidation(captured);
+            }
           }
         }
       }

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
+### Added
+- **Home button refresh on main feed** (`HomeShell` / `TimelineScreen`): tapping the Home button while already on the main feed marks visible posts as read and collapses read blocks (matching backgrounding), downloads the latest updates from all connected servers, and scrolls up to the newest toot.
+
+### Fixed
+- **"Load older posts" pagination & viewport stability**: fetches ~100-post batches across pages (`limit: 40`), sorts boosted posts by their boost timestamp (`timelineCreatedAt`), validates viewport anchors against the rebuilt display list before shifting `center`, and runs multi-pass post-frame revalidation so the currently viewed post never jumps.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added

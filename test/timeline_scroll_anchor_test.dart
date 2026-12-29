@@ -360,4 +360,95 @@ void main() {
       expect(found100, isTrue);
     },
   );
+
+  testWidgets(
+    'Pressing Home on the main feed marks read & collapses, fetches latest updates, and scrolls to newest toot',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      var includeLatest = false;
+
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final posts = <Map<String, dynamic>>[];
+          if (includeLatest) {
+            for (var i = 103; i >= 101; i--) {
+              posts.add(
+                _statusJson(
+                  i,
+                  baseTime.add(Duration(minutes: i)),
+                  'Brand new post #$i',
+                ),
+              );
+            }
+          }
+          for (var i = 20; i >= 1; i--) {
+            posts.add(
+              _statusJson(
+                i,
+                baseTime.add(Duration(minutes: i)),
+                'Existing post #$i',
+              ),
+            );
+          }
+          return http.Response(jsonEncode(posts), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      final timelineKey = GlobalKey<TimelineScreenState>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: TimelineScreen(
+              key: timelineKey,
+              appState: appState,
+              clientFactory: (acct) => MastodonClient(
+                instanceUrl: acct.instanceUrl,
+                accessToken: acct.accessToken,
+                httpClient: mockHttp,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll down into the feed (marking posts visible as read).
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Existing post #20'), findsNothing);
+
+      // Now simulate newer posts available on the server and press Home!
+      includeLatest = true;
+      await timelineKey.currentState!.handleHomeButtonPressed();
+      await tester.pumpAndSettle();
+
+      // 1. Latest posts were downloaded and we scrolled all the way up to #103.
+      expect(find.textContaining('Brand new post #103'), findsOneWidget);
+
+      // 2. Previously read posts were collapsed into a "Read ... ago" banner.
+      expect(find.textContaining('Read '), findsWidgets);
+    },
+  );
 }
