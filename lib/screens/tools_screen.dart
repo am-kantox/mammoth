@@ -11,6 +11,15 @@ import '../theme/mammoth_theme.dart';
 import '../widgets/post_body.dart';
 import 'profile_screen.dart';
 import 'thread_screen.dart';
+import 'tools/announcements_screen.dart';
+import 'tools/favourites_screen.dart';
+import 'tools/filters_screen.dart';
+import 'tools/follow_requests_screen.dart';
+import 'tools/hashtags_screen.dart';
+import 'tools/lists_screen.dart';
+import 'tools/moderation_screen.dart';
+import 'tools/scheduled_posts_screen.dart';
+import 'tools/trending_screen.dart';
 
 class _BookmarkEntry {
   const _BookmarkEntry({required this.account, required this.status});
@@ -55,7 +64,7 @@ class _ToolsScreenState extends State<ToolsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     widget.appState.addListener(_onAccountsChanged);
     _refreshBookmarksIfNeeded(force: true);
   }
@@ -258,15 +267,180 @@ class _ToolsScreenState extends State<ToolsScreen>
               icon: const Icon(Icons.search_rounded, size: 18),
               text: l10n.search,
             ),
+            Tab(
+              key: const Key('tools_tab_server'),
+              icon: const Icon(Icons.tune_rounded, size: 18),
+              text: l10n.serverTools,
+            ),
           ],
         ),
         Expanded(
           child: TabBarView(
             controller: _tabController,
-            children: [_buildBookmarksTab(), _buildSearchTab()],
+            children: [
+              _buildBookmarksTab(),
+              _buildSearchTab(),
+              _buildServerToolsTab(),
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildServerToolsTab() {
+    final l10n = AppLocalizations.of(context);
+    final palette = MammothPalette.of(context);
+
+    void push(Widget screen) {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    }
+
+    final items = [
+      (
+        key: const Key('tool_card_filters'),
+        icon: Icons.filter_alt_outlined,
+        title: l10n.toolFilters,
+        subtitle: l10n.toolFiltersSubtitle,
+        onTap: () => push(
+          FiltersScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
+      (
+        key: const Key('tool_card_lists'),
+        icon: Icons.list_alt_rounded,
+        title: l10n.toolLists,
+        subtitle: l10n.toolListsSubtitle,
+        onTap: () => push(
+          ListsScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
+      (
+        key: const Key('tool_card_hashtags'),
+        icon: Icons.tag_rounded,
+        title: l10n.toolFollowedTags,
+        subtitle: l10n.toolFollowedTagsSubtitle,
+        onTap: () => push(
+          HashtagsScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
+      (
+        key: const Key('tool_card_moderation'),
+        icon: Icons.shield_outlined,
+        title: l10n.toolModeration,
+        subtitle: l10n.toolModerationSubtitle,
+        onTap: () => push(
+          ModerationScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
+      (
+        key: const Key('tool_card_favourites'),
+        icon: Icons.star_outline_rounded,
+        title: l10n.toolFavourites,
+        subtitle: l10n.toolFavouritesSubtitle,
+        onTap: () => push(
+          FavouritesScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
+      (
+        key: const Key('tool_card_follow_requests'),
+        icon: Icons.person_add_alt_1_outlined,
+        title: l10n.toolFollowRequests,
+        subtitle: l10n.toolFollowRequestsSubtitle,
+        onTap: () => push(
+          FollowRequestsScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
+      (
+        key: const Key('tool_card_scheduled'),
+        icon: Icons.schedule_rounded,
+        title: l10n.toolScheduledPosts,
+        subtitle: l10n.toolScheduledPostsSubtitle,
+        onTap: () => push(
+          ScheduledPostsScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
+      (
+        key: const Key('tool_card_announcements'),
+        icon: Icons.campaign_outlined,
+        title: l10n.toolAnnouncements,
+        subtitle: l10n.toolAnnouncementsSubtitle,
+        onTap: () => push(
+          AnnouncementsScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
+      (
+        key: const Key('tool_card_trending'),
+        icon: Icons.trending_up_rounded,
+        title: l10n.toolTrending,
+        subtitle: l10n.toolTrendingSubtitle,
+        onTap: () => push(
+          TrendingScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
+    ];
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return Card(
+          key: item.key,
+          child: ListTile(
+            leading: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: palette.accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(item.icon, size: 20, color: palette.accent),
+            ),
+            title: Text(
+              item.title,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+            ),
+            subtitle: Text(
+              item.subtitle,
+              style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
+            ),
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: palette.textSecondary,
+            ),
+            onTap: item.onTap,
+          ),
+        );
+      },
     );
   }
 

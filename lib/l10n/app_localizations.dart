@@ -176,9 +176,35 @@ class AppLocalizations {
   String get signInForNotifications => _t('signInForNotifications');
   String get notificationsOnlySignedIn => _t('notificationsOnlySignedIn');
 
-  // Tools (Bookmarks & Search)
+  // Tools (Bookmarks, Search & Server tools)
   String get bookmarks => _t('bookmarks');
   String get search => _t('search');
+  String get serverTools => _t('serverTools');
+  String get toolFilters => _t('toolFilters');
+  String get toolFiltersSubtitle => _t('toolFiltersSubtitle');
+  String get toolLists => _t('toolLists');
+  String get toolListsSubtitle => _t('toolListsSubtitle');
+  String get toolFollowedTags => _t('toolFollowedTags');
+  String get toolFollowedTagsSubtitle => _t('toolFollowedTagsSubtitle');
+  String get toolModeration => _t('toolModeration');
+  String get toolModerationSubtitle => _t('toolModerationSubtitle');
+  String get toolFavourites => _t('toolFavourites');
+  String get toolFavouritesSubtitle => _t('toolFavouritesSubtitle');
+  String get toolFollowRequests => _t('toolFollowRequests');
+  String get toolFollowRequestsSubtitle => _t('toolFollowRequestsSubtitle');
+  String get toolScheduledPosts => _t('toolScheduledPosts');
+  String get toolScheduledPostsSubtitle => _t('toolScheduledPostsSubtitle');
+  String get toolAnnouncements => _t('toolAnnouncements');
+  String get toolAnnouncementsSubtitle => _t('toolAnnouncementsSubtitle');
+  String get toolTrending => _t('toolTrending');
+  String get toolTrendingSubtitle => _t('toolTrendingSubtitle');
+  String get addFilter => _t('addFilter');
+  String get editFilter => _t('editFilter');
+  String get noFiltersYet => _t('noFiltersYet');
+  String get createList => _t('createList');
+  String get noListsYet => _t('noListsYet');
+  String get delete => _t('delete');
+  String get signInMastodonTool => _t('signInMastodonTool');
   String get signInForBookmarks => _t('signInForBookmarks');
   String get noBookmarksYet => _t('noBookmarksYet');
   String get removeBookmark => _t('removeBookmark');
@@ -380,6 +406,32 @@ const Map<String, Map<String, String>> _strings = {
         'Notifications are available for signed-in Mastodon accounts.',
     'bookmarks': 'Bookmarks',
     'search': 'Search',
+    'serverTools': 'Server',
+    'toolFilters': 'Filters',
+    'toolFiltersSubtitle': 'Stop-words, keyword rules & server-side hiding',
+    'toolLists': 'Lists',
+    'toolListsSubtitle': 'Custom lists, members & list timelines',
+    'toolFollowedTags': 'Followed hashtags',
+    'toolFollowedTagsSubtitle': 'Manage followed #tags and browse tag timelines',
+    'toolModeration': 'Moderation',
+    'toolModerationSubtitle': 'Muted accounts, blocked accounts & domain blocks',
+    'toolFavourites': 'Favourites',
+    'toolFavouritesSubtitle': 'Liked posts across your connected servers',
+    'toolFollowRequests': 'Follow requests',
+    'toolFollowRequestsSubtitle': 'Accept or reject pending follow requests',
+    'toolScheduledPosts': 'Scheduled posts',
+    'toolScheduledPostsSubtitle': 'View, reschedule, or cancel queued posts',
+    'toolAnnouncements': 'Announcements',
+    'toolAnnouncementsSubtitle': 'Read and dismiss server announcements',
+    'toolTrending': 'Trending',
+    'toolTrendingSubtitle': 'Trending hashtags, posts, and links',
+    'addFilter': 'Add filter',
+    'editFilter': 'Edit filter',
+    'noFiltersYet': 'No server-side filters yet.',
+    'createList': 'Create list',
+    'noListsYet': 'No lists yet.',
+    'delete': 'Delete',
+    'signInMastodonTool': 'Sign in to a Mastodon account to use this tool.',
     'signInForBookmarks':
         'Sign in to a Mastodon account to view your bookmarks.',
     'noBookmarksYet': 'No bookmarked posts yet.',
@@ -536,6 +588,32 @@ const Map<String, Map<String, String>> _strings = {
         'Уведомления доступны для авторизованных аккаунтов Mastodon.',
     'bookmarks': 'Закладки',
     'search': 'Поиск',
+    'serverTools': 'Сервер',
+    'toolFilters': 'Фильтры',
+    'toolFiltersSubtitle': 'Стоп-слова, правила и скрытие на сервере',
+    'toolLists': 'Списки',
+    'toolListsSubtitle': 'Списки пользователей, участники и ленты',
+    'toolFollowedTags': 'Отслеживаемые теги',
+    'toolFollowedTagsSubtitle': 'Управление подписками на #теги и их ленты',
+    'toolModeration': 'Модерация',
+    'toolModerationSubtitle': 'Скрытые, заблокированные аккаунты и домены',
+    'toolFavourites': 'Избранное',
+    'toolFavouritesSubtitle': 'Лайкнутые посты со всех подключённых серверов',
+    'toolFollowRequests': 'Запросы на подписку',
+    'toolFollowRequestsSubtitle': 'Принять или отклонить запросы на подписку',
+    'toolScheduledPosts': 'Отложенные посты',
+    'toolScheduledPostsSubtitle': 'Просмотр, перенос и отмена запланированных постов',
+    'toolAnnouncements': 'Объявления сервера',
+    'toolAnnouncementsSubtitle': 'Чтение и скрытие объявлений инстанса',
+    'toolTrending': 'В тренде',
+    'toolTrendingSubtitle': 'Популярные теги, посты и ссылки',
+    'addFilter': 'Добавить фильтр',
+    'editFilter': 'Изменить фильтр',
+    'noFiltersYet': 'Серверных фильтров пока нет.',
+    'createList': 'Создать список',
+    'noListsYet': 'Списков пока нет.',
+    'delete': 'Удалить',
+    'signInMastodonTool': 'Войдите в аккаунт Mastodon, чтобы использовать этот инструмент.',
     'signInForBookmarks': 'Войдите в аккаунт Mastodon, чтобы видеть закладки.',
     'noBookmarksYet': 'Закладок пока нет.',
     'removeBookmark': 'Удалить из закладок',
@@ -691,6 +769,32 @@ const Map<String, Map<String, String>> _strings = {
         'Mitteilungen sind für angemeldete Mastodon-Konten verfügbar.',
     'bookmarks': 'Lesezeichen',
     'search': 'Suche',
+    'serverTools': 'Server',
+    'toolFilters': 'Filter',
+    'toolFiltersSubtitle': 'Stoppwörter, Stichwortregeln & serverseitiges Ausblenden',
+    'toolLists': 'Listen',
+    'toolListsSubtitle': 'Eigene Listen, Mitglieder & Listen-Timelines',
+    'toolFollowedTags': 'Gefolgte Hashtags',
+    'toolFollowedTagsSubtitle': 'Gefolgte #Tags verwalten und Timelines öffnen',
+    'toolModeration': 'Moderation',
+    'toolModerationSubtitle': 'Stummgeschaltete & blockierte Konten sowie Domains',
+    'toolFavourites': 'Favoriten',
+    'toolFavouritesSubtitle': 'Favorisierte Beiträge deiner verbundenen Server',
+    'toolFollowRequests': 'Folgeanfragen',
+    'toolFollowRequestsSubtitle': 'Ausstehende Folgeanfragen annehmen oder ablehnen',
+    'toolScheduledPosts': 'Geplante Beiträge',
+    'toolScheduledPostsSubtitle': 'Geplante Beiträge ansehen, verschieben oder abbrechen',
+    'toolAnnouncements': 'Ankündigungen',
+    'toolAnnouncementsSubtitle': 'Server-Ankündigungen lesen und schließen',
+    'toolTrending': 'Trends',
+    'toolTrendingSubtitle': 'Angesagte Hashtags, Beiträge und Links',
+    'addFilter': 'Filter hinzufügen',
+    'editFilter': 'Filter bearbeiten',
+    'noFiltersYet': 'Noch keine serverseitigen Filter.',
+    'createList': 'Liste erstellen',
+    'noListsYet': 'Noch keine Listen.',
+    'delete': 'Löschen',
+    'signInMastodonTool': 'Melde dich bei einem Mastodon-Konto an, um dieses Werkzeug zu nutzen.',
     'signInForBookmarks':
         'Melde dich bei einem Mastodon-Konto an, um Lesezeichen zu sehen.',
     'noBookmarksYet': 'Noch keine Lesezeichen.',
@@ -846,6 +950,32 @@ const Map<String, Map<String, String>> _strings = {
     'notificationsOnlySignedIn': 'Las notificaciones están disponibles para cuentas de Mastodon conectadas.',
     'bookmarks': 'Marcadores',
     'search': 'Buscar',
+    'serverTools': 'Servidor',
+    'toolFilters': 'Filtros',
+    'toolFiltersSubtitle': 'Palabras clave y ocultación en el servidor',
+    'toolLists': 'Listas',
+    'toolListsSubtitle': 'Listas personalizadas, miembros y cronologías',
+    'toolFollowedTags': 'Etiquetas seguidas',
+    'toolFollowedTagsSubtitle': 'Gestionar #etiquetas seguidas y ver sus hilos',
+    'toolModeration': 'Moderación',
+    'toolModerationSubtitle': 'Cuentas silenciadas, bloqueadas y dominios bloqueados',
+    'toolFavourites': 'Favoritos',
+    'toolFavouritesSubtitle': 'Publicaciones favoritas en tus servidores conectados',
+    'toolFollowRequests': 'Solicitudes de seguimiento',
+    'toolFollowRequestsSubtitle': 'Aceptar o rechazar solicitudes pendientes',
+    'toolScheduledPosts': 'Publicaciones programadas',
+    'toolScheduledPostsSubtitle': 'Ver, reprogramar o cancelar publicaciones',
+    'toolAnnouncements': 'Anuncios',
+    'toolAnnouncementsSubtitle': 'Leer y descartar anuncios del servidor',
+    'toolTrending': 'Tendencias',
+    'toolTrendingSubtitle': 'Etiquetas, publicaciones y enlaces populares',
+    'addFilter': 'Añadir filtro',
+    'editFilter': 'Editar filtro',
+    'noFiltersYet': 'Aún no hay filtros en el servidor.',
+    'createList': 'Crear lista',
+    'noListsYet': 'Aún no hay listas.',
+    'delete': 'Eliminar',
+    'signInMastodonTool': 'Inicia sesión en una cuenta de Mastodon para usar esta herramienta.',
     'signInForBookmarks':
         'Inicia sesión en una cuenta de Mastodon para ver tus marcadores.',
     'noBookmarksYet': 'Aún no hay marcadores.',
@@ -1001,6 +1131,32 @@ const Map<String, Map<String, String>> _strings = {
     'notificationsOnlySignedIn': 'Les notificacions estan disponibles per a comptes de Mastodon connectats.',
     'bookmarks': 'Marcadors',
     'search': 'Cerca',
+    'serverTools': 'Servidor',
+    'toolFilters': 'Filtres',
+    'toolFiltersSubtitle': 'Paraules clau i ocultació al servidor',
+    'toolLists': 'Llistes',
+    'toolListsSubtitle': 'Llistes personalitzades, membres i cronologies',
+    'toolFollowedTags': 'Etiquetes seguides',
+    'toolFollowedTagsSubtitle': 'Gestiona #etiquetes seguides i consulta les seves línies',
+    'toolModeration': 'Moderació',
+    'toolModerationSubtitle': 'Comptes silenciats, bloquejats i dominis bloquejats',
+    'toolFavourites': 'Favorits',
+    'toolFavouritesSubtitle': 'Publicacions favorites dels servidors connectats',
+    'toolFollowRequests': 'Sol·licituds de seguiment',
+    'toolFollowRequestsSubtitle': 'Accepta o rebutja sol·licituds pendents',
+    'toolScheduledPosts': 'Publicacions programades',
+    'toolScheduledPostsSubtitle': 'Consulta, reprograma o cancel·la publicacions',
+    'toolAnnouncements': 'Anuncis',
+    'toolAnnouncementsSubtitle': 'Llegeix i descarta anuncis del servidor',
+    'toolTrending': 'Tendències',
+    'toolTrendingSubtitle': 'Etiquetes, publicacions i enllaços populars',
+    'addFilter': 'Afegeix un filtre',
+    'editFilter': 'Edita el filtre',
+    'noFiltersYet': 'Encara no hi ha filtres al servidor.',
+    'createList': 'Crea una llista',
+    'noListsYet': 'Encara no hi ha llistes.',
+    'delete': 'Elimina',
+    'signInMastodonTool': 'Inicia sessió en un compte de Mastodon per utilitzar aquesta eina.',
     'signInForBookmarks':
         'Inicia sessió en un compte de Mastodon per veure els marcadors.',
     'noBookmarksYet': 'Encara no hi ha marcadors.',

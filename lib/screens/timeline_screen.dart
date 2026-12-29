@@ -412,6 +412,7 @@ class TimelineScreenState extends State<TimelineScreen>
           final page = await client.fetchTimelinePage(kindForAccount);
           final statuses = page.statuses;
           for (final s in statuses) {
+            if (s.isHiddenByFilter) continue;
             rawRefs.add(AccountStatusRef(account: account, status: s));
           }
           if (statuses.isNotEmpty && page.nextMaxId != null) {
@@ -552,6 +553,7 @@ class TimelineScreenState extends State<TimelineScreen>
             }
             var addedForAccount = 0;
             for (final s in statuses) {
+              if (s.isHiddenByFilter) continue;
               final ref = AccountStatusRef(account: account, status: s);
               if (existingKeys.add(ref.contextKey)) {
                 newlyAdded.add(ref);

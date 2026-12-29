@@ -36,11 +36,53 @@ class PostBody extends StatefulWidget {
 
 class _PostBodyState extends State<PostBody> {
   bool _spoilerRevealed = false;
+  bool _filterRevealed = false;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
+    final filterWarning = widget.status.filterWarningTitle;
+    if (filterWarning != null && !_filterRevealed) {
+      return Container(
+        key: Key('post_filter_warning_${widget.status.id}'),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: palette.surfaceElevated,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: palette.border),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.filter_alt_outlined,
+              size: 16,
+              color: palette.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Filtered: $filterWarning',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _filterRevealed = true),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: Text(l10n.showSpoiler),
+            ),
+          ],
+        ),
+      );
+    }
+
     final hasSpoiler = widget.status.spoilerText.trim().isNotEmpty;
 
     return Column(

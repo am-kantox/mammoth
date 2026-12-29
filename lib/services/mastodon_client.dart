@@ -7,6 +7,7 @@ import '../core/exif_stripper.dart';
 import '../core/link_sanitizer.dart';
 import '../models/account.dart';
 import '../models/notification_item.dart';
+import '../models/server_tools.dart';
 import '../models/status.dart';
 
 class MastodonApiException implements Exception {
@@ -337,6 +338,7 @@ class MastodonClient {
   }
 
   /// Publishes a status or reply, sanitizing outgoing links when [sanitizeLinks] is true.
+  /// When [scheduledAt] is provided, schedules the status on the server.
   Future<Status> postStatus({
     required String text,
     required bool sanitizeLinks,
@@ -344,6 +346,7 @@ class MastodonClient {
     String? spoilerText,
     String visibility = 'public',
     List<String> mediaIds = const [],
+    DateTime? scheduledAt,
   }) async {
     final effectiveText = sanitizeLinks
         ? LinkSanitizer.sanitizeText(text)
@@ -359,6 +362,8 @@ class MastodonClient {
         if (spoilerText != null && spoilerText.trim().isNotEmpty)
           'spoiler_text': spoilerText.trim(),
         if (mediaIds.isNotEmpty) 'media_ids': mediaIds,
+        if (scheduledAt != null)
+          'scheduled_at': scheduledAt.toUtc().toIso8601String(),
       }),
     );
     return Status.fromMastodonJson(
@@ -583,6 +588,523 @@ class MastodonClient {
       }),
     );
     _decodeResponse(resp);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Server-side Filters v2 (`/api/v2/filters`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<ServerFilter>> fetchFilters() async {
+    final resp = await _http.get(
+      _uri('/api/v2/filters'),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(ServerFilter.fromMastodonJson)
+        .toList();
+  }
+
+  Future<ServerFilter> createFilter({
+    required String title,
+    required List<String> context,
+    String filterAction = 'warn',
+    int? expiresInSeconds,
+    List<FilterKeyword> keywords = const [],
+  }) async {
+    final resp = await _http.post(
+      _uri('/api/v2/filters'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({
+        'title': title.trim(),
+        'context': context,
+        'filter_action': filterAction,
+        'expires_in': ?expiresInSeconds,
+        if (keywords.isNotEmpty)
+          'keywords_attributes': [
+            for (final kw in keywords)
+              {'keyword': kw.keyword.trim(), 'whole_word': kw.wholeWord},
+          ],
+      }),
+    );
+    return ServerFilter.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<ServerFilter> updateFilter(
+    String filterId, {
+    required String title,
+    required List<String> context,
+    String filterAction = 'warn',
+    int? expiresInSeconds,
+    List<({String? id, String keyword, bool wholeWord, bool destroy})>?
+    keywordsAttributes,
+  }) async {
+    final resp = await _http.put(
+      _uri('/api/v2/filters/$filterId'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({
+        'title': title.trim(),
+        'context': context,
+        'filter_action': filterAction,
+        'expires_in': ?expiresInSeconds,
+        if (keywordsAttributes != null)
+          'keywords_attributes': [
+            for (final kw in keywordsAttributes)
+              {
+                if (kw.id != null && kw.id!.isNotEmpty) 'id': kw.id,
+                'keyword': kw.keyword.trim(),
+                'whole_word': kw.wholeWord,
+                if (kw.destroy) '_destroy': true,
+              },
+          ],
+      }),
+    );
+    return ServerFilter.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> deleteFilter(String filterId) async {
+    final resp = await _http.delete(
+      _uri('/api/v2/filters/$filterId'),
+      headers: _headers(),
+    );
+    _decodeResponse(resp);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Moderation: Mutes, Blocks & Domain Blocks
+  // ---------------------------------------------------------------------------
+
+  Future<AccountRelationship> muteAccount(
+    String accountId, {
+    bool notifications = true,
+    int duration = 0,
+  }) async {
+    final resp = await _http.post(
+      _uri('/api/v1/accounts/$accountId/mute'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({
+        'notifications': notifications,
+        'duration': duration,
+      }),
+    );
+    return AccountRelationship.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<AccountRelationship> unmuteAccount(String accountId) async {
+    final resp = await _http.post(
+      _uri('/api/v1/accounts/$accountId/unmute'),
+      headers: _headers(),
+    );
+    return AccountRelationship.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<AccountRelationship> blockAccount(String accountId) async {
+    final resp = await _http.post(
+      _uri('/api/v1/accounts/$accountId/block'),
+      headers: _headers(),
+    );
+    return AccountRelationship.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<AccountRelationship> unblockAccount(String accountId) async {
+    final resp = await _http.post(
+      _uri('/api/v1/accounts/$accountId/unblock'),
+      headers: _headers(),
+    );
+    return AccountRelationship.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<List<StatusAccount>> fetchMutes({int limit = 40}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/mutes', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(StatusAccount.fromMastodonJson)
+        .toList();
+  }
+
+  Future<List<StatusAccount>> fetchBlocks({int limit = 40}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/blocks', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(StatusAccount.fromMastodonJson)
+        .toList();
+  }
+
+  Future<List<String>> fetchDomainBlocks({int limit = 40}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/domain_blocks', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+  }
+
+  Future<void> blockDomain(String domain) async {
+    final resp = await _http.post(
+      _uri('/api/v1/domain_blocks'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({'domain': domain.trim().toLowerCase()}),
+    );
+    _decodeResponse(resp);
+  }
+
+  Future<void> unblockDomain(String domain) async {
+    final req = http.Request('DELETE', _uri('/api/v1/domain_blocks'))
+      ..headers.addAll(_headers(jsonContent: true))
+      ..body = jsonEncode({'domain': domain.trim().toLowerCase()});
+    final resp = await http.Response.fromStream(await _http.send(req));
+    _decodeResponse(resp);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lists (`/api/v1/lists` & `/api/v1/timelines/list/:id`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<UserList>> fetchLists() async {
+    final resp = await _http.get(_uri('/api/v1/lists'), headers: _headers());
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(UserList.fromMastodonJson)
+        .toList();
+  }
+
+  Future<UserList> createList({
+    required String title,
+    String repliesPolicy = 'list',
+    bool exclusive = false,
+  }) async {
+    final resp = await _http.post(
+      _uri('/api/v1/lists'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({
+        'title': title.trim(),
+        'replies_policy': repliesPolicy,
+        'exclusive': exclusive,
+      }),
+    );
+    return UserList.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<UserList> updateList(
+    String listId, {
+    required String title,
+    String? repliesPolicy,
+    bool? exclusive,
+  }) async {
+    final resp = await _http.put(
+      _uri('/api/v1/lists/$listId'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({
+        'title': title.trim(),
+        'replies_policy': ?repliesPolicy,
+        'exclusive': ?exclusive,
+      }),
+    );
+    return UserList.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> deleteList(String listId) async {
+    final resp = await _http.delete(
+      _uri('/api/v1/lists/$listId'),
+      headers: _headers(),
+    );
+    _decodeResponse(resp);
+  }
+
+  Future<List<StatusAccount>> fetchListAccounts(
+    String listId, {
+    int limit = 40,
+  }) async {
+    final resp = await _http.get(
+      _uri('/api/v1/lists/$listId/accounts', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(StatusAccount.fromMastodonJson)
+        .toList();
+  }
+
+  Future<void> addAccountsToList(String listId, List<String> accountIds) async {
+    final resp = await _http.post(
+      _uri('/api/v1/lists/$listId/accounts'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({'account_ids': accountIds}),
+    );
+    _decodeResponse(resp);
+  }
+
+  Future<void> removeAccountsFromList(
+    String listId,
+    List<String> accountIds,
+  ) async {
+    final req = http.Request('DELETE', _uri('/api/v1/lists/$listId/accounts'))
+      ..headers.addAll(_headers(jsonContent: true))
+      ..body = jsonEncode({'account_ids': accountIds});
+    final resp = await http.Response.fromStream(await _http.send(req));
+    _decodeResponse(resp);
+  }
+
+  Future<TimelinePage> fetchListTimelinePage(
+    String listId, {
+    int limit = 30,
+    String? maxId,
+  }) async {
+    final query = <String, String>{'limit': '$limit', 'max_id': ?maxId};
+    final resp = await _http.get(
+      _uri('/api/v1/timelines/list/$listId', query),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    final statuses = data
+        .whereType<Map<String, dynamic>>()
+        .map(Status.fromMastodonJson)
+        .toList();
+    final nextMaxId =
+        parseNextMaxIdFromLinkHeader(resp.headers['link']) ??
+        (statuses.isNotEmpty ? statuses.last.paginationId : null);
+    return TimelinePage(statuses: statuses, nextMaxId: nextMaxId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Followed Hashtags (`/api/v1/followed_tags` & `/api/v1/timelines/tag/:tag`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<FollowedTag>> fetchFollowedTags({int limit = 100}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/followed_tags', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(FollowedTag.fromMastodonJson)
+        .toList();
+  }
+
+  Future<FollowedTag> followTag(String tag) async {
+    final clean = tag.trim().replaceFirst(RegExp(r'^#'), '');
+    final resp = await _http.post(
+      _uri('/api/v1/tags/${Uri.encodeComponent(clean)}/follow'),
+      headers: _headers(),
+    );
+    return FollowedTag.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<FollowedTag> unfollowTag(String tag) async {
+    final clean = tag.trim().replaceFirst(RegExp(r'^#'), '');
+    final resp = await _http.post(
+      _uri('/api/v1/tags/${Uri.encodeComponent(clean)}/unfollow'),
+      headers: _headers(),
+    );
+    return FollowedTag.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<TimelinePage> fetchTagTimelinePage(
+    String tag, {
+    int limit = 30,
+    String? maxId,
+  }) async {
+    final clean = tag.trim().replaceFirst(RegExp(r'^#'), '');
+    final query = <String, String>{'limit': '$limit', 'max_id': ?maxId};
+    final resp = await _http.get(
+      _uri('/api/v1/timelines/tag/${Uri.encodeComponent(clean)}', query),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    final statuses = data
+        .whereType<Map<String, dynamic>>()
+        .map(Status.fromMastodonJson)
+        .toList();
+    final nextMaxId =
+        parseNextMaxIdFromLinkHeader(resp.headers['link']) ??
+        (statuses.isNotEmpty ? statuses.last.paginationId : null);
+    return TimelinePage(statuses: statuses, nextMaxId: nextMaxId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Favourites (`/api/v1/favourites`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<Status>> fetchFavourites({int limit = 40}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/favourites', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(Status.fromMastodonJson)
+        .toList();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Follow Requests (`/api/v1/follow_requests`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<StatusAccount>> fetchFollowRequests({int limit = 40}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/follow_requests', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(StatusAccount.fromMastodonJson)
+        .toList();
+  }
+
+  Future<AccountRelationship> authorizeFollowRequest(String accountId) async {
+    final resp = await _http.post(
+      _uri('/api/v1/follow_requests/$accountId/authorize'),
+      headers: _headers(),
+    );
+    return AccountRelationship.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<AccountRelationship> rejectFollowRequest(String accountId) async {
+    final resp = await _http.post(
+      _uri('/api/v1/follow_requests/$accountId/reject'),
+      headers: _headers(),
+    );
+    return AccountRelationship.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Scheduled Statuses (`/api/v1/scheduled_statuses`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<ScheduledStatus>> fetchScheduledStatuses({int limit = 40}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/scheduled_statuses', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(ScheduledStatus.fromMastodonJson)
+        .toList();
+  }
+
+  Future<ScheduledStatus> updateScheduledStatus(
+    String id, {
+    required DateTime scheduledAt,
+  }) async {
+    final resp = await _http.put(
+      _uri('/api/v1/scheduled_statuses/$id'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({'scheduled_at': scheduledAt.toUtc().toIso8601String()}),
+    );
+    return ScheduledStatus.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> cancelScheduledStatus(String id) async {
+    final resp = await _http.delete(
+      _uri('/api/v1/scheduled_statuses/$id'),
+      headers: _headers(),
+    );
+    _decodeResponse(resp);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Server Announcements (`/api/v1/announcements`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<ServerAnnouncement>> fetchAnnouncements() async {
+    final resp = await _http.get(
+      _uri('/api/v1/announcements'),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(ServerAnnouncement.fromMastodonJson)
+        .toList();
+  }
+
+  Future<void> dismissAnnouncement(String id) async {
+    final resp = await _http.post(
+      _uri('/api/v1/announcements/$id/dismiss'),
+      headers: _headers(),
+    );
+    _decodeResponse(resp);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Trending (`/api/v1/trends/*`)
+  // ---------------------------------------------------------------------------
+
+  Future<List<TrendingTag>> fetchTrendingTags({int limit = 20}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/trends/tags', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(TrendingTag.fromMastodonJson)
+        .toList();
+  }
+
+  Future<List<Status>> fetchTrendingStatuses({int limit = 20}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/trends/statuses', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(Status.fromMastodonJson)
+        .toList();
+  }
+
+  Future<List<TrendingLink>> fetchTrendingLinks({int limit = 20}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/trends/links', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(TrendingLink.fromMastodonJson)
+        .toList();
   }
 
   void close() => _http.close();

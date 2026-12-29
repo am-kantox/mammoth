@@ -57,6 +57,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   final List<_PendingPhoto> _photos = [];
   late String _visibility;
   bool _showCw = false;
+  DateTime? _scheduledAt;
   bool _sending = false;
   String? _error;
 
@@ -123,6 +124,39 @@ class _ComposeScreenState extends State<ComposeScreen> {
     _attachPhotoBytes(filename: image.filename, bytes: image.bytes);
   }
 
+  Future<void> _pickSchedule() async {
+    final now = DateTime.now();
+    final initial = _scheduledAt ?? now.add(const Duration(hours: 1));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null || !mounted) return;
+    final picked = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    if (picked.isBefore(DateTime.now().add(const Duration(minutes: 6)))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Scheduled time must be at least 6 minutes ahead.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _scheduledAt = picked);
+  }
+
   Account? get _effectiveAccount =>
       widget.account ?? widget.appState.activeAccount;
 
@@ -172,6 +206,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             spoilerText: _showCw ? _spoilerController.text : null,
             visibility: _visibility,
             mediaIds: mediaIds,
+            scheduledAt: _scheduledAt,
           );
         } finally {
           client.close();
@@ -213,7 +248,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Publish'),
+                  : Text(_scheduledAt != null ? 'Schedule' : 'Publish'),
             ),
           ),
         ],
@@ -317,6 +352,19 @@ class _ComposeScreenState extends State<ComposeScreen> {
               ],
             ),
           ],
+          if (_scheduledAt != null && !isAmic) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InputChip(
+                avatar: const Icon(Icons.schedule_rounded, size: 16),
+                label: Text(
+                  'Scheduled: ${_scheduledAt!.toLocal().toString().substring(0, 16)}',
+                ),
+                onDeleted: () => setState(() => _scheduledAt = null),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (!isAmic)
             Row(
@@ -342,6 +390,17 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   icon: Icon(
                     Icons.warning_amber_rounded,
                     color: _showCw ? MammothColors.star : null,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('compose_schedule_button'),
+                  tooltip: 'Schedule post',
+                  onPressed: _pickSchedule,
+                  icon: Icon(
+                    Icons.schedule_rounded,
+                    color: _scheduledAt != null
+                        ? MammothPalette.of(context).accent
+                        : null,
                   ),
                 ),
                 const Spacer(),

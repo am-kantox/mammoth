@@ -66,6 +66,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   AccountRelationship? _relationship;
   List<Status> _statuses = const [];
   final Map<String, _ServerUserNote> _notesByAccountId = {};
+  final Map<
+    String,
+    ({Account account, AccountRelationship relationship, String remoteAccountId})
+  >
+  _relationshipsByAccountId = {};
   _ProfileFeedFilter _filter = _ProfileFeedFilter.posts;
   bool _loadingProfile = true;
   bool _loadingStatuses = true;
@@ -73,6 +78,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _loadingMore = false;
   bool _togglingFollow = false;
   bool _savingNote = false;
+  bool _savingModeration = false;
   bool _hasMore = true;
   String? _nextMaxId;
   String? _error;
@@ -206,6 +212,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return result;
   }
 
+  /// All connected authenticated Mastodon accounts that can mute/block this user.
+  List<Account> get _moderationEligibleAccounts => _noteEligibleAccounts
+      .where((a) => a.kind == ServerKind.mastodon)
+      .toList(growable: false);
+
   bool _matchesAmicItem(AmicApprovedItem item) {
     final targetHandle = _canonicalHandle;
     final itemHandle = item.handle
@@ -308,6 +319,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 setState(() {
                   _relationship = rel;
                   if (rel != null) {
+                    _relationshipsByAccountId[viewer.id] = (
+                      account: viewer,
+                      relationship: rel,
+                      remoteAccountId: resolvedId,
+                    );
                     _notesByAccountId[viewer.id] = _ServerUserNote(
                       account: viewer,
                       note: rel.note.trim(),
@@ -383,6 +399,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final rel = await mastodonClient.fetchRelationship(remoteId);
         if (!mounted) return;
         setState(() {
+          if (rel != null) {
+            _relationshipsByAccountId[account.id] = (
+              account: account,
+              relationship: rel,
+              remoteAccountId: remoteId,
+            );
+          }
           _notesByAccountId[account.id] = _ServerUserNote(
             account: account,
             note: rel?.note.trim() ?? '',
@@ -537,6 +560,129 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       }
     }
+  }
+
+  Future<String> _resolveMastodonAccountIdFor(
+    Account account,
+    MastodonClient client,
+  ) async {
+    final cached =
+        _relationshipsByAccountId[account.id]?.remoteAccountId ??
+        _notesByAccountId[account.id]?.remoteAccountId;
+    if (cached != null && cached.isNotEmpty) return cached;
+    if (_effectiveViewer?.id == account.id &&
+        _displayAccount.id.trim().isNotEmpty) {
+      return _displayAccount.id.trim();
+    }
+    final handle = _canonicalHandle;
+    try {
+      final found = await client.lookupAccount(handle);
+      if (found.account.id.trim().isNotEmpty) return found.account.id.trim();
+    } catch (_) {
+      final search = await client.search(
+        _canonicalDisplayHandle,
+        type: 'accounts',
+        resolve: true,
+        limit: 1,
+      );
+      if (search.accounts.isNotEmpty) {
+        return search.accounts.first.id.trim();
+      }
+    }
+    throw StateError(
+      'Could not resolve $_canonicalDisplayHandle on ${account.host}',
+    );
+  }
+
+  Future<void> _applyModerationAction({
+    required Account account,
+    required String action,
+    bool muteNotifications = true,
+    int muteDuration = 0,
+  }) async {
+    setState(() => _savingModeration = true);
+    final client = _createMastodonClientFor(account);
+    try {
+      final remoteId = await _resolveMastodonAccountIdFor(account, client);
+      final AccountRelationship updated;
+      switch (action) {
+        case 'mute':
+          updated = await client.muteAccount(
+            remoteId,
+            notifications: muteNotifications,
+            duration: muteDuration,
+          );
+        case 'unmute':
+          updated = await client.unmuteAccount(remoteId);
+        case 'block':
+          updated = await client.blockAccount(remoteId);
+        case 'unblock':
+          updated = await client.unblockAccount(remoteId);
+        default:
+          return;
+      }
+      if (mounted) {
+        setState(() {
+          if (_effectiveViewer?.id == account.id) {
+            _relationship = updated;
+          }
+          _relationshipsByAccountId[account.id] = (
+            account: account,
+            relationship: updated,
+            remoteAccountId: remoteId,
+          );
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Action failed: $e')),
+        );
+      }
+    } finally {
+      client.close();
+      if (mounted) setState(() => _savingModeration = false);
+    }
+  }
+
+  Future<void> _openModerationDialog({Account? initialAccount}) async {
+    final eligible = _moderationEligibleAccounts;
+    if (eligible.isEmpty || _savingModeration) return;
+    final selected =
+        initialAccount ??
+        eligible.firstWhere(
+          (a) => a.id == _effectiveViewer?.id,
+          orElse: () => eligible.first,
+        );
+
+    final result =
+        await showDialog<
+          ({
+            Account account,
+            String action,
+            bool notifications,
+            int duration,
+          })
+        >(
+          context: context,
+          builder: (_) => _ModerationDialog(
+            handle: _canonicalDisplayHandle,
+            accounts: eligible,
+            initialAccount: selected,
+            relationships: {
+              for (final e in _relationshipsByAccountId.entries)
+                e.key: e.value.relationship,
+            },
+          ),
+        );
+
+    if (result == null || !mounted) return;
+    await _applyModerationAction(
+      account: result.account,
+      action: result.action,
+      muteNotifications: result.notifications,
+      muteDuration: result.duration,
+    );
   }
 
   Future<void> _fetchStatusesWithClient(
@@ -992,6 +1138,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     const Spacer(),
+                    if (_moderationEligibleAccounts.isNotEmpty) ...[
+                      IconButton(
+                        key: const Key('profile_moderate_button'),
+                        tooltip: 'Mute / Block',
+                        onPressed: _savingModeration
+                            ? null
+                            : () => _openModerationDialog(),
+                        icon: Icon(
+                          _relationshipsByAccountId.values.any(
+                                (r) =>
+                                    r.relationship.blocking ||
+                                    r.relationship.muting,
+                              )
+                              ? Icons.shield_rounded
+                              : Icons.shield_outlined,
+                          size: 20,
+                          color: _relationshipsByAccountId.values.any(
+                                (r) => r.relationship.blocking,
+                              )
+                              ? Colors.redAccent
+                              : (_relationshipsByAccountId.values.any(
+                                      (r) => r.relationship.muting,
+                                    )
+                                    ? palette.star
+                                    : palette.textSecondary),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
                     if (canFollow)
                       isFollowing || isRequested
                           ? OutlinedButton(
@@ -1128,6 +1303,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                 ],
+                if (_moderationEligibleAccounts.isNotEmpty)
+                  _buildModerationBanner(context, palette: palette),
                 if (_noteEligibleAccounts.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   _buildNotesSection(context, palette: palette),
@@ -1137,6 +1314,111 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const Divider(height: 1),
         ],
+      ),
+    );
+  }
+
+  Widget _buildModerationBanner(
+    BuildContext context, {
+    required MammothPalette palette,
+  }) {
+    final active = _moderationEligibleAccounts
+        .map((a) => _relationshipsByAccountId[a.id])
+        .whereType<
+          ({
+            Account account,
+            AccountRelationship relationship,
+            String remoteAccountId,
+          })
+        >()
+        .where((e) => e.relationship.muting || e.relationship.blocking)
+        .toList(growable: false);
+    if (active.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        key: const Key('profile_moderation_status'),
+        decoration: BoxDecoration(
+          color: palette.surfaceElevated,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: active.any((e) => e.relationship.blocking)
+                ? Colors.redAccent.withValues(alpha: 0.45)
+                : palette.star.withValues(alpha: 0.45),
+          ),
+        ),
+        child: Column(
+          children: [
+            for (var i = 0; i < active.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: palette.border),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: _savingModeration
+                    ? null
+                    : () => _openModerationDialog(
+                        initialAccount: active[i].account,
+                      ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: Color(active[i].account.ribbonColorValue),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          active[i].account.fullHandle,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                      if (active[i].relationship.muting) ...[
+                        _Badge(label: 'Muted', palette: palette),
+                        const SizedBox(width: 6),
+                      ],
+                      if (active[i].relationship.blocking)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.redAccent.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: Colors.redAccent.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: const Text(
+                            'Blocked',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.redAccent,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -1694,6 +1976,211 @@ class _NoteEditorDialogState extends State<_NoteEditorDialog> {
             context,
           ).pop((account: _selectedAccount, note: _controller.text)),
           child: Text(l10n.save),
+        ),
+      ],
+    );
+  }
+}
+
+class _ModerationDialog extends StatefulWidget {
+  const _ModerationDialog({
+    required this.handle,
+    required this.accounts,
+    required this.initialAccount,
+    required this.relationships,
+  });
+
+  final String handle;
+  final List<Account> accounts;
+  final Account initialAccount;
+  final Map<String, AccountRelationship> relationships;
+
+  @override
+  State<_ModerationDialog> createState() => _ModerationDialogState();
+}
+
+class _ModerationDialogState extends State<_ModerationDialog> {
+  late Account _selectedAccount;
+  int _muteDuration = 0;
+  bool _muteNotifications = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedAccount = widget.initialAccount;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = MammothPalette.of(context);
+    final rel = widget.relationships[_selectedAccount.id];
+    final isMuted = rel?.muting ?? false;
+    final isBlocked = rel?.blocking ?? false;
+
+    return AlertDialog(
+      title: Text('Moderate ${widget.handle}'),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.accounts.length > 1) ...[
+              Text(
+                l10n.server,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final acc in widget.accounts)
+                    ChoiceChip(
+                      key: Key('mod_server_chip_${acc.id}'),
+                      selected: acc.id == _selectedAccount.id,
+                      showCheckmark: false,
+                      avatar: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: Color(acc.ribbonColorValue),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      label: Text(
+                        acc.host,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onSelected: (_) => setState(() => _selectedAccount = acc),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ] else ...[
+              Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: Color(_selectedAccount.ribbonColorValue),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _selectedAccount.fullHandle,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (!isMuted) ...[
+              Text(
+                'Mute duration',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final opt in const [
+                    (label: 'Indefinite', seconds: 0),
+                    (label: '1h', seconds: 3600),
+                    (label: '24h', seconds: 86400),
+                    (label: '7d', seconds: 604800),
+                  ])
+                    ChoiceChip(
+                      label: Text(
+                        opt.label,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      selected: _muteDuration == opt.seconds,
+                      showCheckmark: false,
+                      onSelected: (_) =>
+                          setState(() => _muteDuration = opt.seconds),
+                    ),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text(
+                  'Hide notifications',
+                  style: TextStyle(fontSize: 13),
+                ),
+                value: _muteNotifications,
+                onChanged: (v) => setState(() => _muteNotifications = v),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('profile_mod_mute_button'),
+                    onPressed: () => Navigator.of(context).pop((
+                      account: _selectedAccount,
+                      action: isMuted ? 'unmute' : 'mute',
+                      notifications: _muteNotifications,
+                      duration: _muteDuration,
+                    )),
+                    icon: Icon(
+                      isMuted
+                          ? Icons.volume_up_rounded
+                          : Icons.volume_off_rounded,
+                      size: 17,
+                    ),
+                    label: Text(isMuted ? 'Unmute' : 'Mute'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    key: const Key('profile_mod_block_button'),
+                    style: isBlocked
+                        ? null
+                        : FilledButton.styleFrom(
+                            backgroundColor: Colors.redAccent,
+                            foregroundColor: Colors.white,
+                          ),
+                    onPressed: () => Navigator.of(context).pop((
+                      account: _selectedAccount,
+                      action: isBlocked ? 'unblock' : 'block',
+                      notifications: true,
+                      duration: 0,
+                    )),
+                    icon: Icon(
+                      isBlocked ? Icons.lock_open_rounded : Icons.block_rounded,
+                      size: 17,
+                    ),
+                    label: Text(isBlocked ? 'Unblock' : 'Block'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.close),
         ),
       ],
     );

@@ -200,6 +200,30 @@ class PreviewCard {
   }
 }
 
+/// Server-side filter match attached to a status by Mastodon Filters v2.
+class FilterMatch {
+  const FilterMatch({
+    required this.filterId,
+    required this.title,
+    this.filterAction = 'warn',
+  });
+
+  final String filterId;
+  final String title;
+  final String filterAction;
+
+  bool get isHide => filterAction == 'hide';
+
+  factory FilterMatch.fromMastodonJson(Map<String, dynamic> json) {
+    final filter = json['filter'] as Map<String, dynamic>? ?? const {};
+    return FilterMatch(
+      filterId: '${filter['id'] ?? ''}',
+      title: filter['title'] as String? ?? '',
+      filterAction: filter['filter_action'] as String? ?? 'warn',
+    );
+  }
+}
+
 /// Unified ActivityPub / Mastodon status model.
 class Status {
   const Status({
@@ -224,6 +248,7 @@ class Status {
     this.mediaAttachments = const [],
     this.card,
     this.rebloggedBy,
+    this.filtered = const [],
   });
 
   final String id;
@@ -253,11 +278,25 @@ class Status {
   /// Non-null when this timeline entry is a boost/reblog of another status.
   final StatusAccount? rebloggedBy;
 
+  /// Server-side filter matches attached by Mastodon Filters v2.
+  final List<FilterMatch> filtered;
+
   /// Cursor ID to use for Mastodon `max_id` pagination.
   String get paginationId =>
       (timelineId != null && timelineId!.isNotEmpty) ? timelineId! : id;
 
   bool get canBoost => visibility == 'public' || visibility == 'unlisted';
+
+  /// True if any matching server-side filter has action `hide`.
+  bool get isHiddenByFilter => filtered.any((f) => f.isHide);
+
+  /// Title of the first matching `warn` filter, or `null` if none.
+  String? get filterWarningTitle {
+    for (final f in filtered) {
+      if (!f.isHide && f.title.trim().isNotEmpty) return f.title.trim();
+    }
+    return null;
+  }
 
   Status copyWith({
     int? repliesCount,
@@ -289,10 +328,15 @@ class Status {
       mediaAttachments: mediaAttachments,
       card: card,
       rebloggedBy: rebloggedBy,
+      filtered: filtered,
     );
   }
 
   factory Status.fromMastodonJson(Map<String, dynamic> json) {
+    final outerFiltered = (json['filtered'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(FilterMatch.fromMastodonJson)
+        .toList(growable: false);
     final reblogJson = json['reblog'] as Map<String, dynamic>?;
     if (reblogJson != null) {
       final booster = StatusAccount.fromMastodonJson(
@@ -300,6 +344,9 @@ class Status {
       );
       final inner = Status.fromMastodonJson(reblogJson);
       final outerId = '${json['id'] ?? ''}';
+      final mergedFiltered = outerFiltered.isNotEmpty
+          ? outerFiltered
+          : inner.filtered;
       return Status(
         id: inner.id,
         timelineId: outerId.isNotEmpty ? outerId : inner.paginationId,
@@ -322,6 +369,7 @@ class Status {
         mediaAttachments: inner.mediaAttachments,
         card: inner.card,
         rebloggedBy: booster,
+        filtered: mergedFiltered,
       );
     }
 
@@ -358,6 +406,7 @@ class Status {
       card: cardJson != null && (cardJson['title'] as String? ?? '').isNotEmpty
           ? PreviewCard.fromMastodonJson(cardJson)
           : null,
+      filtered: outerFiltered,
     );
   }
 }
