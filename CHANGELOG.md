@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Remembered post visibility & modern picker** (`ComposeScreen`): persists the user's last selected visibility (`public`, `unlisted`, `private`, `direct`) across sessions and replaces the plain dropdown with a styled capsule trigger and icon+description popup menu.
+- **Multi-server user notes in profiles** (`ProfileScreen`): loads, displays, and edits private personal notes for any user across all connected authenticated servers — both Mastodon (`/api/v1/accounts/:id/note`) and Amic (`/v1/me/approved/note`, with automatic approval on 404).
+- **Multi-server profile moderation** (`ProfileScreen`): displays active Mute/Block status from all connected Mastodon servers and lets you mute/unmute (with duration & hide-notifications options) or block/unblock on any connected server.
+- **Server-side tools on the Tools tab** (`ToolsScreen` → **Server**):
+  - **Filters (stop-words)** (`/api/v2/filters`): create, edit, and delete server-side keyword filters; honors `hide` filters in timelines and collapses `warn` filters behind a tap-to-reveal banner in `PostBody`.
+  - **Lists** (`/api/v1/lists`): create/edit/delete lists, manage members, and view list timelines.
+  - **Followed Hashtags** (`/api/v1/followed_tags`): follow/unfollow tags and browse live tag timelines.
+  - **Moderation**: manage muted accounts, blocked accounts, and domain blocks.
+  - **Favourites**, **Follow Requests**, **Scheduled Posts** (plus schedule picker in `ComposeScreen`), **Server Announcements**, and **Trending** (tags, posts, links).
+- **Documentation & tests**: added [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and expanded unit and widget test coverage across core parsers, models, storage, Mastodon/Amic API clients, and all Tools screens.
+
 ## [0.3.1] - 2026-12-28
 
 ### Changed

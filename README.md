@@ -20,47 +20,35 @@
 
 ## Philosophy
 
-Mammoth is an opinionated ActivityPub client focused on two things: **legible, collapsible conversation threads** and **spartan privacy defaults**. No bloated 40-page settings trees — just clean reading, multi-account federation, and full support for [Amic](https://amic.oeditus.com).
+Mammoth is an opinionated ActivityPub client focused on two things: **legible, collapsible conversation threads** and **spartan privacy defaults**. No bloated 40-page settings trees — just clean reading, multi-account federation, server-side power tools, and full support for [Amic](https://amic.oeditus.com).
+
+- **[User Guide](docs/USER_GUIDE.md)** — How to use timelines, threads, notes, moderation, server tools, Amic, and local-first translation.
+- **[Architecture & Developer Guide](docs/ARCHITECTURE.md)** — Codebase layout, state management, multi-server patterns, API clients, and testing conventions.
+- **[Contributing](CONTRIBUTING.md)** & **[Changelog](CHANGELOG.md)**.
 
 ## Features
 
 - **Nested Collapsible Thread Visualization**
   - Reconstructs full reply trees from Mastodon `/api/v1/statuses/:id/context` (`ancestors` + focal status + `descendants`) with orphan and cycle protection.
-  - Depth-colored vertical indentation rails on the left — tap any rail or the top-right `^` / `v` chevron to collapse or expand a branch.
-  - Collapsed branches show a compact hidden-reply count banner; toolbar controls allow collapsing or expanding all branches at once.
-  - `In reply to` branch headers, link preview cards, media grids with `ALT` indicators, CW/spoiler toggles, and a sticky bottom quick-reply bar.
-- **Multi-Account Support**
-  - Seamlessly switch between multiple Mastodon-API and Amic accounts.
-  - Built-in presets for **Mastodon.social**, **Mastodon.ml**, **Infosec.exchange**, and **Amic** (`amic.oeditus.com`), plus any custom ActivityPub instance.
-  - Supports OAuth2 browser sign-in, Personal Access Tokens, and read-only public browsing.
+  - Monochrome B&W (default), depth-colored, or hidden vertical indentation rails — tap any rail or the top-right `^` / `v` chevron to collapse or expand a branch.
+  - Exact focal-post scroll anchoring using `CustomScrollView` center slivers, plus anchored timeline loading and device-local idle read-block collapsing.
+  - Link preview cards, zoomable image viewer with clickable `ALT` descriptions, CW/spoiler toggles, and local-first toot translation (LibreTranslate / Ollama / Instance).
+- **Multi-Account Unified Feed & Profiles**
+  - Seamlessly connect multiple Mastodon-API and Amic accounts (`mastodon.social`, `mastodon.ml`, `infosec.exchange`, `amic.oeditus.com`, or any custom instance) via OAuth2, Personal Access Token, or read-only browsing.
+  - **Multi-server user notes**: view and edit private personal notes for any user across **all connected Mastodon servers and Amic** directly in their profile.
+  - **Multi-server moderation**: view active mute/block status across all connected Mastodon servers in user profiles and mute/unmute (with duration) or block/unblock on any connected server.
+  - **Modern composer**: remembers your last chosen post visibility with a styled icon+description picker, supports clipboard image paste, EXIF stripping, link sanitization, and server-side post scheduling.
+- **Server-Side Tools Tab**
+  - **Bookmarks** & **Fediverse Search** (posts, accounts, hashtags, ActivityPub URL resolution).
+  - Dedicated screens for **Filters (stop-words)** (`/api/v2/filters`, honored in timelines & post bodies), **Lists** (CRUD, members & timelines), **Followed Hashtags** (follow/unfollow & tag timelines), **Moderation** (mutes, blocks, domain blocks), **Favourites**, **Follow Requests**, **Scheduled Posts**, **Server Announcements**, and **Trending** (tags, posts, links).
 - **Full Amic Integration (`amic.oeditus.com`)**
   - First-class Amic accounts (`/v1/auth/login`, `/v1/auth/register`, `/v1/me`, `/v1/me/notes`, `/v1/me/follow`).
-  - **Discover**: Suggestions, echo-chamber-breaking Bridges, and Reciprocal recommendations with subject & language filters.
-  - **Graph**: Interactive 2-hop Fediverse neighborhood visualization with cluster/topic/inclination inspection.
-  - **Search & Why-Not**: Indexed actor search, polite crawl queue, Why-Not diagnostics, and corpus summary.
-  - **Curated & History**: Approved suggestions with personal notes and portable `amic-approved-suggestions/1` JSON export/import, history/bookmarks, and Fediverse OAuth sync.
-- **Spartan Privacy Settings** (enabled by default, nothing else)
-  1. **Sanitize links** — strips `utm_*`, `fbclid`, `gclid`, `yclid`, `si`, `igsh`, `ref`, `mc_*`, `msclkid`, `twclid`, etc. on both incoming taps/copies/shares and outgoing posts/notes.
-  2. **Strip EXIF from uploaded photos** — pure-Dart, cross-platform lossless metadata stripper removing JPEG (`APP1`/`APP12`/`APP13`/`COM`), PNG (`eXIf`/`tEXt`/`iTXt`/`zTXt`/`tIME`), and WebP (`EXIF`/`XMP `) metadata before upload.
-
-## Project Structure
-
-```text
-lib/
-├── main.dart                     # Application entry point
-├── app.dart                      # Root MaterialApp
-├── theme/mammoth_theme.dart      # Dark theme & thread rail color palette
-├── core/
-│   ├── link_sanitizer.dart       # Tracking parameter stripper (URLs & text)
-│   ├── exif_stripper.dart        # Lossless JPEG / PNG / WebP EXIF stripper
-│   ├── html_text_parser.dart     # ActivityPub HTML -> rich interactive TextSpans
-│   └── time_formatter.dart       # Compact relative timestamps
-├── models/                       # Account, Status, ThreadNode, SpartanSettings, Amic models
-├── services/                     # MastodonClient, AmicClient, StorageService
-├── state/app_state.dart          # Multi-account & settings ChangeNotifier
-├── widgets/                      # ThreadTreeView, ThreadPostTile, PostBody, AccountSwitcherSheet
-└── screens/                      # HomeShell, Timeline, Thread, Compose, AmicHub, AddAccount, Settings
-```
+  - **Discover** (Suggestions, Bridges, Reciprocal), **Graph** (2-hop neighborhood), **Search & Why-Not**, and **Curated & History** (approved notes, JSON export/import, bookmarks, sync).
+- **Spartan Privacy & Localization**
+  - **Sanitize links** (enabled by default) — strips `utm_*`, `fbclid`, `gclid`, `yclid`, `si`, `igsh`, `ref`, `mc_*`, `msclkid`, `twclid`, etc. on incoming and outgoing links.
+  - **Strip EXIF from uploaded photos** (enabled by default) — pure-Dart lossless stripper for JPEG, PNG, and WebP.
+  - **5 UI languages**: English, Русский, Deutsch, Castellano, and Català.
+  - **Android notifications & GitHub Releases auto-update**.
 
 ## Getting Started
 
@@ -76,6 +64,9 @@ lib/
 ```bash
 # Install dependencies
 flutter pub get
+
+# Format check
+dart format --output=none --set-exit-if-changed lib test
 
 # Static analysis
 flutter analyze

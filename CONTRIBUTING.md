@@ -1,13 +1,16 @@
 # Contributing to Mammoth
 
-Contributions are welcome! Please keep Mammoth's core principles in mind:
+Contributions are welcome! Please read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before making non-trivial changes, and keep Mammoth's core principles in mind:
 
 1. **Spartan settings**: Avoid adding configuration knobs unless strictly necessary for privacy or core functionality.
-2. **Cross-platform purity**: Prefer pure-Dart implementations (like `ExifStripper` and `LinkSanitizer`) so Android, iOS, Linux, macOS, and Web behave identically.
-3. **Quality gates**: Before opening a pull request, verify:
+2. **Cross-platform purity**: Prefer pure-Dart implementations (like `ExifStripper`, `LinkSanitizer`, and `AppLocalizations`) so Android, iOS, Linux, macOS, and Web behave identically.
+3. **Multi-account & multi-server first**: New features interacting with Mastodon or Amic should accept optional `clientFactory` / `amicClientFactory` overrides for testing and work cleanly when multiple accounts are connected.
+4. **Localization**: Add user-facing strings to all 5 locales (`en`, `ru`, `de`, `es`, `ca`) in `lib/l10n/app_localizations.dart`.
+5. **Tests**: Include unit tests for models/clients/utilities and widget tests (using `MockClient` and `SharedPreferences.setMockInitialValues`) for new UI flows.
+6. **Quality gates**: Before opening a pull request, verify:
    ```bash
    dart format --output=none --set-exit-if-changed lib test
    flutter analyze
    flutter test
    ```
-4. **Changelog**: Add user-visible changes under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+7. **Changelog**: Add user-visible changes under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md).

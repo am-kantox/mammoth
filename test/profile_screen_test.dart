@@ -393,4 +393,125 @@ void main() {
       expect(find.text('Updated Mastodon note'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'ProfileScreen auto-approves on Amic 404 when adding a note and supports clearing notes',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const amicAccount = Account(
+        id: 'amic:me@amic.oeditus.com',
+        kind: ServerKind.amic,
+        instanceUrl: 'https://amic.oeditus.com',
+        username: 'me',
+        acct: '@me@amic.oeditus.com',
+        displayName: 'Me',
+        sessionCookie: 'amic_session=xyz',
+        csrfToken: 'csrf_1',
+      );
+      await appState.addOrUpdateAccount(amicAccount);
+
+      var approved = false;
+      var savedNote = '';
+
+      final amicHttp = MockClient((request) async {
+        if (request.url.path == '/v1/me/approved' && request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'format': 'amic-approved-suggestions/1',
+              'exportedAt': '2026-12-28T00:00:00Z',
+              'actor': 'https://amic.oeditus.com/users/me',
+              'handle': '@me@amic.oeditus.com',
+              'items': [],
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/v1/me/approved' && request.method == 'POST') {
+          approved = true;
+          return http.Response(jsonEncode({'ok': true}), 200);
+        }
+        if (request.url.path == '/v1/me/approved/note' &&
+            request.method == 'PATCH') {
+          if (!approved) {
+            return http.Response(jsonEncode({'error': 'Not approved'}), 404);
+          }
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          savedNote = (body['note'] as String?) ?? '';
+          return http.Response(jsonEncode({'ok': true}), 200);
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final mastoHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/accounts/77') {
+          return http.Response(
+            jsonEncode({
+              'id': '77',
+              'username': 'grace',
+              'acct': 'grace@mastodon.social',
+              'display_name': 'Grace Hopper',
+              'url': 'https://mastodon.social/@grace',
+            }),
+            200,
+          );
+        }
+        return http.Response('[]', 200);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: ProfileScreen(
+            appState: appState,
+            initialAccount: const StatusAccount(
+              id: '77',
+              username: 'grace',
+              acct: 'grace@mastodon.social',
+              displayName: 'Grace Hopper',
+              url: 'https://mastodon.social/@grace',
+            ),
+            clientFactory: (account) => MastodonClient(
+              instanceUrl: account.instanceUrl,
+              httpClient: mastoHttp,
+            ),
+            amicClientFactory: (account) => AmicClient(
+              instanceUrl: account.instanceUrl,
+              sessionCookie: account.sessionCookie,
+              csrfToken: account.csrfToken,
+              httpClient: amicHttp,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Add a note on Amic for an actor not yet approved -> auto-approves & saves.
+      await tester.tap(find.byKey(const Key('profile_add_note_button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('profile_note_input')),
+        'COBOL pioneer',
+      );
+      await tester.tap(find.byKey(const Key('profile_note_save_button')));
+      await tester.pumpAndSettle();
+
+      expect(approved, isTrue);
+      expect(savedNote, 'COBOL pioneer');
+      expect(find.text('COBOL pioneer'), findsOneWidget);
+
+      // Clear the note.
+      await tester.tap(
+        find.byKey(Key('profile_edit_note_${amicAccount.id}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('profile_note_clear_button')));
+      await tester.pumpAndSettle();
+
+      expect(savedNote, '');
+      expect(find.text('COBOL pioneer'), findsNothing);
+    },
+  );
 }

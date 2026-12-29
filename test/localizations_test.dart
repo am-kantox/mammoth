@@ -33,6 +33,22 @@ void main() {
       expect(l10n.tabNotifications, isNotEmpty);
       expect(l10n.tabTools, isNotEmpty);
       expect(l10n.translation, isNotEmpty);
+      expect(l10n.visibilityPublic, isNotEmpty);
+      expect(l10n.visibilityUnlisted, isNotEmpty);
+      expect(l10n.visibilityFollowers, isNotEmpty);
+      expect(l10n.visibilityDirect, isNotEmpty);
+      expect(l10n.userNotes, isNotEmpty);
+      expect(l10n.addNote, isNotEmpty);
+      expect(l10n.serverTools, isNotEmpty);
+      expect(l10n.toolFilters, isNotEmpty);
+      expect(l10n.toolLists, isNotEmpty);
+      expect(l10n.toolFollowedTags, isNotEmpty);
+      expect(l10n.toolModeration, isNotEmpty);
+      expect(l10n.toolFavourites, isNotEmpty);
+      expect(l10n.toolFollowRequests, isNotEmpty);
+      expect(l10n.toolScheduledPosts, isNotEmpty);
+      expect(l10n.toolAnnouncements, isNotEmpty);
+      expect(l10n.toolTrending, isNotEmpty);
     }
   });
 

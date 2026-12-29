@@ -223,4 +223,75 @@ void main() {
       expect(find.text('Unlisted'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'ComposeScreen shows link sanitization warning, CW input, and hides Mastodon controls for Amic',
+    (tester) async {
+      final appState = AppState();
+      await appState.init();
+
+      const readOnly = Account(
+        id: 'mastodon:guest@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'guest',
+        acct: 'guest@mastodon.social',
+        displayName: 'Guest',
+        isReadOnly: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: ComposeScreen(appState: appState, account: readOnly),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Typing a URL with tracking params shows the sanitization notice.
+      await tester.enterText(
+        find.byType(TextField).first,
+        'Check https://example.com/?utm_source=x',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Tracking parameters will be stripped before publishing.'),
+        findsOneWidget,
+      );
+
+      // Tapping Content warning reveals the CW field.
+      await tester.tap(find.byTooltip('Content warning'));
+      await tester.pumpAndSettle();
+      expect(find.text('Content warning'), findsOneWidget);
+
+      // Publishing as read-only shows an error without crashing.
+      await tester.tap(find.text('Publish'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Sign in to a Mastodon or Amic account to publish.'),
+        findsOneWidget,
+      );
+
+      // Amic account hides Mastodon-only toolbar (visibility, schedule, photos).
+      const amicAcc = Account(
+        id: 'amic:alice@amic.oeditus.com',
+        kind: ServerKind.amic,
+        instanceUrl: 'https://amic.oeditus.com',
+        username: 'alice',
+        acct: '@alice@amic.oeditus.com',
+        displayName: 'Alice',
+        sessionCookie: 'amic_session=abc',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(),
+          home: ComposeScreen(appState: appState, account: amicAcc),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('New Amic Note'), findsOneWidget);
+      expect(find.byKey(const Key('compose_visibility_picker')), findsNothing);
+      expect(find.byKey(const Key('compose_schedule_button')), findsNothing);
+    },
+  );
 }
