@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-29
+
+### Added
+- **Edit own Mastodon toots**: edit your own posts directly from the timeline, thread view, and profile screen (`PUT /api/v1/statuses/:id`), loading raw source text and preserving existing media attachments.
+- **Desktop system tray (Linux/macOS)**: close-to-tray behavior with an explicit **Quit Mammoth** action in Settings.
+- **Stacked OS notifications**: groups system notifications under a single summary on Android (`InboxStyle`) and threads them on iOS/macOS.
+- **Lock-screen background notification polling (~15 min)**: added a Doze-resistant Android `AlarmManager.setAndAllowWhileIdle` receiver (`NotificationPollAlarmReceiver`) alongside `WorkManager` (surviving reboots and app updates), plus iOS `BGAppRefreshTask` support and watermark deduplication so notifications delivered while locked never alert twice on unlock.
+
+### Fixed
+- **Viewport stability across lock/unlock, metric changes, and cold restarts**: stopped collapsing visible read posts when locking/backgrounding the phone, continuously persist the viewed message ID and pixel offset per timeline, and explicitly restore the exact viewport position on unlock, screen metric changes, cold restart, and in-place post updates.
+
 ## [0.4.2] - 2026-12-29
 
 ### Fixed
