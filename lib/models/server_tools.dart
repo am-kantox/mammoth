@@ -1,5 +1,47 @@
+import 'status.dart';
+
 // Models for Mastodon server-side tools: Filters v2, Lists, Followed Hashtags,
-// Scheduled Statuses, Announcements, and Trending items.
+// Scheduled Statuses, Announcements, Trending items, and Direct Conversations.
+
+/// Direct message conversation (`/api/v1/conversations`).
+class DirectConversation {
+  const DirectConversation({
+    required this.id,
+    this.unread = false,
+    this.accounts = const [],
+    this.lastStatus,
+  });
+
+  final String id;
+  final bool unread;
+  final List<StatusAccount> accounts;
+  final Status? lastStatus;
+
+  DirectConversation copyWith({bool? unread}) {
+    return DirectConversation(
+      id: id,
+      unread: unread ?? this.unread,
+      accounts: accounts,
+      lastStatus: lastStatus,
+    );
+  }
+
+  factory DirectConversation.fromMastodonJson(Map<String, dynamic> json) {
+    final accounts = (json['accounts'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(StatusAccount.fromMastodonJson)
+        .toList(growable: false);
+    final last = json['last_status'] is Map<String, dynamic>
+        ? Status.fromMastodonJson(json['last_status'] as Map<String, dynamic>)
+        : null;
+    return DirectConversation(
+      id: '${json['id'] ?? ''}',
+      unread: json['unread'] as bool? ?? false,
+      accounts: accounts,
+      lastStatus: last,
+    );
+  }
+}
 
 class FilterKeyword {
   const FilterKeyword({

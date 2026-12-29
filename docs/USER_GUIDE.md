@@ -70,6 +70,7 @@ The **Tools** tab is organized into three sections:
 - **Bookmarks**: merged bookmarks across all signed-in Mastodon accounts with one-tap removal.
 - **Search**: search posts, `@users`, `#hashtags`, or paste an ActivityPub URL to resolve it.
 - **Server** *(dedicated screens for Mastodon server features)*:
+  0. **Direct messages (E2EE)**: encrypted DM inbox with automatic on-device decryption, Safety Number verification, and key backup/restore — see the dedicated **[E2EE Guide](E2EE_GUIDE.md)**.
   1. **Filters (Stop-words)**: create, edit, and delete server-side Mastodon Filters v2 rules (keywords, whole-word toggle, contexts, *Warn* vs *Hide* action, expiration). `Hide` filters omit matching posts from timelines; `Warn` filters collapse matching posts behind a tap-to-reveal *"Filtered: …"* banner.
   2. **Lists**: create, rename, and delete custom Lists, manage list members, configure replies policy & *Hide members from Home*, and browse any List's timeline.
   3. **Followed hashtags**: view, follow, and unfollow `#hashtags`, and tap any tag to open its live timeline.

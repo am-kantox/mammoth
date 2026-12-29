@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../core/e2ee_service.dart';
 import '../core/exif_stripper.dart';
 import '../core/link_sanitizer.dart';
 import '../models/account.dart';
@@ -1105,6 +1106,83 @@ class MastodonClient {
         .whereType<Map<String, dynamic>>()
         .map(TrendingLink.fromMastodonJson)
         .toList();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Direct Conversations (`/api/v1/conversations`) & E2EE Key Publishing
+  // ---------------------------------------------------------------------------
+
+  Future<List<DirectConversation>> fetchConversations({int limit = 30}) async {
+    final resp = await _http.get(
+      _uri('/api/v1/conversations', {'limit': '$limit'}),
+      headers: _headers(),
+    );
+    final data = _decodeResponse(resp) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(DirectConversation.fromMastodonJson)
+        .toList();
+  }
+
+  Future<DirectConversation> markConversationRead(String id) async {
+    final resp = await _http.post(
+      _uri('/api/v1/conversations/$id/read'),
+      headers: _headers(),
+    );
+    return DirectConversation.fromMastodonJson(
+      _decodeResponse(resp) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> deleteConversation(String id) async {
+    final resp = await _http.delete(
+      _uri('/api/v1/conversations/$id'),
+      headers: _headers(),
+    );
+    _decodeResponse(resp);
+  }
+
+  /// Publishes [publicKey] (`mkey1:...`) into the authenticated account's
+  /// Mastodon profile metadata fields (`PATCH /api/v1/accounts/update_credentials`),
+  /// preserving existing fields.
+  Future<void> publishE2eePublicKey(E2eePublicKey publicKey) async {
+    final verifyResp = await _http.get(
+      _uri('/api/v1/accounts/verify_credentials'),
+      headers: _headers(),
+    );
+    final verifyData = _decodeResponse(verifyResp) as Map<String, dynamic>;
+    final source = verifyData['source'] as Map<String, dynamic>? ?? const {};
+    final rawFields = (source['fields'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+
+    final fields = <Map<String, String>>[];
+    var replaced = false;
+    for (final f in rawFields) {
+      final name = (f['name'] as String? ?? '').trim();
+      final value = (f['value'] as String? ?? '').trim();
+      if (name.toLowerCase() == kE2eeProfileFieldName.toLowerCase() ||
+          name.toLowerCase() == 'e2ee key') {
+        fields.add({'name': kE2eeProfileFieldName, 'value': publicKey.encode()});
+        replaced = true;
+      } else if (name.isNotEmpty || value.isNotEmpty) {
+        fields.add({'name': name, 'value': value});
+      }
+    }
+    if (!replaced) {
+      if (fields.length >= 4) {
+        fields[3] = {'name': kE2eeProfileFieldName, 'value': publicKey.encode()};
+      } else {
+        fields.add({'name': kE2eeProfileFieldName, 'value': publicKey.encode()});
+      }
+    }
+
+    final resp = await _http.patch(
+      _uri('/api/v1/accounts/update_credentials'),
+      headers: _headers(jsonContent: true),
+      body: jsonEncode({'fields_attributes': fields}),
+    );
+    _decodeResponse(resp);
   }
 
   void close() => _http.close();

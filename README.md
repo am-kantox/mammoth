@@ -23,7 +23,9 @@
 Mammoth is an opinionated ActivityPub client focused on two things: **legible, collapsible conversation threads** and **spartan privacy defaults**. No bloated 40-page settings trees — just clean reading, multi-account federation, server-side power tools, and full support for [Amic](https://amic.oeditus.com).
 
 - **[User Guide](docs/USER_GUIDE.md)** — How to use timelines, threads, notes, moderation, server tools, Amic, and local-first translation.
+- **[End-to-End Encrypted DMs Guide](docs/E2EE_GUIDE.md)** — End-user guide to setting up E2EE direct messages, Safety Numbers, and key backups.
 - **[Architecture & Developer Guide](docs/ARCHITECTURE.md)** — Codebase layout, state management, multi-server patterns, API clients, and testing conventions.
+- **[FEP-e2ee-dm](docs/fep-e2ee-dm.md)** & **[Roadmap](docs/ROADMAP.md)** — End-to-End Encrypted Direct Messages specification (Tier 1) and future Tier 2 (Signal/MLS) roadmap.
 - **[Contributing](CONTRIBUTING.md)** & **[Changelog](CHANGELOG.md)**.
 
 ## Features

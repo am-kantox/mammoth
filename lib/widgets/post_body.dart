@@ -1,17 +1,19 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/e2ee_service.dart';
 import '../core/html_text_parser.dart';
 import '../core/link_sanitizer.dart';
 import '../l10n/app_localizations.dart';
 import '../models/status.dart';
+import '../services/e2ee_key_store.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
 import 'image_viewer_dialog.dart';
 import 'translation_panel.dart';
 
-/// Renders ActivityPub HTML body text, optional CW/spoiler toggle, media
-/// attachments, and link preview cards with link sanitization.
+/// Renders ActivityPub HTML body text, optional CW/spoiler toggle, E2EE
+/// decryption (FEP-e2ee-dm), media attachments, and link preview cards.
 class PostBody extends StatefulWidget {
   const PostBody({
     super.key,
@@ -21,6 +23,8 @@ class PostBody extends StatefulWidget {
     this.fontSize = 14.5,
     this.translationService,
     this.onPickTranslationLanguage,
+    this.e2eeKeyStore,
+    this.viewerAccountId,
   });
 
   final Status status;
@@ -29,6 +33,8 @@ class PostBody extends StatefulWidget {
   final double fontSize;
   final TranslationService? translationService;
   final VoidCallback? onPickTranslationLanguage;
+  final E2eeKeyStore? e2eeKeyStore;
+  final String? viewerAccountId;
 
   @override
   State<PostBody> createState() => _PostBodyState();
@@ -37,6 +43,47 @@ class PostBody extends StatefulWidget {
 class _PostBodyState extends State<PostBody> {
   bool _spoilerRevealed = false;
   bool _filterRevealed = false;
+  E2eeDecryptedMessage? _decrypted;
+  bool _decryptAttempted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeDecrypt();
+  }
+
+  @override
+  void didUpdateWidget(covariant PostBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.status.id != widget.status.id ||
+        oldWidget.status.contentHtml != widget.status.contentHtml ||
+        oldWidget.e2eeKeyStore != widget.e2eeKeyStore) {
+      _decrypted = null;
+      _decryptAttempted = false;
+      _maybeDecrypt();
+    }
+  }
+
+  Future<void> _maybeDecrypt() async {
+    final plain = htmlToPlainText(widget.status.contentHtml);
+    if (!E2eeService.containsEnvelope(plain)) return;
+    final store = widget.e2eeKeyStore;
+    if (store == null) {
+      if (mounted) setState(() => _decryptAttempted = true);
+      return;
+    }
+    final result = await store.tryDecrypt(
+      plain,
+      preferredAccountId: widget.viewerAccountId,
+      senderHandle: widget.status.account.acct,
+    );
+    if (mounted) {
+      setState(() {
+        _decrypted = result;
+        _decryptAttempted = true;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +178,12 @@ class _PostBodyState extends State<PostBody> {
           const SizedBox(height: 6),
         ],
         if (!hasSpoiler || _spoilerRevealed) ...[
-          _buildRichHtml(palette),
+          if (E2eeService.containsEnvelope(
+            htmlToPlainText(widget.status.contentHtml),
+          ))
+            _buildE2eeBody(palette)
+          else
+            _buildRichHtml(palette),
           if (widget.translationService != null)
             ListenableBuilder(
               listenable: widget.translationService!,
@@ -166,6 +218,130 @@ class _PostBodyState extends State<PostBody> {
               onOpenUrl: widget.onOpenUrl,
             ),
           ],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildE2eeBody(MammothPalette palette) {
+    final decrypted = _decrypted;
+    if (decrypted == null) {
+      return Container(
+        key: Key('post_e2ee_locked_${widget.status.id}'),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: palette.surfaceElevated,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: palette.border),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.lock_outline_rounded, size: 16, color: palette.textSecondary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _decryptAttempted
+                    ? 'End-to-end encrypted message (key unavailable on this device).'
+                    : 'Decrypting message…',
+                style: TextStyle(fontSize: 13, color: palette.textSecondary),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final sigColor = decrypted.signatureVerified == false
+        ? Colors.redAccent
+        : palette.accent;
+    final sigLabel = decrypted.signatureVerified == true
+        ? 'E2EE · Verified'
+        : (decrypted.signatureVerified == false
+              ? 'E2EE · Invalid signature'
+              : 'E2EE Encrypted');
+
+    return Column(
+      key: Key('post_e2ee_decrypted_${widget.status.id}'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: sigColor.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: sigColor.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.lock_rounded, size: 13, color: sigColor),
+              const SizedBox(width: 4),
+              Text(
+                sigLabel,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: sigColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (decrypted.plaintext.isNotEmpty)
+          SelectableText(
+            decrypted.plaintext,
+            style: TextStyle(
+              color: palette.textPrimary,
+              fontSize: widget.fontSize,
+              height: 1.38,
+            ),
+          ),
+        if (decrypted.inlineMedia.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final media in decrypted.inlineMedia)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Image.memory(
+                        media.bytes,
+                        fit: BoxFit.cover,
+                        width: 240,
+                        errorBuilder: (_, _, _) => Container(
+                          padding: const EdgeInsets.all(10),
+                          color: palette.surfaceElevated,
+                          child: Text(
+                            'Encrypted attachment (${media.mimeType}, ${media.bytes.length} B)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (media.alt.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            media.alt,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ],
       ],
     );

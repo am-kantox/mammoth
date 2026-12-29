@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/e2ee_service.dart';
 import '../core/html_text_parser.dart';
 import '../core/time_formatter.dart';
 import '../l10n/app_localizations.dart';
@@ -9,6 +10,7 @@ import '../models/account.dart';
 import '../models/amic_models.dart';
 import '../models/status.dart';
 import '../services/amic_client.dart';
+import '../services/e2ee_key_store.dart';
 import '../services/mastodon_client.dart';
 import '../services/translation_service.dart';
 import '../state/app_state.dart';
@@ -79,6 +81,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _togglingFollow = false;
   bool _savingNote = false;
   bool _savingModeration = false;
+  E2eePublicKey? _peerE2eeKey;
+  PinnedPeerKey? _pinnedPeerKey;
+  bool _peerKeyChanged = false;
   bool _hasMore = true;
   String? _nextMaxId;
   String? _error;
@@ -302,6 +307,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _profile = fetchedProfile;
         _loadingProfile = false;
       });
+
+      if (fetchedProfile != null) {
+        final discoveredKey = await E2eeKeyStore.extractPublicKeyFromProfile(
+          fetchedProfile,
+        );
+        if (discoveredKey != null && mounted) {
+          final observed = await widget.appState.e2eeKeyStore.observePeerKey(
+            _canonicalHandle,
+            discoveredKey,
+          );
+          if (mounted) {
+            setState(() {
+              _peerE2eeKey = discoveredKey;
+              _pinnedPeerKey = observed.pinned;
+              _peerKeyChanged = observed.keyChanged;
+            });
+          }
+        }
+      }
 
       final viewer = _effectiveViewer;
       final canQueryRelationship =
@@ -1203,6 +1227,59 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _Badge(label: 'Locked', palette: palette),
                     if (rel?.followedBy == true)
                       _Badge(label: l10n.followsYou, palette: palette),
+                    if (_peerE2eeKey != null)
+                      GestureDetector(
+                        key: const Key('profile_e2ee_badge'),
+                        onTap: _showSafetyNumberDialog,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (_peerKeyChanged
+                                    ? Colors.redAccent
+                                    : palette.accent)
+                                .withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: (_peerKeyChanged
+                                      ? Colors.redAccent
+                                      : palette.accent)
+                                  .withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _peerKeyChanged
+                                    ? Icons.warning_amber_rounded
+                                    : Icons.lock_rounded,
+                                size: 12,
+                                color: _peerKeyChanged
+                                    ? Colors.redAccent
+                                    : palette.accent,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _peerKeyChanged
+                                    ? 'E2EE Key Changed'
+                                    : (_pinnedPeerKey?.verified == true
+                                          ? 'E2EE Verified'
+                                          : 'E2EE'),
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: _peerKeyChanged
+                                      ? Colors.redAccent
+                                      : palette.accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -1313,6 +1390,113 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const Divider(height: 1),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showSafetyNumberDialog() async {
+    final peerKey = _peerE2eeKey;
+    final viewer = _effectiveViewer;
+    if (peerKey == null || viewer == null || viewer.isReadOnly) return;
+    final myIdentity = await widget.appState.e2eeKeyStore.getOrCreateIdentity(
+      viewer.id,
+    );
+    final safetyNumber = await myIdentity.publicKey.safetyNumberWith(peerKey);
+    if (!mounted) return;
+    final isVerified = _pinnedPeerKey?.verified ?? false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text('E2EE Safety Number · $_canonicalDisplayHandle'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Compare this Safety Number with your contact out-of-band to verify end-to-end encryption:',
+              style: TextStyle(fontSize: 12.5),
+            ),
+            const SizedBox(height: 10),
+            SelectableText(
+              safetyNumber,
+              key: const Key('profile_e2ee_safety_number'),
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Key ID: ${peerKey.keyId}',
+              style: const TextStyle(fontSize: 11.5),
+            ),
+            if (_peerKeyChanged) ...[
+              const SizedBox(height: 10),
+              const Text(
+                'Warning: this contact’s published key has changed since you first saw it.',
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          if (_peerKeyChanged)
+            TextButton(
+              onPressed: () async {
+                final updated = await widget.appState.e2eeKeyStore
+                    .acceptChangedPeerKey(_canonicalHandle, peerKey);
+                if (mounted) {
+                  setState(() {
+                    _pinnedPeerKey = updated;
+                    _peerKeyChanged = false;
+                  });
+                }
+                if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+              },
+              child: const Text('Accept new key'),
+            ),
+          TextButton(
+            onPressed: () async {
+              await widget.appState.e2eeKeyStore.markPeerVerified(
+                _canonicalHandle,
+                !isVerified,
+              );
+              if (mounted) {
+                setState(() {
+                  _pinnedPeerKey = widget.appState.e2eeKeyStore.pinnedPeerFor(
+                    _canonicalHandle,
+                  );
+                });
+              }
+              if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+            },
+            child: Text(isVerified ? 'Unverify' : 'Mark verified'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ComposeScreen(
+                    appState: widget.appState,
+                    account: viewer,
+                    initialDirectRecipient: _canonicalDisplayHandle,
+                    initialEncryptDirect: true,
+                    clientFactory: widget.clientFactory,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.lock_rounded, size: 16),
+            label: const Text('Encrypted DM'),
+          ),
         ],
       ),
     );

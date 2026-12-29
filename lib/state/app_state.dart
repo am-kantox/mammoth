@@ -5,6 +5,7 @@ import '../models/account.dart';
 import '../models/settings.dart';
 import '../models/status.dart';
 import '../services/amic_client.dart';
+import '../services/e2ee_key_store.dart';
 import '../services/mastodon_client.dart';
 import '../services/storage_service.dart';
 import '../services/translation_service.dart';
@@ -12,12 +13,17 @@ import '../services/translation_service.dart';
 /// Central application state managing spartan settings, multi-account list,
 /// active account switching, and API clients.
 class AppState extends ChangeNotifier {
-  AppState({StorageService? storage, TranslationService? translationService})
-    : _storage = storage ?? StorageService(),
-      translationService = translationService ?? TranslationService();
+  AppState({
+    StorageService? storage,
+    TranslationService? translationService,
+    E2eeKeyStore? e2eeKeyStore,
+  }) : _storage = storage ?? StorageService(),
+       translationService = translationService ?? TranslationService(),
+       e2eeKeyStore = e2eeKeyStore ?? E2eeKeyStore();
 
   final StorageService _storage;
   final TranslationService translationService;
+  final E2eeKeyStore e2eeKeyStore;
 
   SpartanSettings _settings = const SpartanSettings();
   List<Account> _accounts = [];
@@ -98,6 +104,7 @@ class AppState extends ChangeNotifier {
     if (_activeAccountId == null && _accounts.isNotEmpty) {
       _activeAccountId = _accounts.first.id;
     }
+    await e2eeKeyStore.init();
     _initialized = true;
     notifyListeners();
   }

@@ -180,6 +180,8 @@ class AppLocalizations {
   String get bookmarks => _t('bookmarks');
   String get search => _t('search');
   String get serverTools => _t('serverTools');
+  String get toolDirectMessages => _t('toolDirectMessages');
+  String get toolDirectMessagesSubtitle => _t('toolDirectMessagesSubtitle');
   String get toolFilters => _t('toolFilters');
   String get toolFiltersSubtitle => _t('toolFiltersSubtitle');
   String get toolLists => _t('toolLists');
@@ -407,6 +409,8 @@ const Map<String, Map<String, String>> _strings = {
     'bookmarks': 'Bookmarks',
     'search': 'Search',
     'serverTools': 'Server',
+    'toolDirectMessages': 'Direct messages (E2EE)',
+    'toolDirectMessagesSubtitle': 'Encrypted DM inbox & E2EE key management',
     'toolFilters': 'Filters',
     'toolFiltersSubtitle': 'Stop-words, keyword rules & server-side hiding',
     'toolLists': 'Lists',
@@ -589,6 +593,8 @@ const Map<String, Map<String, String>> _strings = {
     'bookmarks': 'Закладки',
     'search': 'Поиск',
     'serverTools': 'Сервер',
+    'toolDirectMessages': 'Личные сообщения (E2EE)',
+    'toolDirectMessagesSubtitle': 'Зашифрованные ЛС и управление ключами E2EE',
     'toolFilters': 'Фильтры',
     'toolFiltersSubtitle': 'Стоп-слова, правила и скрытие на сервере',
     'toolLists': 'Списки',
@@ -770,6 +776,8 @@ const Map<String, Map<String, String>> _strings = {
     'bookmarks': 'Lesezeichen',
     'search': 'Suche',
     'serverTools': 'Server',
+    'toolDirectMessages': 'Direktnachrichten (E2EE)',
+    'toolDirectMessagesSubtitle': 'Verschlüsselte DMs & E2EE-Schlüsselverwaltung',
     'toolFilters': 'Filter',
     'toolFiltersSubtitle': 'Stoppwörter, Stichwortregeln & serverseitiges Ausblenden',
     'toolLists': 'Listen',
@@ -951,6 +959,8 @@ const Map<String, Map<String, String>> _strings = {
     'bookmarks': 'Marcadores',
     'search': 'Buscar',
     'serverTools': 'Servidor',
+    'toolDirectMessages': 'Mensajes directos (E2EE)',
+    'toolDirectMessagesSubtitle': 'Bandeja de MD cifrados y gestión de claves E2EE',
     'toolFilters': 'Filtros',
     'toolFiltersSubtitle': 'Palabras clave y ocultación en el servidor',
     'toolLists': 'Listas',
@@ -1132,6 +1142,8 @@ const Map<String, Map<String, String>> _strings = {
     'bookmarks': 'Marcadors',
     'search': 'Cerca',
     'serverTools': 'Servidor',
+    'toolDirectMessages': 'Missatges directes (E2EE)',
+    'toolDirectMessagesSubtitle': 'Safata de MD xifrats i gestió de claus E2EE',
     'toolFilters': 'Filtres',
     'toolFiltersSubtitle': 'Paraules clau i ocultació al servidor',
     'toolLists': 'Llistes',

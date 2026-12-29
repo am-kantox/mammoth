@@ -12,6 +12,7 @@ import '../widgets/post_body.dart';
 import 'profile_screen.dart';
 import 'thread_screen.dart';
 import 'tools/announcements_screen.dart';
+import 'tools/conversations_screen.dart';
 import 'tools/favourites_screen.dart';
 import 'tools/filters_screen.dart';
 import 'tools/follow_requests_screen.dart';
@@ -297,6 +298,18 @@ class _ToolsScreenState extends State<ToolsScreen>
     }
 
     final items = [
+      (
+        key: const Key('tool_card_direct_messages'),
+        icon: Icons.lock_outline_rounded,
+        title: l10n.toolDirectMessages,
+        subtitle: l10n.toolDirectMessagesSubtitle,
+        onTap: () => push(
+          ConversationsScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
       (
         key: const Key('tool_card_filters'),
         icon: Icons.filter_alt_outlined,

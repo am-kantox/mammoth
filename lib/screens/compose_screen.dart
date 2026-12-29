@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/e2ee_service.dart';
 import '../core/exif_stripper.dart';
 import '../core/link_sanitizer.dart';
 import '../l10n/app_localizations.dart';
@@ -10,6 +11,8 @@ import '../models/account.dart';
 import '../models/settings.dart';
 import '../models/status.dart';
 import '../services/clipboard_image_service.dart';
+import '../services/e2ee_key_store.dart';
+import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
 
@@ -36,6 +39,9 @@ class ComposeScreen extends StatefulWidget {
     this.account,
     this.replyTo,
     this.readClipboardImage,
+    this.clientFactory,
+    this.initialDirectRecipient,
+    this.initialEncryptDirect = false,
   });
 
   final AppState appState;
@@ -47,6 +53,15 @@ class ComposeScreen extends StatefulWidget {
   /// Optional override for reading an image from the clipboard (useful in tests).
   final Future<ClipboardImage?> Function()? readClipboardImage;
 
+  /// Optional MastodonClient factory override (useful in tests).
+  final MastodonClient Function(Account account)? clientFactory;
+
+  /// Optional `@user@host` to prefill for a direct message.
+  final String? initialDirectRecipient;
+
+  /// Whether to start with E2EE enabled (implies `visibility == 'direct'`).
+  final bool initialEncryptDirect;
+
   @override
   State<ComposeScreen> createState() => _ComposeScreenState();
 }
@@ -57,6 +72,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   final List<_PendingPhoto> _photos = [];
   late String _visibility;
   bool _showCw = false;
+  bool _encryptDirect = false;
   DateTime? _scheduledAt;
   bool _sending = false;
   String? _error;
@@ -64,19 +80,25 @@ class _ComposeScreenState extends State<ComposeScreen> {
   @override
   void initState() {
     super.initState();
-    _visibility = normalizePostVisibility(
-      widget.appState.settings.lastPostVisibility,
-    );
+    _encryptDirect = widget.initialEncryptDirect;
+    _visibility = (widget.initialDirectRecipient != null || _encryptDirect)
+        ? 'direct'
+        : normalizePostVisibility(widget.appState.settings.lastPostVisibility);
     final initial = widget.replyTo != null
         ? '${widget.replyTo!.account.handle} '
-        : '';
+        : (widget.initialDirectRecipient != null
+              ? '${widget.initialDirectRecipient!.startsWith('@') ? widget.initialDirectRecipient! : '@${widget.initialDirectRecipient!}'} '
+              : '');
     _textController = TextEditingController(text: initial);
   }
 
   void _selectVisibility(String value) {
     final normalized = normalizePostVisibility(value);
     if (_visibility == normalized) return;
-    setState(() => _visibility = normalized);
+    setState(() {
+      _visibility = normalized;
+      if (normalized != 'direct') _encryptDirect = false;
+    });
     widget.appState.setLastPostVisibility(normalized);
   }
 
@@ -187,8 +209,74 @@ class _ComposeScreenState extends State<ComposeScreen> {
           client.close();
         }
       } else {
-        final client = widget.appState.createMastodonClientFor(account);
+        final client = widget.clientFactory != null
+            ? widget.clientFactory!(account)
+            : widget.appState.createMastodonClientFor(account);
         try {
+          var payloadText = rawText;
+          if (_visibility == 'direct' && _encryptDirect) {
+            final mentionRegex = RegExp(
+              r'@([A-Za-z0-9_.-]+(?:@[A-Za-z0-9_.-]+)?)',
+            );
+            final mentions = mentionRegex
+                .allMatches(rawText)
+                .map((m) => m.group(0)!)
+                .toSet()
+                .toList();
+            if (mentions.isEmpty) {
+              throw E2eeException(
+                'Mention at least one @recipient to send an encrypted direct message.',
+              );
+            }
+
+            final recipientKeys = <E2eePublicKey>[];
+            final missing = <String>[];
+            for (final mention in mentions) {
+              final rawHandle = mention.substring(1);
+              final canonical = rawHandle.contains('@')
+                  ? rawHandle.toLowerCase()
+                  : '$rawHandle@${account.host}'.toLowerCase();
+              var pubKey = await widget.appState.e2eeKeyStore
+                  .parsedPinnedPeerKey(canonical);
+              if (pubKey == null) {
+                try {
+                  final profile = await client.lookupAccount(canonical);
+                  pubKey = await E2eeKeyStore.extractPublicKeyFromProfile(
+                    profile,
+                  );
+                  if (pubKey != null) {
+                    await widget.appState.e2eeKeyStore.observePeerKey(
+                      canonical,
+                      pubKey,
+                    );
+                  }
+                } catch (_) {}
+              }
+              if (pubKey == null) {
+                missing.add(mention);
+              } else {
+                recipientKeys.add(pubKey);
+              }
+            }
+            if (missing.isNotEmpty) {
+              throw E2eeException(
+                'No published Mammoth E2EE key found for: ${missing.join(", ")}',
+              );
+            }
+
+            final myIdentity = await widget.appState.e2eeKeyStore
+                .getOrCreateIdentity(account.id);
+            final cleanBody = rawText
+                .replaceAll(mentionRegex, '')
+                .trim();
+            final envelope = await E2eeService.encryptMessage(
+              plaintext: cleanBody,
+              sender: myIdentity,
+              recipients: recipientKeys,
+            );
+            payloadText = '${mentions.join(' ')}\n$envelope';
+          }
+
           final mediaIds = <String>[];
           for (final photo in _photos) {
             final uploaded = await client.uploadMedia(
@@ -200,8 +288,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
           }
           await widget.appState.setLastPostVisibility(_visibility);
           await client.postStatus(
-            text: rawText,
-            sanitizeLinks: sanitize,
+            text: payloadText,
+            sanitizeLinks: sanitize && !_encryptDirect,
             inReplyToId: widget.replyTo?.id,
             spoilerText: _showCw ? _spoilerController.text : null,
             visibility: _visibility,
@@ -403,6 +491,23 @@ class _ComposeScreenState extends State<ComposeScreen> {
                         : null,
                   ),
                 ),
+                if (_visibility == 'direct')
+                  IconButton(
+                    key: const Key('compose_e2ee_toggle'),
+                    tooltip: _encryptDirect
+                        ? 'End-to-end encryption enabled (FEP-e2ee-dm)'
+                        : 'Enable end-to-end encryption',
+                    onPressed: () =>
+                        setState(() => _encryptDirect = !_encryptDirect),
+                    icon: Icon(
+                      _encryptDirect
+                          ? Icons.lock_rounded
+                          : Icons.lock_open_rounded,
+                      color: _encryptDirect
+                          ? MammothPalette.of(context).accent
+                          : null,
+                    ),
+                  ),
                 const Spacer(),
                 _VisibilityPicker(
                   value: _visibility,
