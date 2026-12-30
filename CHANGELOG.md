@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-30
+
+### Added
+- **Top-bar Lists switcher with persisted default list**: switch directly between the main Home feed and any Mastodon List from the timeline top bar; the last chosen list is stored and restored as the default main screen on future launches.
+- **Top-bar Show/Hide replies toggle**: quickly toggle whether replies (`inReplyToId != null`) are shown in the main feed right from the top bar while keeping the viewport anchored.
+- **Configurable notification polling interval**: set automatic notification polling to any number of minutes (`0` = never, default `15`) in Settings; honored across in-app polling, Android (`WorkManager` + `AlarmManager`), and iOS (`BGAppRefreshTask`).
+
+### Fixed
+- **Zero-jump viewport when loading older toots on tall posts**: avoided shifting the `center` sliver when nothing above the viewed post changed, preferred anchoring on-screen headers so `RenderSliverList` stays at `scrollOffset == 0.0` (preventing stale-`layoutOffset` `scrollOffsetCorrection` jumps on tall posts), and applied `_resolveFeedContexts` updates inside `_setStatePreservingViewport`.
+- **Server-side toot translation reliability**: retried `POST /api/v1/statuses/:id/translate` with `application/x-www-form-urlencoded` (and once without `lang`) on 400/406/415/422, handled `spoiler_text`, shortened local loopback timeout to 2s, and added multi-account URI-resolution fallback when the owning server is read-only or has translation disabled.
+
 ## [0.5.2] - 2026-12-30
 
 ### Fixed
