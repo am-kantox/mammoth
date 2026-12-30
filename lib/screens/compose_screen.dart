@@ -31,6 +31,104 @@ class _PendingPhoto {
   int get bytesStripped => originalBytes.length - processedBytes.length;
 }
 
+/// Prefilled text and cursor position when replying to a post.
+class ReplyPrefill {
+  const ReplyPrefill({required this.text, required this.cursorOffset});
+
+  final String text;
+  final int cursorOffset;
+}
+
+String _canonicalHandleKey(String raw, String? defaultHost) {
+  var s = raw.trim();
+  while (s.startsWith('@')) {
+    s = s.substring(1);
+  }
+  s = s.toLowerCase();
+  if (s.isEmpty) return '';
+  if (!s.contains('@') && defaultHost != null && defaultHost.isNotEmpty) {
+    return '$s@${defaultHost.toLowerCase()}';
+  }
+  return s;
+}
+
+/// Builds the initial reply text and cursor offset:
+///
+/// ```
+/// @reply_to_person
+///
+/// |   <-- cursor here
+///
+/// @also_in_conversation1 @also_in_conversation2
+/// ```
+///
+/// Places the direct author on top, other conversation participants below with
+/// blank lines around the cursor, and excludes [replyingAccount] and duplicates.
+ReplyPrefill buildReplyPrefill({
+  required Status replyTo,
+  Account? replyingAccount,
+  List<Status> conversationStatuses = const [],
+}) {
+  final defaultHost = replyingAccount?.host;
+  final directHandle = replyTo.account.handle;
+  final seen = <String>{};
+
+  void markSeen(String raw) {
+    final key = _canonicalHandleKey(raw, defaultHost);
+    if (key.isNotEmpty) seen.add(key);
+  }
+
+  markSeen(replyTo.account.acct);
+  if (replyingAccount != null) {
+    markSeen(replyingAccount.acct);
+    markSeen(replyingAccount.username);
+  }
+
+  final others = <String>[];
+  void addParticipant(String raw) {
+    var clean = raw.trim();
+    while (clean.startsWith('@')) {
+      clean = clean.substring(1);
+    }
+    if (clean.isEmpty) return;
+    final key = _canonicalHandleKey(clean, defaultHost);
+    if (key.isEmpty || !seen.add(key)) return;
+    others.add('@$clean');
+  }
+
+  if (replyTo.mentions.isNotEmpty) {
+    for (final mention in replyTo.mentions) {
+      addParticipant(mention.acct);
+    }
+  } else {
+    final plain = htmlToPlainText(replyTo.contentHtml);
+    final mentionRegex = RegExp(
+      r'(?:^|(?<=[\s(\[.,;:!?]))@([A-Za-z0-9_]+(?:@[A-Za-z0-9.-]+\.[A-Za-z]{2,})?)',
+    );
+    for (final match in mentionRegex.allMatches(plain)) {
+      final acct = match.group(1);
+      if (acct != null) addParticipant(acct);
+    }
+  }
+
+  for (final status in conversationStatuses) {
+    addParticipant(status.account.acct);
+    for (final mention in status.mentions) {
+      addParticipant(mention.acct);
+    }
+  }
+
+  final prefix = '$directHandle\n\n';
+  final cursorOffset = prefix.length;
+  if (others.isEmpty) {
+    return ReplyPrefill(text: prefix, cursorOffset: cursorOffset);
+  }
+  return ReplyPrefill(
+    text: '$prefix\n\n${others.join(' ')}',
+    cursorOffset: cursorOffset,
+  );
+}
+
 /// Composer supporting Mastodon posts/replies (with photo upload & EXIF stripping)
 /// and Amic public ActivityPub Notes, with live outgoing link sanitization.
 class ComposeScreen extends StatefulWidget {
@@ -39,6 +137,8 @@ class ComposeScreen extends StatefulWidget {
     required this.appState,
     this.account,
     this.replyTo,
+    this.conversationStatuses = const [],
+    this.quoteStatus,
     this.editStatus,
     this.readClipboardImage,
     this.clientFactory,
@@ -51,6 +151,13 @@ class ComposeScreen extends StatefulWidget {
   /// Account to publish from (defaults to `appState.activeAccount`).
   final Account? account;
   final Status? replyTo;
+
+  /// Optional additional statuses in the same conversation (e.g. thread
+  /// ancestors) so all conversation participants are included in reply prefill.
+  final List<Status> conversationStatuses;
+
+  /// When non-null, composes a quote post referencing this status.
+  final Status? quoteStatus;
 
   /// When non-null, edits this existing Mastodon status (`PUT /api/v1/statuses/:id`)
   /// and pops with the updated [Status].
@@ -87,6 +194,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   String? _error;
 
   bool get _isEditing => widget.editStatus != null;
+  bool get _isQuoting => widget.quoteStatus != null;
 
   @override
   void initState() {
@@ -108,12 +216,24 @@ class _ComposeScreenState extends State<ComposeScreen> {
           : normalizePostVisibility(
               widget.appState.settings.lastPostVisibility,
             );
-      final initial = widget.replyTo != null
-          ? '${widget.replyTo!.account.handle} '
-          : (widget.initialDirectRecipient != null
-                ? '${widget.initialDirectRecipient!.startsWith('@') ? widget.initialDirectRecipient! : '@${widget.initialDirectRecipient!}'} '
-                : '');
-      _textController = TextEditingController(text: initial);
+      if (widget.replyTo != null) {
+        final prefill = buildReplyPrefill(
+          replyTo: widget.replyTo!,
+          replyingAccount: _effectiveAccount,
+          conversationStatuses: widget.conversationStatuses,
+        );
+        _textController = TextEditingController.fromValue(
+          TextEditingValue(
+            text: prefill.text,
+            selection: TextSelection.collapsed(offset: prefill.cursorOffset),
+          ),
+        );
+      } else {
+        final initial = widget.initialDirectRecipient != null
+            ? '${widget.initialDirectRecipient!.startsWith('@') ? widget.initialDirectRecipient! : '@${widget.initialDirectRecipient!}'} '
+            : '';
+        _textController = TextEditingController(text: initial);
+      }
     }
   }
 
@@ -355,10 +475,18 @@ class _ComposeScreenState extends State<ComposeScreen> {
             return;
           }
           await widget.appState.setLastPostVisibility(_visibility);
+          final quoted = widget.quoteStatus;
+          if (quoted != null &&
+              !quoted.supportsNativeQuote &&
+              quoted.url.isNotEmpty &&
+              !payloadText.contains(quoted.url)) {
+            payloadText = '$payloadText\n\n${quoted.url}';
+          }
           await client.postStatus(
             text: payloadText,
             sanitizeLinks: sanitize && !_encryptDirect,
             inReplyToId: widget.replyTo?.id,
+            quotedStatusId: quoted?.id,
             spoilerText: _showCw ? _spoilerController.text : null,
             visibility: _visibility,
             mediaIds: mediaIds,
@@ -391,9 +519,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
         title: Text(
           _isEditing
               ? AppLocalizations.of(context).editPost
-              : (widget.replyTo != null
-                    ? 'Reply to ${widget.replyTo!.account.effectiveName}'
-                    : (isAmic ? 'New Amic Note' : 'New Post')),
+              : (_isQuoting
+                    ? AppLocalizations.of(context).quotePost
+                    : (widget.replyTo != null
+                          ? 'Reply to ${widget.replyTo!.account.effectiveName}'
+                          : (isAmic ? 'New Amic Note' : 'New Post'))),
         ),
         actions: [
           Padding(
@@ -438,7 +568,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     ),
                   ),
                   Text(
-                    '${_isEditing ? "Editing" : (widget.replyTo != null ? "Replying" : "Posting")} as ${account.fullHandle}',
+                    '${_isEditing ? "Editing" : (_isQuoting ? "Quoting" : (widget.replyTo != null ? "Replying" : "Posting"))} as ${account.fullHandle}',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: MammothPalette.of(context).textSecondary,
@@ -463,6 +593,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
           TextField(
             key: const Key('compose_text_field'),
             controller: _textController,
+            autofocus: widget.replyTo != null || _isQuoting,
             maxLines: 8,
             minLines: 5,
             onChanged: (_) {
@@ -471,6 +602,10 @@ class _ComposeScreenState extends State<ComposeScreen> {
             },
             decoration: const InputDecoration(hintText: 'Write your post…'),
           ),
+          if (widget.quoteStatus != null) ...[
+            const SizedBox(height: 10),
+            _QuotedStatusPreview(status: widget.quoteStatus!),
+          ],
           if (linksWillBeCleaned) ...[
             const SizedBox(height: 8),
             Container(
@@ -810,6 +945,67 @@ class _VisibilityMenuTile extends StatelessWidget {
           if (selected) ...[
             const SizedBox(width: 6),
             Icon(Icons.check_rounded, size: 18, color: palette.accent),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _QuotedStatusPreview extends StatelessWidget {
+  const _QuotedStatusPreview({required this.status});
+
+  final Status status;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
+    final snippet = htmlToPlainText(status.contentHtml).trim();
+    return Container(
+      key: Key('compose_quote_preview_${status.id}'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.format_quote_rounded,
+                size: 16,
+                color: palette.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${status.account.effectiveName} ${status.account.handle}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (snippet.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              snippet,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                color: palette.textSecondary,
+              ),
+            ),
           ],
         ],
       ),

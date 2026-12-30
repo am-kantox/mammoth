@@ -339,11 +339,13 @@ class MastodonClient {
   }
 
   /// Publishes a status or reply, sanitizing outgoing links when [sanitizeLinks] is true.
+  /// When [quotedStatusId] is provided, attaches it as a Mastodon 4.5+ quote post.
   /// When [scheduledAt] is provided, schedules the status on the server.
   Future<Status> postStatus({
     required String text,
     required bool sanitizeLinks,
     String? inReplyToId,
+    String? quotedStatusId,
     String? spoilerText,
     String visibility = 'public',
     List<String> mediaIds = const [],
@@ -360,6 +362,8 @@ class MastodonClient {
         'visibility': visibility,
         if (inReplyToId != null && inReplyToId.isNotEmpty)
           'in_reply_to_id': inReplyToId,
+        if (quotedStatusId != null && quotedStatusId.isNotEmpty)
+          'quoted_status_id': quotedStatusId,
         if (spoilerText != null && spoilerText.trim().isNotEmpty)
           'spoiler_text': spoilerText.trim(),
         if (mediaIds.isNotEmpty) 'media_ids': mediaIds,

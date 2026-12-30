@@ -23,6 +23,7 @@ class ThreadTreeView extends StatefulWidget {
     this.currentUserAvatar = '',
     this.onReply,
     this.onBoost,
+    this.onQuote,
     this.onFavourite,
     this.onBookmark,
     this.canEdit,
@@ -43,6 +44,7 @@ class ThreadTreeView extends StatefulWidget {
   final String currentUserAvatar;
   final void Function(Status status)? onReply;
   final void Function(Status status)? onBoost;
+  final void Function(Status status)? onQuote;
   final void Function(Status status)? onFavourite;
   final void Function(Status status)? onBookmark;
   final bool Function(Status status)? canEdit;
@@ -145,6 +147,9 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
             onBoost: widget.onBoost == null
                 ? null
                 : () => widget.onBoost!(focal),
+            onQuote: widget.onQuote == null
+                ? null
+                : () => widget.onQuote!(focal),
             onFavourite: widget.onFavourite == null
                 ? null
                 : () => widget.onFavourite!(focal),
@@ -189,6 +194,9 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
                 onBoost: widget.onBoost == null
                     ? null
                     : () => widget.onBoost!(node.status),
+                onQuote: widget.onQuote == null
+                    ? null
+                    : () => widget.onQuote!(node.status),
                 onFavourite: widget.onFavourite == null
                     ? null
                     : () => widget.onFavourite!(node.status),
@@ -345,6 +353,7 @@ class _FocalPostCard extends StatelessWidget {
     required this.sanitizeLinks,
     this.onReply,
     this.onBoost,
+    this.onQuote,
     this.onFavourite,
     this.onBookmark,
     this.onEdit,
@@ -360,6 +369,7 @@ class _FocalPostCard extends StatelessWidget {
   final bool sanitizeLinks;
   final VoidCallback? onReply;
   final VoidCallback? onBoost;
+  final VoidCallback? onQuote;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
   final VoidCallback? onEdit;
@@ -448,6 +458,7 @@ class _FocalPostCard extends StatelessWidget {
             status: status,
             onReply: onReply,
             onBoost: onBoost,
+            onQuote: onQuote,
             onFavourite: onFavourite,
             onBookmark: onBookmark,
             onEdit: onEdit,

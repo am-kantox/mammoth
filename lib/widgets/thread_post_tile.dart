@@ -27,6 +27,7 @@ class ThreadPostTile extends StatelessWidget {
     this.onTapStatus,
     this.onReply,
     this.onBoost,
+    this.onQuote,
     this.onFavourite,
     this.onBookmark,
     this.onEdit,
@@ -46,6 +47,7 @@ class ThreadPostTile extends StatelessWidget {
   final VoidCallback? onTapStatus;
   final VoidCallback? onReply;
   final VoidCallback? onBoost;
+  final VoidCallback? onQuote;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
   final VoidCallback? onEdit;
@@ -113,6 +115,7 @@ class ThreadPostTile extends StatelessWidget {
                     status: status,
                     onReply: onReply,
                     onBoost: onBoost,
+                    onQuote: onQuote,
                     onFavourite: onFavourite,
                     onBookmark: onBookmark,
                     onEdit: onEdit,
@@ -403,13 +406,14 @@ class _CollapsedRepliesBanner extends StatelessWidget {
   }
 }
 
-/// Shared action bar (Reply, Boost, Favourite, Bookmark, Translate, Share).
+/// Shared action bar (Reply, Boost, Quote, Favourite, Bookmark, Translate, Share).
 class PostActionBar extends StatelessWidget {
   const PostActionBar({
     super.key,
     required this.status,
     this.onReply,
     this.onBoost,
+    this.onQuote,
     this.onFavourite,
     this.onBookmark,
     this.onEdit,
@@ -422,6 +426,7 @@ class PostActionBar extends StatelessWidget {
   final Status status;
   final VoidCallback? onReply;
   final VoidCallback? onBoost;
+  final VoidCallback? onQuote;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
   final VoidCallback? onEdit;
@@ -452,6 +457,16 @@ class PostActionBar extends StatelessWidget {
               : (status.reblogged ? palette.accent : palette.textSecondary),
           onTap: status.canBoost ? onBoost : null,
         ),
+        if (onQuote != null && status.canQuote)
+          Tooltip(
+            message: AppLocalizations.of(context).quotePost,
+            child: _ActionIconButton(
+              key: Key('quote_button_${status.id}'),
+              icon: Icons.format_quote_rounded,
+              color: palette.textSecondary,
+              onTap: onQuote,
+            ),
+          ),
         _ActionIconButton(
           icon: status.favourited
               ? Icons.favorite_rounded

@@ -224,6 +224,34 @@ class FilterMatch {
   }
 }
 
+/// A mentioned account entry attached to a Mastodon status.
+class StatusMention {
+  const StatusMention({
+    required this.id,
+    required this.username,
+    required this.acct,
+    this.url = '',
+  });
+
+  final String id;
+  final String username;
+  final String acct;
+  final String url;
+
+  String get handle => acct.startsWith('@') ? acct : '@$acct';
+
+  factory StatusMention.fromMastodonJson(Map<String, dynamic> json) {
+    final username = json['username'] as String? ?? '';
+    final acct = json['acct'] as String? ?? username;
+    return StatusMention(
+      id: '${json['id'] ?? ''}',
+      username: username,
+      acct: acct,
+      url: json['url'] as String? ?? '',
+    );
+  }
+}
+
 /// Unified ActivityPub / Mastodon status model.
 class Status {
   const Status({
@@ -251,6 +279,9 @@ class Status {
     this.card,
     this.rebloggedBy,
     this.filtered = const [],
+    this.mentions = const [],
+    this.quoteApprovalCurrentUser,
+    this.quotedStatus,
   });
 
   final String id;
@@ -289,6 +320,16 @@ class Status {
   /// Server-side filter matches attached by Mastodon Filters v2.
   final List<FilterMatch> filtered;
 
+  /// Accounts mentioned in this status (from Mastodon's `mentions` array).
+  final List<StatusMention> mentions;
+
+  /// Mastodon 4.5+ `quote_approval.current_user` policy (`automatic`, `manual`,
+  /// `denied`, `unknown`), or `null` on servers that do not expose quote policy.
+  final String? quoteApprovalCurrentUser;
+
+  /// Embedded quoted status (Mastodon 4.5+ / FEP-044f `quote.quoted_status`).
+  final Status? quotedStatus;
+
   /// Cursor ID to use for Mastodon `max_id` pagination.
   String get paginationId =>
       (timelineId != null && timelineId!.isNotEmpty) ? timelineId! : id;
@@ -298,6 +339,22 @@ class Status {
   DateTime get sortTimestamp => timelineCreatedAt ?? createdAt;
 
   bool get canBoost => visibility == 'public' || visibility == 'unlisted';
+
+  /// Whether this status can be quoted by the current user.
+  ///
+  /// Only `public` and `unlisted` posts can be quoted. When the server reports
+  /// Mastodon 4.5+ `quote_approval.current_user`, quoting is allowed only for
+  /// `automatic` or `manual` approval.
+  bool get canQuote {
+    if (!canBoost) return false;
+    final policy = quoteApprovalCurrentUser;
+    if (policy == null || policy.isEmpty) return true;
+    return policy == 'automatic' || policy == 'manual';
+  }
+
+  /// True when the server explicitly advertised Mastodon 4.5+ `quote_approval`.
+  bool get supportsNativeQuote =>
+      quoteApprovalCurrentUser != null && quoteApprovalCurrentUser!.isNotEmpty;
 
   /// True if any matching server-side filter has action `hide`.
   bool get isHiddenByFilter => filtered.any((f) => f.isHide);
@@ -347,6 +404,9 @@ class Status {
       card: card,
       rebloggedBy: rebloggedBy,
       filtered: filtered,
+      mentions: mentions,
+      quoteApprovalCurrentUser: quoteApprovalCurrentUser,
+      quotedStatus: quotedStatus,
     );
   }
 
@@ -380,6 +440,10 @@ class Status {
       card: updated.card,
       rebloggedBy: updated.rebloggedBy ?? rebloggedBy,
       filtered: updated.filtered.isNotEmpty ? updated.filtered : filtered,
+      mentions: updated.mentions.isNotEmpty ? updated.mentions : mentions,
+      quoteApprovalCurrentUser:
+          updated.quoteApprovalCurrentUser ?? quoteApprovalCurrentUser,
+      quotedStatus: updated.quotedStatus ?? quotedStatus,
     );
   }
 
@@ -426,6 +490,9 @@ class Status {
         card: inner.card,
         rebloggedBy: booster,
         filtered: mergedFiltered,
+        mentions: inner.mentions,
+        quoteApprovalCurrentUser: inner.quoteApprovalCurrentUser,
+        quotedStatus: inner.quotedStatus,
       );
     }
 
@@ -433,6 +500,26 @@ class Status {
         .whereType<Map<String, dynamic>>()
         .map(MediaAttachment.fromMastodonJson)
         .toList();
+
+    final mentionsList = (json['mentions'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(StatusMention.fromMastodonJson)
+        .where((m) => m.acct.trim().isNotEmpty)
+        .toList(growable: false);
+
+    final quoteApproval = json['quote_approval'] as Map<String, dynamic>?;
+    final quoteApprovalCurrentUser = quoteApproval?['current_user'] as String?;
+
+    Status? quotedStatus;
+    final quoteJson = json['quote'] as Map<String, dynamic>?;
+    if (quoteJson != null) {
+      final innerQuote = quoteJson['quoted_status'] as Map<String, dynamic>?;
+      if (innerQuote != null && innerQuote['id'] != null) {
+        quotedStatus = Status.fromMastodonJson(innerQuote);
+      } else if (quoteJson['id'] != null && quoteJson['account'] != null) {
+        quotedStatus = Status.fromMastodonJson(quoteJson);
+      }
+    }
 
     final cardJson = json['card'] as Map<String, dynamic>?;
 
@@ -466,6 +553,9 @@ class Status {
           ? PreviewCard.fromMastodonJson(cardJson)
           : null,
       filtered: outerFiltered,
+      mentions: mentionsList,
+      quoteApprovalCurrentUser: quoteApprovalCurrentUser,
+      quotedStatus: quotedStatus,
     );
   }
 }

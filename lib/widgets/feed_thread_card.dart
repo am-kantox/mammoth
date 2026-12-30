@@ -25,6 +25,7 @@ class FeedThreadCard extends StatefulWidget {
     this.mainAccountId,
     this.onReply,
     this.onBoost,
+    this.onQuote,
     this.onFavourite,
     this.onBookmark,
     this.canEdit,
@@ -46,6 +47,7 @@ class FeedThreadCard extends StatefulWidget {
   final void Function(Status status) onOpenThread;
   final void Function(Status status)? onReply;
   final void Function(Status status)? onBoost;
+  final void Function(Status status)? onQuote;
   final void Function(Status status)? onFavourite;
   final void Function(Status status)? onBookmark;
   final bool Function(Status status)? canEdit;
@@ -151,6 +153,9 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
               onBoost: widget.onBoost == null
                   ? null
                   : () => widget.onBoost!(visible.node.status),
+              onQuote: widget.onQuote == null
+                  ? null
+                  : () => widget.onQuote!(visible.node.status),
               onFavourite: widget.onFavourite == null
                   ? null
                   : () => widget.onFavourite!(visible.node.status),
@@ -329,6 +334,7 @@ class _FeedNodeRow extends StatelessWidget {
     required this.onTap,
     this.onReply,
     this.onBoost,
+    this.onQuote,
     this.onFavourite,
     this.onBookmark,
     this.onEdit,
@@ -348,6 +354,7 @@ class _FeedNodeRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onReply;
   final VoidCallback? onBoost;
+  final VoidCallback? onQuote;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
   final VoidCallback? onEdit;
@@ -529,6 +536,7 @@ class _FeedNodeRow extends StatelessWidget {
               status: status,
               onReply: onReply,
               onBoost: onBoost,
+              onQuote: onQuote,
               onFavourite: onFavourite,
               onBookmark: onBookmark,
               onEdit: onEdit,

@@ -1077,6 +1077,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                         ),
                         onBoost: () => _toggleBoost(status),
+                        onQuote:
+                            viewer != null &&
+                                !viewer.isReadOnly &&
+                                viewer.kind == ServerKind.mastodon
+                            ? () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => ComposeScreen(
+                                    appState: widget.appState,
+                                    account: viewer,
+                                    quoteStatus: status,
+                                  ),
+                                ),
+                              )
+                            : null,
                         onFavourite: () => _toggleFavourite(status),
                         onBookmark: () => _toggleBookmark(status),
                         onEdit: viewer != null && viewer.ownsStatus(status)
@@ -1903,6 +1917,7 @@ class _ProfileStatusTile extends StatelessWidget {
     required this.onOpenProfile,
     this.onReply,
     this.onBoost,
+    this.onQuote,
     this.onFavourite,
     this.onBookmark,
     this.onEdit,
@@ -1919,6 +1934,7 @@ class _ProfileStatusTile extends StatelessWidget {
   final void Function(StatusAccount account) onOpenProfile;
   final VoidCallback? onReply;
   final VoidCallback? onBoost;
+  final VoidCallback? onQuote;
   final VoidCallback? onFavourite;
   final VoidCallback? onBookmark;
   final VoidCallback? onEdit;
@@ -2010,6 +2026,7 @@ class _ProfileStatusTile extends StatelessWidget {
               status: status,
               onReply: onReply,
               onBoost: onBoost,
+              onQuote: onQuote,
               onFavourite: onFavourite,
               onBookmark: onBookmark,
               onEdit: onEdit,

@@ -248,12 +248,32 @@ class _ThreadScreenState extends State<ThreadScreen> {
           appState: widget.appState,
           account: _effectiveAccount,
           replyTo: target,
+          conversationStatuses: [_focalStatus, ..._context.ancestors],
         ),
       ),
     );
     if (posted == true && !widget.isSample) {
       await _loadContext();
     }
+  }
+
+  Future<void> _openQuote(Status target) async {
+    final account = _effectiveAccount;
+    if (widget.isSample ||
+        account == null ||
+        account.isReadOnly ||
+        account.kind != ServerKind.mastodon) {
+      return;
+    }
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ComposeScreen(
+          appState: widget.appState,
+          account: account,
+          quoteStatus: target,
+        ),
+      ),
+    );
   }
 
   @override
@@ -303,6 +323,13 @@ class _ThreadScreenState extends State<ThreadScreen> {
                   currentUserAvatar: active?.avatarUrl ?? '',
                   onReply: _openReply,
                   onBoost: _toggleBoost,
+                  onQuote:
+                      widget.isSample ||
+                          active == null ||
+                          active.isReadOnly ||
+                          active.kind != ServerKind.mastodon
+                      ? null
+                      : _openQuote,
                   onFavourite: _toggleFavourite,
                   onBookmark: _toggleBookmark,
                   canEdit: widget.isSample || active == null

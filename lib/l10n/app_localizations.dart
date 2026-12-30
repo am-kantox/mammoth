@@ -280,6 +280,7 @@ class AppLocalizations {
   String get quitMammoth => _t('quitMammoth');
   String get quitMammothSubtitle => _t('quitMammothSubtitle');
   String get editPost => _t('editPost');
+  String get quotePost => _t('quotePost');
   String get editedLabel => _t('editedLabel');
   String upToDateMessage(String version) =>
       _fmt('upToDateMessage', {'version': version});
@@ -509,6 +510,7 @@ const Map<String, Map<String, String>> _strings = {
     'quitMammothSubtitle':
         'Close the app completely instead of hiding it in the system tray',
     'editPost': 'Edit post',
+    'quotePost': 'Quote post',
     'editedLabel': 'edited',
     'upToDateMessage': 'Mammoth v{version} is up to date.',
     'updateAvailable': 'Update available: {tag}',
@@ -699,6 +701,7 @@ const Map<String, Map<String, String>> _strings = {
     'quitMammothSubtitle':
         'Полностью закрыть приложение вместо сворачивания в системный трей',
     'editPost': 'Редактировать',
+    'quotePost': 'Цитировать',
     'editedLabel': 'изменено',
     'upToDateMessage': 'Установлена актуальная версия Mammoth v{version}.',
     'updateAvailable': 'Доступно обновление: {tag}',
@@ -894,6 +897,7 @@ const Map<String, Map<String, String>> _strings = {
     'quitMammothSubtitle':
         'App vollständig beenden statt im System-Tray auszublenden',
     'editPost': 'Beitrag bearbeiten',
+    'quotePost': 'Beitrag zitieren',
     'editedLabel': 'bearbeitet',
     'upToDateMessage': 'Mammoth v{version} ist auf dem neuesten Stand.',
     'updateAvailable': 'Update verfügbar: {tag}',
@@ -1085,6 +1089,7 @@ const Map<String, Map<String, String>> _strings = {
     'quitMammoth': 'Salir de Mammoth',
     'quitMammothSubtitle': 'Cerrar la aplicación por completo en lugar de ocultarla en la bandeja del sistema',
     'editPost': 'Editar publicación',
+    'quotePost': 'Citar publicación',
     'editedLabel': 'editado',
     'upToDateMessage': 'Mammoth v{version} está actualizado.',
     'updateAvailable': 'Actualización disponible: {tag}',
@@ -1277,6 +1282,7 @@ const Map<String, Map<String, String>> _strings = {
     'quitMammoth': 'Surt de Mammoth',
     'quitMammothSubtitle': 'Tanca l’aplicació completament en lloc d’amagar-la a la safata del sistema',
     'editPost': 'Edita la publicació',
+    'quotePost': 'Cita la publicació',
     'editedLabel': 'editat',
     'upToDateMessage': 'Mammoth v{version} està actualitzat.',
     'updateAvailable': 'Actualització disponible: {tag}',

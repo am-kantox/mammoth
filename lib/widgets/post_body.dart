@@ -218,6 +218,10 @@ class _PostBodyState extends State<PostBody> {
               onOpenUrl: widget.onOpenUrl,
             ),
           ],
+          if (widget.status.quotedStatus != null) ...[
+            const SizedBox(height: 10),
+            _QuotedStatusCard(quoted: widget.status.quotedStatus!),
+          ],
         ],
       ],
     );
@@ -931,5 +935,66 @@ class AccountAvatar extends StatelessWidget {
       hash = (hash * 31 + unit) & 0x7FFFFFFF;
     }
     return palette[hash % palette.length];
+  }
+}
+
+class _QuotedStatusCard extends StatelessWidget {
+  const _QuotedStatusCard({required this.quoted});
+
+  final Status quoted;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
+    final snippet = htmlToPlainText(quoted.contentHtml).trim();
+    return Container(
+      key: Key('quoted_status_card_${quoted.id}'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.format_quote_rounded,
+                size: 15,
+                color: palette.textSecondary,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  '${quoted.account.effectiveName} ${quoted.account.handle}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (snippet.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              snippet,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                color: palette.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

@@ -1300,6 +1300,9 @@ class TimelineScreenState extends State<TimelineScreen>
                   appState: widget.appState,
                   account: owner,
                   replyTo: status,
+                  conversationStatuses: group.allNodes
+                      .map((n) => n.status)
+                      .toList(growable: false),
                 ),
               ),
             );
@@ -1308,6 +1311,20 @@ class TimelineScreenState extends State<TimelineScreen>
             _readTracker.markGroupRead(group);
             _toggleBoost(owner, status);
           },
+          onQuote: !owner.isReadOnly && owner.kind == ServerKind.mastodon
+              ? (status) {
+                  _readTracker.markGroupRead(group);
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ComposeScreen(
+                        appState: widget.appState,
+                        account: owner,
+                        quoteStatus: status,
+                      ),
+                    ),
+                  );
+                }
+              : null,
           onFavourite: (status) {
             _readTracker.markGroupRead(group);
             _toggleFavourite(owner, status);
