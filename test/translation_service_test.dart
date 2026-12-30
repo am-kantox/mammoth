@@ -216,4 +216,107 @@ void main() {
       expect(find.text('Translated(ru): Hello world!'), findsNothing);
     },
   );
+
+  test('MastodonClient.translateStatus falls back to form-urlencoded and TranslationService falls back across accounts', () async {
+    const primaryAccount = Account(
+      id: 'mastodon:me@disabled.example',
+      kind: ServerKind.mastodon,
+      instanceUrl: 'https://disabled.example',
+      username: 'me',
+      acct: 'me@disabled.example',
+      displayName: 'Me',
+      accessToken: 'tok1',
+      isReadOnly: false,
+    );
+    const secondaryAccount = Account(
+      id: 'mastodon:me@mastodon.social',
+      kind: ServerKind.mastodon,
+      instanceUrl: 'https://mastodon.social',
+      username: 'me',
+      acct: 'me@mastodon.social',
+      displayName: 'Me2',
+      accessToken: 'tok2',
+      isReadOnly: false,
+    );
+
+    var formRetryHit = false;
+    final service = TranslationService(
+      mastodonClientFactory: (acct) {
+        if (acct.id == primaryAccount.id) {
+          return MastodonClient(
+            instanceUrl: acct.instanceUrl,
+            accessToken: acct.accessToken,
+            httpClient: MockClient(
+              (_) async => http.Response('{"error":"Not enabled"}', 503),
+            ),
+          );
+        }
+        return MastodonClient(
+          instanceUrl: acct.instanceUrl,
+          accessToken: acct.accessToken,
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/api/v2/search') {
+              return http.Response(
+                jsonEncode({
+                  'accounts': [],
+                  'hashtags': [],
+                  'statuses': [
+                    {
+                      'id': 'remote_99',
+                      'uri': 'https://mastodon.social/@alice/s1',
+                      'url': 'https://mastodon.social/@alice/s1',
+                      'created_at': '2026-06-01T00:00:00Z',
+                      'content': '<p>Hello world from the Fediverse!</p>',
+                      'account': {
+                        'id': 'u1',
+                        'username': 'alice',
+                        'acct': 'alice@mastodon.social',
+                        'display_name': 'Alice',
+                      },
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            if (request.url.path == '/api/v1/statuses/remote_99/translate') {
+              final ct = request.headers['content-type'] ?? '';
+              if (ct.contains('application/json')) {
+                return http.Response('{"error":"Unsupported"}', 422);
+              }
+              formRetryHit = true;
+              expect(request.bodyFields['lang'], 'ru');
+              return http.Response(
+                jsonEncode({
+                  'content': '<p>Привет мир из Федиверса!</p>',
+                  'detected_source_language': 'en',
+                  'provider': 'DeepL',
+                }),
+                200,
+                headers: const {
+                  'content-type': 'application/json; charset=utf-8',
+                },
+              );
+            }
+            return http.Response('{}', 404);
+          }),
+        );
+      },
+    );
+
+    final result = await service.translateStatus(
+      status: _makeStatus(language: 'en'),
+      targetLang: 'ru',
+      settings: const SpartanSettings(
+        translationMode: TranslationMode.instance,
+      ),
+      account: primaryAccount,
+      fallbackAccounts: const [primaryAccount, secondaryAccount],
+    );
+
+    expect(formRetryHit, isTrue);
+    expect(result, isNotNull);
+    expect(result!.translatedText, contains('Привет мир'));
+    expect(result.provider, 'DeepL');
+  });
 }

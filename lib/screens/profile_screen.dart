@@ -908,6 +908,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       targetLang: targetLang,
       settings: widget.appState.settings,
       account: _effectiveViewer,
+      fallbackAccounts: widget.appState.accounts,
     );
   }
 

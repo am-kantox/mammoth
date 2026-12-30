@@ -207,6 +207,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
       targetLang: targetLang,
       settings: widget.appState.settings,
       account: _effectiveAccount,
+      fallbackAccounts: widget.appState.accounts,
     );
   }
 

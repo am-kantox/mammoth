@@ -6,8 +6,19 @@ import UserNotifications
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private static let pollTaskIdentifier = "com.oeditus.mammoth.notification_poll"
-  private static let pollIntervalSeconds: TimeInterval = 15 * 60
+  private static let defaultPollIntervalMinutes: Int = 15
   private static let darwinThreadIdentifier = "com.oeditus.mammoth.ACTIVITY"
+
+  private static func configuredPollIntervalMinutes() -> Int {
+    guard let raw = UserDefaults.standard.string(forKey: "flutter.mammoth_spartan_settings_v1"),
+          let data = raw.data(using: .utf8),
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let minutes = json["notificationPollMinutes"] as? Int
+    else {
+      return defaultPollIntervalMinutes
+    }
+    return max(0, minutes)
+  }
 
   override func application(
     _ application: UIApplication,
@@ -42,8 +53,13 @@ import UserNotifications
 
   @available(iOS 13.0, *)
   private func scheduleNotificationPoll() {
+    let minutes = Self.configuredPollIntervalMinutes()
+    if minutes <= 0 {
+      BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.pollTaskIdentifier)
+      return
+    }
     let request = BGAppRefreshTaskRequest(identifier: Self.pollTaskIdentifier)
-    request.earliestBeginDate = Date(timeIntervalSinceNow: Self.pollIntervalSeconds)
+    request.earliestBeginDate = Date(timeIntervalSinceNow: TimeInterval(minutes * 60))
     do {
       try BGTaskScheduler.shared.submit(request)
     } catch {
@@ -53,6 +69,10 @@ import UserNotifications
 
   @available(iOS 13.0, *)
   private func handleNotificationPollTask(_ task: BGAppRefreshTask) {
+    if Self.configuredPollIntervalMinutes() <= 0 {
+      task.setTaskCompleted(success: true)
+      return
+    }
     scheduleNotificationPoll()
 
     let pollTask = Task {

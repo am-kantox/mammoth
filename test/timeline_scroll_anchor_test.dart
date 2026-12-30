@@ -1219,4 +1219,295 @@ void main() {
       expect((afterDy - beforeDy).abs(), lessThanOrEqualTo(1.5));
     },
   );
+
+  testWidgets(
+    'Loading older toots keeps tall posts scrolled past cacheExtent pinned with zero jump',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      final loadMoreGate = Completer<void>();
+      final longParagraph = List.filled(
+        18,
+        'Tall post line of text to make each card exceed cacheExtent.',
+      ).join('<br>');
+
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final maxId = request.url.queryParameters['max_id'];
+          if (maxId == null) {
+            return http.Response(
+              jsonEncode([
+                for (var i = 10; i >= 1; i--)
+                  _statusJson(
+                    i,
+                    baseTime.add(Duration(minutes: i)),
+                    'Tall post #$i<br>$longParagraph',
+                  ),
+              ]),
+              200,
+            );
+          }
+          await loadMoreGate.future;
+          if (maxId == '1') {
+            return http.Response(
+              jsonEncode([
+                for (var i = 0; i >= -10; i--)
+                  _statusJson(
+                    1000 + i,
+                    baseTime.add(Duration(minutes: i)),
+                    'Older tall post #${1000 + i}<br>$longParagraph',
+                  ),
+              ]),
+              200,
+            );
+          }
+          return http.Response(jsonEncode([]), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: TimelineScreen(
+              appState: appState,
+              clientFactory: (acct) => MastodonClient(
+                instanceUrl: acct.instanceUrl,
+                accessToken: acct.accessToken,
+                httpClient: mockHttp,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll down to the bottom of the tall posts so the top visible card is
+      // scrolled > 250px past the top of the viewport.
+      for (var i = 0; i < 30; i++) {
+        if (find.textContaining('Tall post #1\n').evaluate().isNotEmpty ||
+            find.textContaining('Tall post #1').evaluate().isNotEmpty &&
+                find.textContaining('Tall post #10').evaluate().isEmpty) {
+          break;
+        }
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+        await tester.pump();
+      }
+      // Drag one more time to ensure we are at the bottom triggering _loadMore,
+      // and let the drag's ballistic animation settle completely before
+      // measuring beforeDy.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      final post1 = find.textContaining('Tall post #1');
+      expect(post1, findsOneWidget);
+      final beforeDy = tester.getTopLeft(post1).dy;
+
+      loadMoreGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(post1, findsOneWidget);
+      final afterDy = tester.getTopLeft(post1).dy;
+      expect((afterDy - beforeDy).abs(), lessThanOrEqualTo(0.5));
+    },
+  );
+
+  testWidgets(
+    'Top-bar Lists dropdown switches feed to a list and persists it as default across restarts',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/lists') {
+          return http.Response(
+            jsonEncode([
+              {'id': 'list_tech', 'title': 'Tech', 'replies_policy': 'list'},
+              {'id': 'list_art', 'title': 'Art', 'replies_policy': 'list'},
+            ]),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/timelines/home') {
+          return http.Response(
+            jsonEncode([_statusJson(1, baseTime, 'Main home feed post #1')]),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/timelines/list/list_tech') {
+          return http.Response(
+            jsonEncode([
+              _statusJson(50, baseTime, 'Tech list exclusive post #50'),
+            ]),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      Widget buildApp(Key key) => MaterialApp(
+        theme: buildMammothTheme(brightness: Brightness.dark),
+        home: Scaffold(
+          body: TimelineScreen(
+            key: key,
+            appState: appState,
+            clientFactory: (acct) => MastodonClient(
+              instanceUrl: acct.instanceUrl,
+              accessToken: acct.accessToken,
+              httpClient: mockHttp,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildApp(const ValueKey('lists_s1')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Main home feed post #1'), findsOneWidget);
+
+      // Open the top-bar Lists dropdown and choose "Tech".
+      await tester.tap(find.byKey(const Key('timeline_lists_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('timeline_list_option_list_tech')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Tech list exclusive post #50'),
+        findsOneWidget,
+      );
+      expect(
+        appState.settings.defaultFeedListKey,
+        'mastodon:me@mastodon.social::list_tech',
+      );
+
+      // Cold restart: fresh TimelineScreen must default directly to "Tech".
+      await tester.pumpWidget(buildApp(const ValueKey('lists_s2')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Tech list exclusive post #50'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Main home feed post #1'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Top-bar Show Replies toggle hides and restores replies in the main feed',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          return http.Response(
+            jsonEncode([
+              _statusJson(
+                10,
+                baseTime.add(const Duration(minutes: 2)),
+                'Root post #10',
+              ),
+              {
+                ..._statusJson(
+                  11,
+                  baseTime.add(const Duration(minutes: 1)),
+                  'Reply post #11',
+                ),
+                'in_reply_to_id': '999',
+              },
+            ]),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: TimelineScreen(
+              appState: appState,
+              clientFactory: (acct) => MastodonClient(
+                instanceUrl: acct.instanceUrl,
+                accessToken: acct.accessToken,
+                httpClient: mockHttp,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Initially replies are shown.
+      expect(find.textContaining('Root post #10'), findsOneWidget);
+      expect(find.textContaining('Reply post #11'), findsOneWidget);
+
+      // Tap Show Replies toggle -> replies hidden.
+      await tester.tap(find.byKey(const Key('timeline_toggle_replies')));
+      await tester.pumpAndSettle();
+      expect(appState.settings.showRepliesInFeed, isFalse);
+      expect(find.textContaining('Root post #10'), findsOneWidget);
+      expect(find.textContaining('Reply post #11'), findsNothing);
+
+      // Tap again -> replies restored.
+      await tester.tap(find.byKey(const Key('timeline_toggle_replies')));
+      await tester.pumpAndSettle();
+      expect(appState.settings.showRepliesInFeed, isTrue);
+      expect(find.textContaining('Reply post #11'), findsOneWidget);
+    },
+  );
 }

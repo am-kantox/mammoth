@@ -56,6 +56,11 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
+                "rescheduleNotificationPoll" -> {
+                    NotificationPollWorker.scheduleAll(applicationContext)
+                    result.success(null)
+                }
+
                 else -> result.notImplemented()
             }
         }

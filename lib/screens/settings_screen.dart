@@ -24,6 +24,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late final UpdateService _updateService;
   late final TextEditingController _endpointController;
+  late final TextEditingController _pollMinutesController;
   bool _checkingUpdate = false;
 
   @override
@@ -33,11 +34,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _endpointController = TextEditingController(
       text: widget.appState.settings.localTranslationEndpoint,
     );
+    _pollMinutesController = TextEditingController(
+      text: '${widget.appState.settings.notificationPollMinutes}',
+    );
   }
 
   @override
   void dispose() {
     _endpointController.dispose();
+    _pollMinutesController.dispose();
     super.dispose();
   }
 
@@ -346,6 +351,78 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           onChanged: appState.setLocalTranslationEndpoint,
                         ),
                       ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Notification polling',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        settings.notificationPollMinutes == 0
+                            ? 'Disabled (0 = never poll automatically)'
+                            : 'Check every ${settings.notificationPollMinutes} min (0 = never)',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final mins in const [0, 5, 15, 30, 60])
+                            ChoiceChip(
+                              key: Key('setting_poll_preset_$mins'),
+                              selected:
+                                  settings.notificationPollMinutes == mins,
+                              showCheckmark: false,
+                              label: Text(mins == 0 ? 'Never (0)' : '${mins}m'),
+                              onSelected: (_) {
+                                _pollMinutesController.text = '$mins';
+                                appState.setNotificationPollMinutes(mins);
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: const Key('setting_notification_poll_minutes'),
+                        controller: _pollMinutesController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Polling interval (minutes, 0 = never)',
+                          isDense: true,
+                        ),
+                        onSubmitted: (raw) {
+                          final parsed = int.tryParse(raw.trim());
+                          if (parsed != null && parsed >= 0) {
+                            appState.setNotificationPollMinutes(parsed);
+                          } else {
+                            _pollMinutesController.text =
+                                '${settings.notificationPollMinutes}';
+                          }
+                        },
+                        onChanged: (raw) {
+                          final parsed = int.tryParse(raw.trim());
+                          if (parsed != null && parsed >= 0) {
+                            appState.setNotificationPollMinutes(parsed);
+                          }
+                        },
+                      ),
                     ],
                   ),
                 ),

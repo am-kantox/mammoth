@@ -21,18 +21,21 @@ class NotificationStore extends ChangeNotifier {
     required this.appState,
     StorageService? storage,
     LocalNotificationService? localNotifications,
-    this.pollInterval = const Duration(seconds: 60),
+    this.pollInterval,
     this.clientFactory,
     this.onDeliverOsNotification,
   }) : _storage = storage ?? StorageService(),
        _localNotifications = localNotifications ?? LocalNotificationService() {
-    appState.addListener(_handleAccountsChange);
+    appState.addListener(_handleAppStateChange);
   }
 
   final AppState appState;
   final StorageService _storage;
   final LocalNotificationService _localNotifications;
-  final Duration pollInterval;
+
+  /// Optional fixed override (primarily for tests). When `null`, uses
+  /// `appState.settings.notificationPollMinutes` (`0` = never).
+  final Duration? pollInterval;
   final MastodonClient Function(Account account)? clientFactory;
   final NotificationDeliveryCallback? onDeliverOsNotification;
 
@@ -42,6 +45,7 @@ class NotificationStore extends ChangeNotifier {
 
   Timer? _pollTimer;
   String _accountsSignature = '';
+  int _lastPollMinutes = -1;
   bool _loading = false;
   String? _error;
 
@@ -78,33 +82,67 @@ class NotificationStore extends ChangeNotifier {
 
   int get unreadCount => unreadNotifications.length;
 
-  void start() {
-    _localNotifications.init();
-    _handleAccountsChange(force: true);
+  /// Effective polling interval (`null` when polling is disabled via `0`).
+  Duration? get effectivePollInterval {
+    if (pollInterval != null) {
+      return pollInterval! > Duration.zero ? pollInterval : null;
+    }
+    final minutes = appState.settings.notificationPollMinutes;
+    if (minutes <= 0) return null;
+    return Duration(minutes: minutes);
   }
 
-  void _handleAccountsChange({bool force = false}) {
-    final accounts = notificationAccounts;
-    final sig = accounts.map((a) => a.id).join('|');
-    if (!force && sig == _accountsSignature) return;
-    _accountsSignature = sig;
+  bool get isPollingActive => _pollTimer != null && _pollTimer!.isActive;
 
-    final activeIds = accounts.map((a) => a.id).toSet();
-    _notificationsByAccount.removeWhere((id, _) => !activeIds.contains(id));
-    _lastReadIdByAccount.removeWhere((id, _) => !activeIds.contains(id));
-    _highestNotifiedIdByAccount.removeWhere((id, _) => !activeIds.contains(id));
-    _initialLoadedAccounts.removeWhere((id) => !activeIds.contains(id));
+  void start() {
+    _localNotifications.init();
+    _handleAppStateChange(force: true);
+  }
 
+  void _schedulePollTimer() {
     _pollTimer?.cancel();
     _pollTimer = null;
-    _error = null;
-    _rebuildMergedList();
-    notifyListeners();
+    if (notificationAccounts.isEmpty) return;
+    final interval = effectivePollInterval;
+    if (interval == null) return;
+    _pollTimer = Timer.periodic(interval, (_) => pollForNew());
+  }
 
-    if (accounts.isEmpty) return;
+  void _handleAppStateChange({bool force = false}) {
+    final accounts = notificationAccounts;
+    final sig = accounts.map((a) => a.id).join('|');
+    final minutes = appState.settings.notificationPollMinutes;
+    final accountsChanged = force || sig != _accountsSignature;
+    final intervalChanged = force || minutes != _lastPollMinutes;
 
-    refresh();
-    _pollTimer = Timer.periodic(pollInterval, (_) => pollForNew());
+    if (!accountsChanged && !intervalChanged) return;
+    _accountsSignature = sig;
+    _lastPollMinutes = minutes;
+
+    if (accountsChanged) {
+      final activeIds = accounts.map((a) => a.id).toSet();
+      _notificationsByAccount.removeWhere((id, _) => !activeIds.contains(id));
+      _lastReadIdByAccount.removeWhere((id, _) => !activeIds.contains(id));
+      _highestNotifiedIdByAccount.removeWhere(
+        (id, _) => !activeIds.contains(id),
+      );
+      _initialLoadedAccounts.removeWhere((id) => !activeIds.contains(id));
+
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      _error = null;
+      _rebuildMergedList();
+      notifyListeners();
+
+      if (accounts.isEmpty) return;
+
+      if (effectivePollInterval != null) {
+        refresh();
+      }
+      _schedulePollTimer();
+    } else if (intervalChanged) {
+      _schedulePollTimer();
+    }
   }
 
   MastodonClient _createClient(Account account) {
@@ -407,7 +445,7 @@ class NotificationStore extends ChangeNotifier {
   @override
   void dispose() {
     _pollTimer?.cancel();
-    appState.removeListener(_handleAccountsChange);
+    appState.removeListener(_handleAppStateChange);
     super.dispose();
   }
 }

@@ -570,20 +570,52 @@ class MastodonClient {
 
   /// Translates a status using the instance's `/api/v1/statuses/:id/translate`
   /// endpoint (Mastodon 4.0+).
+  ///
+  /// Retries with `application/x-www-form-urlencoded` (and once without `lang`)
+  /// if the server rejects the JSON body with 400/406/415/422.
   Future<
     ({String contentHtml, String? detectedSourceLanguage, String provider})
   >
   translateStatus(String statusId, {required String targetLang}) async {
-    final resp = await _http.post(
-      _uri('/api/v1/statuses/$statusId/translate'),
+    final uri = _uri('/api/v1/statuses/$statusId/translate');
+    final lang = targetLang.trim().toLowerCase();
+
+    var resp = await _http.post(
+      uri,
       headers: _headers(jsonContent: true),
-      body: jsonEncode({'lang': targetLang}),
+      body: jsonEncode({'lang': lang}),
     );
+
+    if (resp.statusCode == 400 ||
+        resp.statusCode == 406 ||
+        resp.statusCode == 415 ||
+        resp.statusCode == 422) {
+      resp = await _http.post(uri, headers: _headers(), body: {'lang': lang});
+    }
+
+    if (resp.statusCode == 400 || resp.statusCode == 422) {
+      resp = await _http.post(uri, headers: _headers());
+    }
+
     final data = _decodeResponse(resp) as Map<String, dynamic>;
+    final rawContent = (data['content'] as String? ?? '').trim();
+    final rawSpoiler = (data['spoiler_text'] as String? ?? '').trim();
+    final combinedHtml = rawSpoiler.isNotEmpty && rawContent.isNotEmpty
+        ? '<p><strong>$rawSpoiler</strong></p>$rawContent'
+        : (rawContent.isNotEmpty ? rawContent : rawSpoiler);
+    if (combinedHtml.isEmpty) {
+      throw MastodonApiException(
+        resp.statusCode,
+        'Server returned an empty translation',
+      );
+    }
+    final rawProvider = (data['provider'] as String? ?? '').trim();
     return (
-      contentHtml: data['content'] as String? ?? '',
+      contentHtml: combinedHtml,
       detectedSourceLanguage: data['detected_source_language'] as String?,
-      provider: data['provider'] as String? ?? Uri.parse(instanceUrl).host,
+      provider: rawProvider.isNotEmpty
+          ? rawProvider
+          : Uri.parse(instanceUrl).host,
     );
   }
 

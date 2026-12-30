@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../core/link_sanitizer.dart';
 import '../models/account.dart';
@@ -167,6 +168,45 @@ class AppState extends ChangeNotifier {
     final normalized = normalizePostVisibility(visibility);
     if (_settings.lastPostVisibility == normalized) return;
     _settings = _settings.copyWith(lastPostVisibility: normalized);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
+  static const MethodChannel _nativeChannel = MethodChannel(
+    'com.oeditus.mammoth/updater',
+  );
+
+  Future<void> setNotificationPollMinutes(int minutes) async {
+    final clamped = minutes < 0 ? 0 : minutes;
+    if (_settings.notificationPollMinutes == clamped) return;
+    _settings = _settings.copyWith(notificationPollMinutes: clamped);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+    try {
+      await _nativeChannel.invokeMethod<void>('rescheduleNotificationPoll');
+    } catch (_) {
+      // Non-Android platforms or test bindings do not register this handler.
+    }
+  }
+
+  Future<void> setShowRepliesInFeed(bool value) async {
+    if (_settings.showRepliesInFeed == value) return;
+    _settings = _settings.copyWith(showRepliesInFeed: value);
+    notifyListeners();
+    await _storage.saveSettings(_settings);
+  }
+
+  Future<void> setDefaultFeedList(String listKey, String listTitle) async {
+    final cleanKey = listKey.trim();
+    final cleanTitle = cleanKey.isEmpty ? '' : listTitle.trim();
+    if (_settings.defaultFeedListKey == cleanKey &&
+        _settings.defaultFeedListTitle == cleanTitle) {
+      return;
+    }
+    _settings = _settings.copyWith(
+      defaultFeedListKey: cleanKey,
+      defaultFeedListTitle: cleanTitle,
+    );
     notifyListeners();
     await _storage.saveSettings(_settings);
   }

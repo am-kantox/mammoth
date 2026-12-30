@@ -55,13 +55,35 @@ class NotificationPollWorker(
         const val CHANNEL_DESCRIPTION = "Mentions, replies, boosts, favourites, and follows"
         const val GROUP_KEY = "com.oeditus.mammoth.ACTIVITY"
         const val SUMMARY_NOTIFICATION_ID = 0
-        const val POLL_INTERVAL_MINUTES = 15L
-        const val POLL_INTERVAL_MS = POLL_INTERVAL_MINUTES * 60L * 1000L
+        const val DEFAULT_POLL_INTERVAL_MINUTES = 15L
         const val ACTION_POLL_NOTIFICATIONS = "com.oeditus.mammoth.ACTION_POLL_NOTIFICATIONS"
         private const val UNIQUE_WORK_NAME = "mammoth_notification_poll"
         private const val ALARM_REQUEST_CODE = 15001
 
         private val isPolling = AtomicBoolean(false)
+
+        /**
+         * Reads the user-configured notification polling interval (in minutes)
+         * from Flutter's SharedPreferences (`0` = never, default `15`).
+         */
+        fun configuredPollIntervalMinutes(context: Context): Long {
+            return try {
+                val prefs = context.applicationContext.getSharedPreferences(
+                    "FlutterSharedPreferences",
+                    Context.MODE_PRIVATE,
+                )
+                val raw = prefs.getString("flutter.mammoth_spartan_settings_v1", null)
+                    ?: return DEFAULT_POLL_INTERVAL_MINUTES
+                val json = JSONObject(raw)
+                if (!json.has("notificationPollMinutes")) {
+                    return DEFAULT_POLL_INTERVAL_MINUTES
+                }
+                val mins = json.optLong("notificationPollMinutes", DEFAULT_POLL_INTERVAL_MINUTES)
+                if (mins < 0L) 0L else mins
+            } catch (_: Exception) {
+                DEFAULT_POLL_INTERVAL_MINUTES
+            }
+        }
 
         internal fun notificationIdFor(rawId: String): Int {
             val id = rawId.hashCode() and 0x7FFFFFFF
@@ -96,32 +118,7 @@ class NotificationPollWorker(
             manager.createNotificationChannel(channel)
         }
 
-        fun schedule(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
-
-            val request = PeriodicWorkRequestBuilder<NotificationPollWorker>(
-                POLL_INTERVAL_MINUTES,
-                TimeUnit.MINUTES,
-            )
-                .setConstraints(constraints)
-                .build()
-
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request,
-            )
-        }
-
-        /**
-         * Schedules an inexact Doze-resistant alarm (~15 minutes) using
-         * [AlarmManager.setAndAllowWhileIdle], which does not require
-         * SCHEDULE_EXACT_ALARM yet still wakes the device periodically while
-         * the phone is locked.
-         */
-        fun scheduleNextAlarm(context: Context) {
+        fun cancelAlarm(context: Context) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
                 ?: return
             val intent = Intent(context, NotificationPollAlarmReceiver::class.java).apply {
@@ -133,7 +130,67 @@ class NotificationPollWorker(
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val triggerAtMillis = SystemClock.elapsedRealtime() + POLL_INTERVAL_MS
+            try {
+                alarmManager.cancel(pendingIntent)
+            } catch (_: Exception) {
+                // Ignore cancel errors.
+            }
+        }
+
+        fun cancelAll(context: Context) {
+            val appCtx = context.applicationContext
+            WorkManager.getInstance(appCtx).cancelUniqueWork(UNIQUE_WORK_NAME)
+            cancelAlarm(appCtx)
+        }
+
+        fun schedule(context: Context) {
+            val minutes = configuredPollIntervalMinutes(context)
+            if (minutes <= 0L) {
+                WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+                return
+            }
+            val workMinutes = maxOf(minutes, 15L)
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+
+            val request = PeriodicWorkRequestBuilder<NotificationPollWorker>(
+                workMinutes,
+                TimeUnit.MINUTES,
+            )
+                .setConstraints(constraints)
+                .build()
+
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                UNIQUE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request,
+            )
+        }
+
+        /**
+         * Schedules an inexact Doze-resistant alarm using the configured
+         * interval ([AlarmManager.setAndAllowWhileIdle]), or cancels any
+         * existing alarm if polling is disabled (`0` minutes).
+         */
+        fun scheduleNextAlarm(context: Context) {
+            val minutes = configuredPollIntervalMinutes(context)
+            if (minutes <= 0L) {
+                cancelAlarm(context)
+                return
+            }
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                ?: return
+            val intent = Intent(context, NotificationPollAlarmReceiver::class.java).apply {
+                action = ACTION_POLL_NOTIFICATIONS
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                ALARM_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val triggerAtMillis = SystemClock.elapsedRealtime() + (minutes * 60L * 1000L)
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     alarmManager.setAndAllowWhileIdle(
@@ -155,6 +212,10 @@ class NotificationPollWorker(
 
         fun scheduleAll(context: Context) {
             val appCtx = context.applicationContext
+            if (configuredPollIntervalMinutes(appCtx) <= 0L) {
+                cancelAll(appCtx)
+                return
+            }
             ensureNotificationChannel(appCtx)
             schedule(appCtx)
             scheduleNextAlarm(appCtx)
@@ -167,6 +228,7 @@ class NotificationPollWorker(
          */
         fun pollNow(context: Context) {
             val appContext = context.applicationContext
+            if (configuredPollIntervalMinutes(appContext) <= 0L) return
             if (!isPolling.compareAndSet(false, true)) return
             try {
                 if (!hasNotificationPermission(appContext)) return

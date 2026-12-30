@@ -72,6 +72,10 @@ class SpartanSettings {
     this.localTranslationEndpoint = 'http://127.0.0.1:5000',
     this.interfaceLanguage = '',
     this.lastPostVisibility = 'public',
+    this.notificationPollMinutes = 15,
+    this.showRepliesInFeed = true,
+    this.defaultFeedListKey = '',
+    this.defaultFeedListTitle = '',
   });
 
   /// Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, ...)
@@ -105,6 +109,18 @@ class SpartanSettings {
   /// Last selected post visibility (`public`, `unlisted`, `private`, or `direct`).
   final String lastPostVisibility;
 
+  /// Notification polling interval in minutes (`0` = never, default `15`).
+  final int notificationPollMinutes;
+
+  /// Whether replies (`inReplyToId != null`) are shown in the main feed.
+  final bool showRepliesInFeed;
+
+  /// Default feed list key (`''` = Main feed, or `'<accountId>::<listId>'`).
+  final String defaultFeedListKey;
+
+  /// Cached display title for [defaultFeedListKey].
+  final String defaultFeedListTitle;
+
   SpartanSettings copyWith({
     bool? sanitizeLinks,
     bool? stripExif,
@@ -116,6 +132,10 @@ class SpartanSettings {
     String? localTranslationEndpoint,
     String? interfaceLanguage,
     String? lastPostVisibility,
+    int? notificationPollMinutes,
+    bool? showRepliesInFeed,
+    String? defaultFeedListKey,
+    String? defaultFeedListTitle,
   }) {
     return SpartanSettings(
       sanitizeLinks: sanitizeLinks ?? this.sanitizeLinks,
@@ -132,6 +152,12 @@ class SpartanSettings {
       lastPostVisibility: lastPostVisibility != null
           ? normalizePostVisibility(lastPostVisibility)
           : this.lastPostVisibility,
+      notificationPollMinutes: notificationPollMinutes != null
+          ? (notificationPollMinutes < 0 ? 0 : notificationPollMinutes)
+          : this.notificationPollMinutes,
+      showRepliesInFeed: showRepliesInFeed ?? this.showRepliesInFeed,
+      defaultFeedListKey: defaultFeedListKey ?? this.defaultFeedListKey,
+      defaultFeedListTitle: defaultFeedListTitle ?? this.defaultFeedListTitle,
     );
   }
 
@@ -146,9 +172,14 @@ class SpartanSettings {
     'localTranslationEndpoint': localTranslationEndpoint,
     'interfaceLanguage': interfaceLanguage,
     'lastPostVisibility': lastPostVisibility,
+    'notificationPollMinutes': notificationPollMinutes,
+    'showRepliesInFeed': showRepliesInFeed,
+    'defaultFeedListKey': defaultFeedListKey,
+    'defaultFeedListTitle': defaultFeedListTitle,
   };
 
   factory SpartanSettings.fromJson(Map<String, dynamic> json) {
+    final rawPoll = (json['notificationPollMinutes'] as num?)?.toInt();
     return SpartanSettings(
       sanitizeLinks: json['sanitizeLinks'] as bool? ?? true,
       stripExif: json['stripExif'] as bool? ?? true,
@@ -175,6 +206,12 @@ class SpartanSettings {
       lastPostVisibility: normalizePostVisibility(
         json['lastPostVisibility'] as String?,
       ),
+      notificationPollMinutes: rawPoll == null
+          ? 15
+          : (rawPoll < 0 ? 0 : rawPoll),
+      showRepliesInFeed: json['showRepliesInFeed'] as bool? ?? true,
+      defaultFeedListKey: json['defaultFeedListKey'] as String? ?? '',
+      defaultFeedListTitle: json['defaultFeedListTitle'] as String? ?? '',
     );
   }
 }

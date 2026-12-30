@@ -26,8 +26,12 @@ class NotificationPollAlarmReceiver : BroadcastReceiver() {
             }
 
             NotificationPollWorker.ACTION_POLL_NOTIFICATIONS -> {
-                // Always arm the next 15-minute wakeup first so the cadence
-                // never stalls even if the current poll times out.
+                if (NotificationPollWorker.configuredPollIntervalMinutes(appContext) <= 0L) {
+                    NotificationPollWorker.cancelAll(appContext)
+                    return
+                }
+                // Always arm the next wakeup first so the cadence never stalls
+                // even if the current poll times out.
                 NotificationPollWorker.scheduleNextAlarm(appContext)
 
                 val pendingResult = goAsync()

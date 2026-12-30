@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../models/amic_models.dart';
 import '../models/feed_thread_group.dart';
+import '../models/server_tools.dart';
 import '../models/status.dart';
 import '../services/mastodon_client.dart';
 import '../services/storage_service.dart';
@@ -53,7 +54,9 @@ class TimelineScreenState extends State<TimelineScreen>
     with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _listViewportKey = GlobalKey();
-  final Key _centerSliverKey = const ValueKey<String>('timeline_center_sliver');
+  int _centerSliverEpoch = 0;
+  Key get _centerSliverKey =>
+      ValueKey<String>('timeline_center_sliver_$_centerSliverEpoch');
   late final FeedReadTracker _readTracker;
   late final bool _ownsReadTracker;
   final Map<String, ({FeedThreadGroup group, BuildContext context})>
@@ -66,6 +69,9 @@ class TimelineScreenState extends State<TimelineScreen>
   final Set<String> _expandedReadBlockKeys = <String>{};
 
   TimelineKind _timelineKind = TimelineKind.home;
+  String _selectedListKey = '';
+  String _selectedListTitle = '';
+  List<({Account account, UserList list})> _availableLists = const [];
   final List<AccountStatusRef> _rawRefs = [];
   final Map<String, String> _maxIdByAccountId = {};
   final Map<String, bool> _hasMoreByAccountId = {};
@@ -92,7 +98,7 @@ class TimelineScreenState extends State<TimelineScreen>
   ({String entryKey, Set<String> statusIds, double offsetFromTop})?
   _lockedLifecycleAnchor;
   ({
-    TimelineKind timelineKind,
+    String anchorStorageKey,
     String entryKey,
     Set<String> statusIds,
     Set<String> visibleStatusIds,
@@ -113,20 +119,90 @@ class TimelineScreenState extends State<TimelineScreen>
     _readTracker = widget.readTracker ?? FeedReadTracker();
     _readTracker.addListener(_onReadTrackerChanged);
     _readTracker.init();
+    _selectedListKey = widget.appState.settings.defaultFeedListKey;
+    _selectedListTitle = widget.appState.settings.defaultFeedListTitle;
     WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
     widget.appState.addListener(_onStateChanged);
     _initAndLoad();
   }
 
-  Future<void> _initAndLoad() async {
-    await _loadSavedAnchorFor(_timelineKind);
+  String get _viewportAnchorStorageKey {
+    if (_timelineKind == TimelineKind.home && _selectedListKey.isNotEmpty) {
+      return 'list_$_selectedListKey';
+    }
+    return _timelineKind.name;
+  }
+
+  ({Account account, String listId})? _resolveSelectedList() {
+    if (_selectedListKey.isEmpty) return null;
+    final sep = _selectedListKey.indexOf('::');
+    if (sep <= 0 || sep + 2 >= _selectedListKey.length) return null;
+    final accountId = _selectedListKey.substring(0, sep);
+    final listId = _selectedListKey.substring(sep + 2);
+    for (final a in _mastodonAccounts) {
+      if (a.id == accountId && !a.isReadOnly) {
+        return (account: a, listId: listId);
+      }
+    }
+    return null;
+  }
+
+  Future<void> _loadAvailableLists() async {
+    final accounts = _mastodonAccounts
+        .where((a) => !a.isReadOnly)
+        .toList(growable: false);
+    if (accounts.isEmpty) {
+      if (mounted && _availableLists.isNotEmpty) {
+        setState(() => _availableLists = const []);
+      }
+      return;
+    }
+    final collected = <({Account account, UserList list})>[];
+    await Future.wait(
+      accounts.map((account) async {
+        final client = _createMastodonClient(account);
+        try {
+          final lists = await client.fetchLists();
+          for (final l in lists) {
+            collected.add((account: account, list: l));
+          }
+        } catch (_) {
+          // Lists endpoint is optional / may fail on offline instances.
+        } finally {
+          client.close();
+        }
+      }),
+    );
     if (!mounted) return;
+    collected.sort(
+      (a, b) =>
+          a.list.title.toLowerCase().compareTo(b.list.title.toLowerCase()),
+    );
+    var updatedTitle = _selectedListTitle;
+    if (_selectedListKey.isNotEmpty) {
+      for (final entry in collected) {
+        if ('${entry.account.id}::${entry.list.id}' == _selectedListKey) {
+          updatedTitle = entry.list.title;
+          break;
+        }
+      }
+    }
+    setState(() {
+      _availableLists = List.unmodifiable(collected);
+      _selectedListTitle = updatedTitle;
+    });
+  }
+
+  Future<void> _initAndLoad() async {
+    await _loadSavedAnchorFor(_viewportAnchorStorageKey);
+    if (!mounted) return;
+    unawaited(_loadAvailableLists());
     _refreshIfNeeded(force: true);
   }
 
-  Future<void> _loadSavedAnchorFor(TimelineKind kind) async {
-    final raw = await _storage.loadTimelineViewportAnchor(kind.name);
+  Future<void> _loadSavedAnchorFor(String storageKey) async {
+    final raw = await _storage.loadTimelineViewportAnchor(storageKey);
     if (raw == null) {
       _pendingRestoredAnchor = null;
       return;
@@ -146,7 +222,7 @@ class TimelineScreenState extends State<TimelineScreen>
         rawVisibleIds?.whereType<String>().where((s) => s.isNotEmpty).toSet() ??
         statusIds;
     _pendingRestoredAnchor = (
-      timelineKind: kind,
+      anchorStorageKey: storageKey,
       entryKey: entryKey,
       statusIds: statusIds,
       visibleStatusIds: visibleStatusIds,
@@ -181,7 +257,7 @@ class TimelineScreenState extends State<TimelineScreen>
     final combinedVisible = visibleIds.isNotEmpty
         ? visibleIds
         : anchor.statusIds;
-    await _storage.saveTimelineViewportAnchor(_timelineKind.name, {
+    await _storage.saveTimelineViewportAnchor(_viewportAnchorStorageKey, {
       'entryKey': anchor.entryKey,
       'statusIds': anchor.statusIds.toList(growable: false),
       'visibleStatusIds': combinedVisible.toList(growable: false),
@@ -190,9 +266,9 @@ class TimelineScreenState extends State<TimelineScreen>
     });
   }
 
-  Future<void> _clearSavedViewportAnchor([TimelineKind? kind]) async {
+  Future<void> _clearSavedViewportAnchor([String? storageKey]) async {
     await _storage.saveTimelineViewportAnchor(
-      (kind ?? _timelineKind).name,
+      storageKey ?? _viewportAnchorStorageKey,
       null,
     );
   }
@@ -243,6 +319,35 @@ class TimelineScreenState extends State<TimelineScreen>
     };
   }
 
+  List<UnifiedFeedItem> _visibleFeedItems() {
+    if (widget.appState.settings.showRepliesInFeed) return _items;
+    return _items
+        .where((item) => item.status.inReplyToId == null)
+        .toList(growable: false);
+  }
+
+  List<FeedDisplayEntry> _buildDisplayEntries() {
+    final visible = _visibleFeedItems();
+    if (visible.isEmpty) return const [];
+    final groups = buildUnifiedFeedThreadGroups(
+      items: visible,
+      contextsByKey: _contextsByKey,
+    );
+    return _readTracker.buildDisplayEntries(
+      groups,
+      pinnedStatusIds: _pinnedUncollapsedStatusIds,
+    );
+  }
+
+  String _entryStructureSignature(FeedDisplayEntry entry) {
+    return switch (entry) {
+      ActiveFeedGroupEntry active =>
+        'A:${_entryKey(entry)}:${active.group.allNodes.length}:${active.group.initialVisibleIds.length}:${active.group.unfetchedRepliesHint}',
+      CollapsedReadBlockEntry block =>
+        'C:${_entryKey(entry)}:${block.groups.length}:${_expandedReadBlockKeys.contains(block.blockKey)}',
+    };
+  }
+
   ({String entryKey, Set<String> statusIds, double offsetFromTop})?
   _captureViewportAnchor() {
     final viewportBox =
@@ -251,8 +356,15 @@ class TimelineScreenState extends State<TimelineScreen>
     final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
     final viewportBottom = viewportTop + viewportBox.size.height;
 
-    ({String entryKey, Set<String> statusIds, double offsetFromTop})? best;
-    double? bestTop;
+    // Prefer the topmost entry whose top edge is inside (or barely above)
+    // the viewport so that `-offsetFromTop <= 80` (well below RenderViewport's
+    // 250px cacheExtent), avoiding RenderSliverList's stale-layoutOffset
+    // scrollOffsetCorrection on tall posts. Fall back to the topmost
+    // intersecting entry if a single giant post fills the entire viewport.
+    ({String entryKey, Set<String> statusIds, double offsetFromTop})? preferred;
+    double? preferredTop;
+    ({String entryKey, Set<String> statusIds, double offsetFromTop})? fallback;
+    double? fallbackTop;
 
     for (final mounted in _mountedEntries.values.toList(growable: false)) {
       if (!mounted.context.mounted) continue;
@@ -263,36 +375,37 @@ class TimelineScreenState extends State<TimelineScreen>
       // Only consider entries that intersect the visible viewport.
       if (bottom <= viewportTop + 2 || top >= viewportBottom) continue;
 
-      if (bestTop == null || top < bestTop) {
-        bestTop = top;
-        best = (
-          entryKey: mounted.entryKey,
-          statusIds: Set<String>.unmodifiable(mounted.statusIds),
-          offsetFromTop: top - viewportTop,
-        );
+      final candidate = (
+        entryKey: mounted.entryKey,
+        statusIds: Set<String>.unmodifiable(mounted.statusIds),
+        offsetFromTop: top - viewportTop,
+      );
+
+      if (fallbackTop == null || top < fallbackTop) {
+        fallbackTop = top;
+        fallback = candidate;
+      }
+      if (top >= viewportTop - 80 &&
+          (preferredTop == null || top < preferredTop)) {
+        preferredTop = top;
+        preferred = candidate;
       }
     }
+    final best = preferred ?? fallback;
     if (best != null) {
       _lastKnownAnchor = best;
     }
     return best;
   }
 
-  /// Resolves [captured] against the current [_items] and [_contextsByKey] so
-  /// we never shift the `center` sliver to a stale or missing key.
+  /// Resolves [captured] against [entries] (or the current entries) so we
+  /// never shift the `center` sliver to a stale or missing key.
   ({String entryKey, String? statusId, int index, String? collapsedBlockKey})?
   _resolveAnchorInCurrentEntries(
-    ({String entryKey, Set<String> statusIds, double offsetFromTop}) captured,
-  ) {
-    if (_items.isEmpty) return null;
-    final groups = buildUnifiedFeedThreadGroups(
-      items: _items,
-      contextsByKey: _contextsByKey,
-    );
-    final entries = _readTracker.buildDisplayEntries(
-      groups,
-      pinnedStatusIds: _pinnedUncollapsedStatusIds,
-    );
+    ({String entryKey, Set<String> statusIds, double offsetFromTop}) captured, {
+    List<FeedDisplayEntry>? entriesOverride,
+  }) {
+    final entries = entriesOverride ?? _buildDisplayEntries();
     if (entries.isEmpty) return null;
 
     for (var i = 0; i < entries.length; i++) {
@@ -465,20 +578,72 @@ class TimelineScreenState extends State<TimelineScreen>
               _lastKnownAnchor)
         : null;
 
+    // Snapshot the structural signatures of all entries from index 0 through
+    // the currently viewed entry BEFORE mutating. If nothing above or at the
+    // viewed entry changes (e.g. appending strictly older posts below in
+    // `_loadMore`), we avoid shifting the `center` sliver or touching `pixels`
+    // at all so the viewport has literal 0.0px movement.
+    List<String>? beforePrefixSignatures;
+    int? beforeAnchorIndex;
+    if (captured != null) {
+      final beforeEntries = _buildDisplayEntries();
+      final beforeResolved = _resolveAnchorInCurrentEntries(
+        captured,
+        entriesOverride: beforeEntries,
+      );
+      if (beforeResolved != null) {
+        beforeAnchorIndex = beforeResolved.index;
+        beforePrefixSignatures = [
+          for (var i = 0; i <= beforeResolved.index; i++)
+            _entryStructureSignature(beforeEntries[i]),
+        ];
+      }
+    }
+
     int? resolvedAnchorIndex;
+    var prefixUnchanged = false;
     setState(() {
       fn();
       if (captured != null) {
-        final resolved = _resolveAnchorInCurrentEntries(captured);
+        final afterEntries = _buildDisplayEntries();
+        final resolved = _resolveAnchorInCurrentEntries(
+          captured,
+          entriesOverride: afterEntries,
+        );
         if (resolved != null) {
-          _anchorEntryKey = resolved.entryKey;
-          _anchorStatusId = resolved.statusId;
-          resolvedAnchorIndex = resolved.index;
+          if (beforePrefixSignatures != null &&
+              beforeAnchorIndex == resolved.index &&
+              resolved.index < afterEntries.length) {
+            var same = true;
+            for (var i = 0; i <= resolved.index; i++) {
+              if (_entryStructureSignature(afterEntries[i]) !=
+                  beforePrefixSignatures[i]) {
+                same = false;
+                break;
+              }
+            }
+            prefixUnchanged = same;
+          }
+          if (!prefixUnchanged) {
+            final anchorChanged = _anchorEntryKey != resolved.entryKey;
+            _anchorEntryKey = resolved.entryKey;
+            _anchorStatusId = resolved.statusId;
+            resolvedAnchorIndex = resolved.index;
+            final desired = _desiredScrollPixelsForAnchor(
+              resolved.index,
+              captured.offsetFromTop,
+            );
+            if (anchorChanged && desired > 200.0) {
+              // Avoid RenderSliverList reusing a child with stale layoutOffset
+              // when the desired scroll offset exceeds cacheExtent.
+              _centerSliverEpoch++;
+            }
+          }
         }
       }
     });
 
-    if (captured == null) return;
+    if (captured == null || prefixUnchanged) return;
     if (resolvedAnchorIndex != null) {
       _correctPixelsForAnchor(resolvedAnchorIndex!, captured.offsetFromTop);
     }
@@ -638,7 +803,13 @@ class TimelineScreenState extends State<TimelineScreen>
   }
 
   void _onStateChanged() {
+    final prevSig = _loadedAccountsSignature;
     _refreshIfNeeded();
+    if (_loadedAccountsSignature != prevSig) {
+      unawaited(_loadAvailableLists());
+    } else if (mounted) {
+      setState(() {});
+    }
   }
 
   void _refreshIfNeeded({bool force = false}) {
@@ -701,7 +872,12 @@ class TimelineScreenState extends State<TimelineScreen>
       return;
     }
 
-    final feedAccounts = _feedMastodonAccounts;
+    final selectedList = _timelineKind == TimelineKind.home
+        ? _resolveSelectedList()
+        : null;
+    final feedAccounts = selectedList != null
+        ? <Account>[selectedList.account]
+        : _feedMastodonAccounts;
     if (feedAccounts.isEmpty) {
       setState(() {
         _items = const [];
@@ -711,7 +887,7 @@ class TimelineScreenState extends State<TimelineScreen>
     }
 
     // Fan out across all feed-enabled Mastodon accounts in parallel with
-    // per-account fault isolation.
+    // per-account fault isolation (or fetch the selected Mastodon List).
     final rawRefs = <AccountStatusRef>[];
     final errors = <String>[];
     final nextMaxIds = <String, String>{};
@@ -725,7 +901,9 @@ class TimelineScreenState extends State<TimelineScreen>
             : _timelineKind;
         final client = _createMastodonClient(account);
         try {
-          final page = await client.fetchTimelinePage(kindForAccount);
+          final page = selectedList != null
+              ? await client.fetchListTimelinePage(selectedList.listId)
+              : await client.fetchTimelinePage(kindForAccount);
           final statuses = page.statuses;
           for (final s in statuses) {
             if (s.isHiddenByFilter) continue;
@@ -804,7 +982,8 @@ class TimelineScreenState extends State<TimelineScreen>
     final pendingRestore =
         reset &&
             _pendingRestoredAnchor != null &&
-            _pendingRestoredAnchor!.timelineKind == _timelineKind
+            _pendingRestoredAnchor!.anchorStorageKey ==
+                _viewportAnchorStorageKey
         ? _pendingRestoredAnchor
         : null;
     if (pendingRestore != null) {
@@ -847,7 +1026,13 @@ class TimelineScreenState extends State<TimelineScreen>
   /// current scroll position without jumping the viewport.
   Future<void> _loadMore() async {
     if (_loading || _loadingMore) return;
-    final feedAccounts = _feedMastodonAccounts
+    final selectedList = _timelineKind == TimelineKind.home
+        ? _resolveSelectedList()
+        : null;
+    final candidateAccounts = selectedList != null
+        ? <Account>[selectedList.account]
+        : _feedMastodonAccounts;
+    final feedAccounts = candidateAccounts
         .where(
           (a) =>
               (_hasMoreByAccountId[a.id] ?? false) &&
@@ -880,11 +1065,17 @@ class TimelineScreenState extends State<TimelineScreen>
         try {
           var addedForAccount = 0;
           for (var attempt = 0; attempt < maxPagesPerAccount; attempt++) {
-            final page = await client.fetchTimelinePage(
-              kindForAccount,
-              limit: pageSize,
-              maxId: maxId,
-            );
+            final page = selectedList != null
+                ? await client.fetchListTimelinePage(
+                    selectedList.listId,
+                    limit: pageSize,
+                    maxId: maxId,
+                  )
+                : await client.fetchTimelinePage(
+                    kindForAccount,
+                    limit: pageSize,
+                    maxId: maxId,
+                  );
             final statuses = page.statuses;
             if (statuses.isEmpty) {
               _hasMoreByAccountId[account.id] = false;
@@ -985,12 +1176,12 @@ class TimelineScreenState extends State<TimelineScreen>
         );
 
         if (!mounted || gen != _loadGeneration) return;
-        var changed = false;
+        final pendingContexts = <String, StatusContext>{};
         for (final entry in results) {
           if (entry == null) continue;
           final (item, ctx) = entry;
           final acctId = item.primaryAccount.id;
-          _contextsByKey[item.contextKey] = ctx;
+          pendingContexts[item.contextKey] = ctx;
           coveredKeys.add(item.contextKey);
 
           final allInThread = <Status>[
@@ -1002,7 +1193,7 @@ class TimelineScreenState extends State<TimelineScreen>
             final memberKey = '$acctId:${member.id}';
             if (!coveredKeys.contains(memberKey)) {
               coveredKeys.add(memberKey);
-              _contextsByKey[memberKey] = StatusContext(
+              pendingContexts[memberKey] = StatusContext(
                 ancestors: ctx.ancestors.isNotEmpty
                     ? ctx.ancestors
                     : (member.id == item.status.id ? const [] : [item.status]),
@@ -1012,10 +1203,11 @@ class TimelineScreenState extends State<TimelineScreen>
               );
             }
           }
-          changed = true;
         }
-        if (changed && mounted && gen == _loadGeneration) {
-          _setStatePreservingViewport(() {});
+        if (pendingContexts.isNotEmpty && mounted && gen == _loadGeneration) {
+          _setStatePreservingViewport(() {
+            _contextsByKey.addAll(pendingContexts);
+          });
         }
       }
     } finally {
@@ -1190,6 +1382,7 @@ class TimelineScreenState extends State<TimelineScreen>
       targetLang: targetLang,
       settings: widget.appState.settings,
       account: account,
+      fallbackAccounts: widget.appState.accounts,
     );
   }
 
@@ -1265,17 +1458,13 @@ class TimelineScreenState extends State<TimelineScreen>
     final hasWritableAccount = mastodonAccounts.any((a) => !a.isReadOnly);
     final mainAccountId = mastodonAccounts.first.id;
     final showRibbons = mastodonAccounts.length > 1;
-    final hasMoreAny = _feedMastodonAccounts.any(
-      (a) => _hasMoreByAccountId[a.id] ?? false,
-    );
-    final groups = buildUnifiedFeedThreadGroups(
-      items: _items,
-      contextsByKey: _contextsByKey,
-    );
-    final displayEntries = _readTracker.buildDisplayEntries(
-      groups,
-      pinnedStatusIds: _pinnedUncollapsedStatusIds,
-    );
+    final selectedList = _timelineKind == TimelineKind.home
+        ? _resolveSelectedList()
+        : null;
+    final hasMoreAny = selectedList != null
+        ? (_hasMoreByAccountId[selectedList.account.id] ?? false)
+        : _feedMastodonAccounts.any((a) => _hasMoreByAccountId[a.id] ?? false);
+    final displayEntries = _buildDisplayEntries();
 
     // Resolve the current viewport anchor index so items inserted or resized
     // above the anchor grow upward in the negative sliver without shifting
@@ -1444,68 +1633,311 @@ class TimelineScreenState extends State<TimelineScreen>
       ),
     ];
 
+    final showReplies = widget.appState.settings.showRepliesInFeed;
+    final isListActive =
+        _timelineKind == TimelineKind.home && selectedList != null;
+    final activeListLabel = _selectedListTitle.isNotEmpty
+        ? _selectedListTitle
+        : l10n.toolLists;
+
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          child: Container(
-            height: 40,
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: palette.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Row(
-              children: [
-                for (var i = 0; i < segments.length; i++) ...[
-                  if (i > 0) Container(width: 1, color: palette.border),
-                  Expanded(
-                    child: Tooltip(
-                      message: segments[i].tooltip,
-                      child: InkWell(
-                        key: segments[i].key,
-                        onTap: !segments[i].enabled
-                            ? null
-                            : () {
-                                final target = segments[i].value;
-                                if (target == TimelineKind.home &&
-                                    _timelineKind == TimelineKind.home) {
-                                  handleHomeButtonPressed();
-                                } else if (target == _timelineKind) {
-                                  _scrollToNewestPosts();
-                                  _loadFeed(reset: false);
-                                } else {
-                                  _lockedLifecycleAnchor = null;
-                                  _lastKnownAnchor = null;
-                                  _pendingRestoredAnchor = null;
-                                  _pinnedUncollapsedStatusIds = const {};
-                                  unawaited(_clearSavedViewportAnchor(target));
-                                  setState(() => _timelineKind = target);
-                                  _loadFeed(reset: true);
-                                }
-                              },
-                        child: Container(
-                          color: _timelineKind == segments[i].value
-                              ? palette.accent.withValues(alpha: 0.16)
-                              : Colors.transparent,
-                          alignment: Alignment.center,
-                          child: Icon(
-                            segments[i].icon,
-                            size: 20,
-                            color: !segments[i].enabled
-                                ? palette.textSecondary.withValues(alpha: 0.4)
-                                : (_timelineKind == segments[i].value
-                                      ? palette.accent
-                                      : palette.textSecondary),
+          child: Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: palette.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < segments.length; i++) ...[
+                        if (i > 0) Container(width: 1, color: palette.border),
+                        Expanded(
+                          child: Tooltip(
+                            message: segments[i].tooltip,
+                            child: InkWell(
+                              key: segments[i].key,
+                              onTap: !segments[i].enabled
+                                  ? null
+                                  : () {
+                                      final target = segments[i].value;
+                                      if (target == TimelineKind.home &&
+                                          _timelineKind == TimelineKind.home) {
+                                        handleHomeButtonPressed();
+                                      } else if (target == _timelineKind) {
+                                        _scrollToNewestPosts();
+                                        _loadFeed(reset: false);
+                                      } else {
+                                        _lockedLifecycleAnchor = null;
+                                        _lastKnownAnchor = null;
+                                        _pendingRestoredAnchor = null;
+                                        _pinnedUncollapsedStatusIds = const {};
+                                        unawaited(
+                                          _clearSavedViewportAnchor(
+                                            target.name,
+                                          ),
+                                        );
+                                        setState(() => _timelineKind = target);
+                                        _loadFeed(reset: true);
+                                      }
+                                    },
+                              child: Container(
+                                color: _timelineKind == segments[i].value
+                                    ? palette.accent.withValues(alpha: 0.16)
+                                    : Colors.transparent,
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  segments[i].icon,
+                                  size: 20,
+                                  color: !segments[i].enabled
+                                      ? palette.textSecondary.withValues(
+                                          alpha: 0.4,
+                                        )
+                                      : (_timelineKind == segments[i].value
+                                            ? palette.accent
+                                            : palette.textSecondary),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (hasWritableAccount) ...[
+                const SizedBox(width: 8),
+                PopupMenuButton<String>(
+                  key: const Key('timeline_lists_button'),
+                  tooltip: isListActive
+                      ? '${l10n.toolLists}: $activeListLabel'
+                      : l10n.toolLists,
+                  onSelected: (selectedKey) {
+                    var selectedTitle = '';
+                    if (selectedKey.isNotEmpty) {
+                      for (final entry in _availableLists) {
+                        if ('${entry.account.id}::${entry.list.id}' ==
+                            selectedKey) {
+                          selectedTitle = entry.list.title;
+                          break;
+                        }
+                      }
+                    }
+                    widget.appState.setDefaultFeedList(
+                      selectedKey,
+                      selectedTitle,
+                    );
+                    _lockedLifecycleAnchor = null;
+                    _lastKnownAnchor = null;
+                    _pendingRestoredAnchor = null;
+                    _pinnedUncollapsedStatusIds = const {};
+                    setState(() {
+                      _timelineKind = TimelineKind.home;
+                      _selectedListKey = selectedKey;
+                      _selectedListTitle = selectedTitle;
+                    });
+                    unawaited(_clearSavedViewportAnchor());
+                    _loadFeed(reset: true);
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem<String>(
+                      key: const Key('timeline_list_option_default'),
+                      value: '',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.home_rounded,
+                            size: 18,
+                            color: _selectedListKey.isEmpty
+                                ? palette.accent
+                                : palette.textSecondary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              l10n.timelineHome,
+                              style: TextStyle(
+                                fontWeight: _selectedListKey.isEmpty
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          if (_selectedListKey.isEmpty)
+                            Icon(
+                              Icons.check_rounded,
+                              size: 18,
+                              color: palette.accent,
+                            ),
+                        ],
                       ),
                     ),
+                    if (_availableLists.isNotEmpty) const PopupMenuDivider(),
+                    for (final entry in _availableLists)
+                      PopupMenuItem<String>(
+                        key: Key('timeline_list_option_${entry.list.id}'),
+                        value: '${entry.account.id}::${entry.list.id}',
+                        child: Row(
+                          children: [
+                            if (showRibbons) ...[
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: Color(entry.account.ribbonColorValue),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ] else ...[
+                              Icon(
+                                Icons.list_alt_rounded,
+                                size: 18,
+                                color:
+                                    _selectedListKey ==
+                                        '${entry.account.id}::${entry.list.id}'
+                                    ? palette.accent
+                                    : palette.textSecondary,
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    entry.list.title,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight:
+                                          _selectedListKey ==
+                                              '${entry.account.id}::${entry.list.id}'
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                  if (showRibbons)
+                                    Text(
+                                      entry.account.fullHandle,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: palette.textSecondary,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (_selectedListKey ==
+                                '${entry.account.id}::${entry.list.id}')
+                              Icon(
+                                Icons.check_rounded,
+                                size: 18,
+                                color: palette.accent,
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  child: Container(
+                    height: 40,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isListActive ? 10 : 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isListActive
+                          ? palette.accent.withValues(alpha: 0.16)
+                          : palette.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isListActive ? palette.accent : palette.border,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.list_alt_rounded,
+                          size: 19,
+                          color: isListActive
+                              ? palette.accent
+                              : palette.textSecondary,
+                        ),
+                        if (isListActive) ...[
+                          const SizedBox(width: 5),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 96),
+                            child: Text(
+                              activeListLabel,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: palette.accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                        Icon(
+                          Icons.arrow_drop_down_rounded,
+                          size: 18,
+                          color: isListActive
+                              ? palette.accent
+                              : palette.textSecondary,
+                        ),
+                      ],
+                    ),
                   ),
-                ],
+                ),
               ],
-            ),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: showReplies
+                    ? 'Showing replies (tap to hide)'
+                    : 'Hiding replies (tap to show)',
+                child: InkWell(
+                  key: const Key('timeline_toggle_replies'),
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () {
+                    _setStatePreservingViewport(() {
+                      widget.appState.setShowRepliesInFeed(!showReplies);
+                    });
+                  },
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: showReplies
+                          ? palette.accent.withValues(alpha: 0.16)
+                          : palette.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: showReplies ? palette.accent : palette.border,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      showReplies
+                          ? Icons.forum_rounded
+                          : Icons.chat_bubble_outline_rounded,
+                      size: 19,
+                      color: showReplies
+                          ? palette.accent
+                          : palette.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         if (_accountErrors.isNotEmpty)

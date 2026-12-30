@@ -589,4 +589,37 @@ void main() {
 
     store.dispose();
   });
+
+  test('NotificationStore honors configurable notificationPollMinutes (0 = never, default 15)', () async {
+    final appState = AppState();
+    await appState.init();
+    await appState.addOrUpdateAccount(testAccount);
+
+    expect(appState.settings.notificationPollMinutes, 15);
+
+    final store = NotificationStore(
+      appState: appState,
+      clientFactory: (_) => MastodonClient(
+        instanceUrl: testAccount.instanceUrl,
+        accessToken: testAccount.accessToken,
+        httpClient: MockClient((_) async => http.Response('[]', 200)),
+      ),
+    );
+    store.start();
+
+    expect(store.effectivePollInterval, const Duration(minutes: 15));
+    expect(store.isPollingActive, isTrue);
+
+    // Setting 0 disables periodic polling immediately.
+    await appState.setNotificationPollMinutes(0);
+    expect(store.effectivePollInterval, isNull);
+    expect(store.isPollingActive, isFalse);
+
+    // Setting 30 re-enables periodic polling at 30-minute cadence.
+    await appState.setNotificationPollMinutes(30);
+    expect(store.effectivePollInterval, const Duration(minutes: 30));
+    expect(store.isPollingActive, isTrue);
+
+    store.dispose();
+  });
 }

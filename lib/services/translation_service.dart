@@ -177,6 +177,7 @@ class TranslationService extends ChangeNotifier {
     required String targetLang,
     required SpartanSettings settings,
     Account? account,
+    List<Account> fallbackAccounts = const [],
   }) async {
     final lang = targetLang.trim().toLowerCase();
     final cacheKey = '${status.id}::$lang';
@@ -239,15 +240,49 @@ class TranslationService extends ChangeNotifier {
     }
 
     // Fallback (or explicit `instance` mode): Mastodon native translate API.
-    if (account != null && account.kind == ServerKind.mastodon) {
+    // Try the owning authenticated Mastodon account first, then any other
+    // signed-in Mastodon accounts (resolving by canonical status URI) in case
+    // the primary server is read-only or has translation disabled.
+    final candidates = <({Account account, bool resolveByUri})>[];
+    if (account != null &&
+        account.kind == ServerKind.mastodon &&
+        !account.isReadOnly) {
+      candidates.add((account: account, resolveByUri: false));
+    }
+    for (final other in fallbackAccounts) {
+      if (other.kind != ServerKind.mastodon || other.isReadOnly) continue;
+      if (account != null && other.id == account.id) continue;
+      candidates.add((account: other, resolveByUri: true));
+    }
+    // Also allow trying a read-only primary account as last resort if no
+    // authenticated Mastodon account is available.
+    if (candidates.isEmpty &&
+        account != null &&
+        account.kind == ServerKind.mastodon) {
+      candidates.add((account: account, resolveByUri: false));
+    }
+
+    String? lastInstanceError;
+    for (final candidate in candidates) {
       final client = mastodonClientFactory != null
-          ? mastodonClientFactory!(account)
+          ? mastodonClientFactory!(candidate.account)
           : MastodonClient(
-              instanceUrl: account.instanceUrl,
-              accessToken: account.accessToken,
+              instanceUrl: candidate.account.instanceUrl,
+              accessToken: candidate.account.accessToken,
             );
       try {
-        final resp = await client.translateStatus(status.id, targetLang: lang);
+        var targetStatusId = status.id;
+        if (candidate.resolveByUri) {
+          final uriToResolve = status.uri.isNotEmpty ? status.uri : status.url;
+          if (uriToResolve.isEmpty) continue;
+          final resolved = await client.resolveStatusUrl(uriToResolve);
+          if (resolved == null) continue;
+          targetStatusId = resolved.id;
+        }
+        final resp = await client.translateStatus(
+          targetStatusId,
+          targetLang: lang,
+        );
         final instanceResult = TranslationResult(
           translatedText: resp.contentHtml,
           isHtml: true,
@@ -264,18 +299,22 @@ class TranslationService extends ChangeNotifier {
         notifyListeners();
         return instanceResult;
       } catch (e) {
-        final detail = localError != null
-            ? 'Local engine unreachable and instance translation failed: $e'
-            : 'Instance translation failed: $e';
-        _activeByStatusId[status.id] = StatusTranslationState(
-          error: detail,
-          targetLang: lang,
-        );
-        notifyListeners();
-        return null;
+        lastInstanceError = '${candidate.account.host}: $e';
       } finally {
         client.close();
       }
+    }
+
+    if (lastInstanceError != null) {
+      final detail = localError != null
+          ? 'Local engine unreachable and instance translation failed ($lastInstanceError)'
+          : 'Instance translation failed ($lastInstanceError)';
+      _activeByStatusId[status.id] = StatusTranslationState(
+        error: detail,
+        targetLang: lang,
+      );
+      notifyListeners();
+      return null;
     }
 
     _activeByStatusId[status.id] = StatusTranslationState(
@@ -355,6 +394,10 @@ class TranslationService extends ChangeNotifier {
           ? normalizedSource
           : 'auto';
 
+      final isLoopback =
+          uri.host == '127.0.0.1' ||
+          uri.host == 'localhost' ||
+          uri.host == '::1';
       final resp = await client
           .post(
             uri,
@@ -369,7 +412,7 @@ class TranslationService extends ChangeNotifier {
               'format': 'text',
             }),
           )
-          .timeout(const Duration(seconds: 6));
+          .timeout(Duration(seconds: isLoopback ? 2 : 6));
 
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         throw StateError('HTTP ${resp.statusCode}');

@@ -72,7 +72,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _checkForUpdatesIfDue();
-      _notificationStore.pollForNew();
+      if (widget.appState.settings.notificationPollMinutes > 0) {
+        _notificationStore.pollForNew();
+      }
     }
   }
 
