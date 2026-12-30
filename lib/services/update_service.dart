@@ -8,7 +8,7 @@ import 'update_installer_web.dart'
     as platform_installer;
 
 /// Current application version (kept in sync with `pubspec.yaml`).
-const String kAppVersion = '0.5.0';
+const String kAppVersion = '0.5.1';
 
 /// GitHub repository checked for new releases.
 const String kGitHubRepo = 'am-kantox/mammoth';

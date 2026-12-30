@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-30
+
+### Added
+- **Reply participant layout & cursor placement**: replying to a post now pre-populates the direct author on top, leaves a blank line with the cursor placed right in between, and puts all other conversation participants below (deduplicated and excluding your own account).
+- **Quote button & quote posts**: added a Quote button beside the Retoot/Boost button across timeline, thread, and profile action bars whenever quoting is allowed (`public`/`unlisted` posts without denied `quote_approval`), with a quoted-post preview in `ComposeScreen`, Mastodon 4.5+ `quoted_status_id` support (with URL fallback for older servers), and embedded quoted-post cards in `PostBody`.
+
 ## [0.5.0] - 2026-12-30
 
 ### Fixed
