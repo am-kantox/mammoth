@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-30
+
+### Fixed
+- **Sticky viewport when loading older toots at the bottom of the main feed**: anchored `_loadMore()` and `_resolveFeedContexts()` updates via `_setStatePreservingViewport` so older posts sorting above the current position (e.g., multi-account feeds, boosts, or thread merges) never jump the viewport, cancelled stale ballistic scroll animations across `center` sliver shifts, deferred scroll-triggered pagination until after layout, and fixed the bottom loading footer height so toggling the spinner never nudges the feed.
+
 ## [0.5.1] - 2026-12-30
 
 ### Added
