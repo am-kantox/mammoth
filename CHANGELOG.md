@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+### Fixed
+- **Feed jump when favouriting, boosting, bookmarking, or editing a toot**: updated in-place status mutations in `TimelineScreen` without shifting the `center` sliver, preserved outer boost metadata and server-side filter matches via `Status.mergeUpdated` across timeline, thread, and profile views, added `findChildIndexCallback` to timeline slivers, and reserved action-bar text height on 0→1 count transitions so cards never shift or lose local state.
+
 ## [0.4.3] - 2026-12-29
 
 ### Added
