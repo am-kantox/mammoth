@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -74,6 +75,7 @@ class TimelineScreenState extends State<TimelineScreen>
   AmicMeResponse? _amicMe;
   bool _loading = false;
   bool _loadingMore = false;
+  bool _loadMoreScheduled = false;
   bool _resolvingThreads = false;
   String? _error;
   String _loadedAccountsSignature = '';
@@ -99,6 +101,10 @@ class TimelineScreenState extends State<TimelineScreen>
   _pendingRestoredAnchor;
   Set<String> _pinnedUncollapsedStatusIds = const {};
   int _newPostsAboveCount = 0;
+  bool _isUserDragging = false;
+  int _userScrollGeneration = 0;
+  ScrollHoldController? _activeAnchorHold;
+  bool _activeAnchorHoldCanceled = false;
 
   @override
   void initState() {
@@ -328,6 +334,38 @@ class TimelineScreenState extends State<TimelineScreen>
     return raw;
   }
 
+  void _correctPixelsForAnchor(int anchorIndex, double offsetFromTop) {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final desired = _desiredScrollPixelsForAnchor(anchorIndex, offsetFromTop);
+
+    // If a ballistic (or driven) scroll simulation is running in the old
+    // center-sliver coordinate space, cancel it before shifting `pixels` so
+    // its next tick cannot teleport the viewport back to the old coordinate.
+    ScrollHoldController? hold;
+    if (pos.isScrollingNotifier.value && !_isUserDragging) {
+      _activeAnchorHold = null;
+      _activeAnchorHoldCanceled = false;
+      hold = pos.hold(() => _activeAnchorHoldCanceled = true);
+      _activeAnchorHold = hold;
+    }
+
+    pos.correctPixels(desired);
+
+    if (hold != null) {
+      final activeHold = hold;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_activeAnchorHold == activeHold &&
+            !_activeAnchorHoldCanceled &&
+            mounted &&
+            _scrollController.hasClients) {
+          _activeAnchorHold = null;
+          activeHold.cancel();
+        }
+      });
+    }
+  }
+
   /// Explicitly restores [target] to its exact vertical offset in the viewport
   /// and runs multi-frame post-layout revalidation to cancel any drift.
   bool _restoreViewportAnchor(
@@ -347,11 +385,7 @@ class TimelineScreenState extends State<TimelineScreen>
       _anchorStatusId = resolved.statusId;
     });
 
-    if (_scrollController.hasClients) {
-      _scrollController.position.correctPixels(
-        _desiredScrollPixelsForAnchor(resolved.index, target.offsetFromTop),
-      );
-    }
+    _correctPixelsForAnchor(resolved.index, target.offsetFromTop);
     _scheduleViewportRevalidation(target, remainingPasses: revalidationPasses);
     return true;
   }
@@ -373,9 +407,12 @@ class TimelineScreenState extends State<TimelineScreen>
   void _scheduleViewportRevalidation(
     ({String entryKey, Set<String> statusIds, double offsetFromTop}) captured, {
     int remainingPasses = 2,
+    int? expectedUserScrollGeneration,
   }) {
+    final scrollGen = expectedUserScrollGeneration ?? _userScrollGeneration;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
+      if (_isUserDragging || _userScrollGeneration != scrollGen) return;
       final viewportBox =
           _listViewportKey.currentContext?.findRenderObject() as RenderBox?;
       if (viewportBox == null || !viewportBox.hasSize) return;
@@ -410,6 +447,7 @@ class TimelineScreenState extends State<TimelineScreen>
             _scheduleViewportRevalidation(
               captured,
               remainingPasses: remainingPasses - 1,
+              expectedUserScrollGeneration: scrollGen,
             );
           }
         }
@@ -441,13 +479,8 @@ class TimelineScreenState extends State<TimelineScreen>
     });
 
     if (captured == null) return;
-    if (resolvedAnchorIndex != null && _scrollController.hasClients) {
-      _scrollController.position.correctPixels(
-        _desiredScrollPixelsForAnchor(
-          resolvedAnchorIndex!,
-          captured.offsetFromTop,
-        ),
-      );
+    if (resolvedAnchorIndex != null) {
+      _correctPixelsForAnchor(resolvedAnchorIndex!, captured.offsetFromTop);
     }
     _scheduleViewportRevalidation(captured);
   }
@@ -457,6 +490,8 @@ class TimelineScreenState extends State<TimelineScreen>
     _lastKnownAnchor = null;
     _pendingRestoredAnchor = null;
     _pinnedUncollapsedStatusIds = const {};
+    _activeAnchorHold = null;
+    _userScrollGeneration++;
     unawaited(_clearSavedViewportAnchor());
     setState(() {
       _anchorEntryKey = null;
@@ -568,9 +603,18 @@ class TimelineScreenState extends State<TimelineScreen>
     if (_newPostsAboveCount > 0 && pos.pixels <= pos.minScrollExtent + 24) {
       setState(() => _newPostsAboveCount = 0);
     }
-    if (_loading || _loadingMore) return;
+    if (_loading || _loadingMore || _loadMoreScheduled) return;
     if (pos.pixels >= pos.maxScrollExtent - 320) {
-      _loadMore();
+      _loadMoreScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _loadMoreScheduled = false;
+        if (!mounted || !_scrollController.hasClients) return;
+        if (_loading || _loadingMore) return;
+        final currentPos = _scrollController.position;
+        if (currentPos.pixels >= currentPos.maxScrollExtent - 320) {
+          _loadMore();
+        }
+      });
     }
   }
 
@@ -876,14 +920,9 @@ class TimelineScreenState extends State<TimelineScreen>
 
     if (!mounted || gen != _loadGeneration) return;
     if (newlyAdded.isNotEmpty) {
-      final captured = _captureViewportAnchor();
-      _rawRefs.addAll(newlyAdded);
-      final merged = mergeUnifiedFeedItems(_rawRefs);
-      // Appending strictly older items below the current scroll position does
-      // not shift any visible item above; revalidate after layout so the
-      // visible post remains nailed without interrupting active scrolling.
-      setState(() {
-        _items = merged;
+      _setStatePreservingViewport(() {
+        _rawRefs.addAll(newlyAdded);
+        _items = mergeUnifiedFeedItems(_rawRefs);
         if (errors.isNotEmpty) {
           _accountErrors
             ..clear()
@@ -891,12 +930,9 @@ class TimelineScreenState extends State<TimelineScreen>
         }
         _loadingMore = false;
       });
-      if (captured != null) {
-        _scheduleViewportRevalidation(captured);
-      }
-      await _resolveFeedContexts(merged, gen, preserveAnchor: false);
+      await _resolveFeedContexts(_items, gen);
     } else {
-      setState(() {
+      _setStatePreservingViewport(() {
         if (errors.isNotEmpty) {
           _accountErrors
             ..clear()
@@ -910,9 +946,8 @@ class TimelineScreenState extends State<TimelineScreen>
   /// Resolves thread contexts per owning account with bounded concurrency.
   Future<void> _resolveFeedContexts(
     List<UnifiedFeedItem> items,
-    int gen, {
-    bool preserveAnchor = true,
-  }) async {
+    int gen,
+  ) async {
     final candidates = items
         .where((i) => i.status.inReplyToId != null || i.status.repliesCount > 0)
         .toList();
@@ -980,15 +1015,7 @@ class TimelineScreenState extends State<TimelineScreen>
           changed = true;
         }
         if (changed && mounted && gen == _loadGeneration) {
-          if (preserveAnchor) {
-            _setStatePreservingViewport(() {});
-          } else {
-            final captured = _captureViewportAnchor();
-            setState(() {});
-            if (captured != null) {
-              _scheduleViewportRevalidation(captured);
-            }
-          }
+          _setStatePreservingViewport(() {});
         }
       }
     } finally {
@@ -1524,21 +1551,39 @@ class TimelineScreenState extends State<TimelineScreen>
                           ),
                         ],
                       )
-                    : NotificationListener<ScrollEndNotification>(
-                        onNotification: (_) {
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (!mounted || !_scrollController.hasClients) {
-                              return;
+                    : NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification is ScrollStartNotification) {
+                            if (notification.dragDetails != null) {
+                              _isUserDragging = true;
+                              _userScrollGeneration++;
                             }
-                            if (_scrollController
-                                .position
-                                .isScrollingNotifier
-                                .value) {
-                              return;
+                          } else if (notification is ScrollUpdateNotification) {
+                            if (notification.dragDetails != null) {
+                              _isUserDragging = true;
+                              _userScrollGeneration++;
                             }
-                            _markVisibleGroupsRead();
-                            _commitCurrentViewportAnchor();
-                          });
+                          } else if (notification is UserScrollNotification) {
+                            if (notification.direction !=
+                                ScrollDirection.idle) {
+                              _userScrollGeneration++;
+                            }
+                          } else if (notification is ScrollEndNotification) {
+                            _isUserDragging = false;
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (!mounted || !_scrollController.hasClients) {
+                                return;
+                              }
+                              if (_scrollController
+                                  .position
+                                  .isScrollingNotifier
+                                  .value) {
+                                return;
+                              }
+                              _markVisibleGroupsRead();
+                              _commitCurrentViewportAnchor();
+                            });
+                          }
                           return false;
                         },
                         child: CustomScrollView(
@@ -1574,10 +1619,8 @@ class TimelineScreenState extends State<TimelineScreen>
                                 (context, index) {
                                   final actualIndex = anchorIndex + index;
                                   if (actualIndex == displayEntries.length) {
-                                    return Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 16,
-                                      ),
+                                    return SizedBox(
+                                      height: 56,
                                       child: Center(
                                         child: _loadingMore
                                             ? const SizedBox(

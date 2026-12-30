@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -341,15 +342,15 @@ void main() {
       // Should have fetched at least 3 pages (40 + 40 + 40 = 120 >= 100 target).
       expect(pageRequests, greaterThanOrEqualTo(3));
 
-      // Verify post #186 (last initial post) stays still when triggering another batch.
+      // Verify post #186 (last initial post) remains visible and did not jump away.
       final post186 = find.textContaining('Feed post #186');
-      if (post186.evaluate().isNotEmpty) {
-        final dyBefore = tester.getTopLeft(post186).dy;
-        expect(dyBefore, isNot(equals(beforeDy)));
-      }
+      expect(post186, findsOneWidget);
+      final dyBefore = tester.getTopLeft(post186).dy;
+      expect(dyBefore, isNot(equals(beforeDy)));
+
       // Verify older posts well below #186 (e.g. #100) are loaded and reachable by scrolling.
       var found100 = false;
-      for (var i = 0; i < 15; i++) {
+      for (var i = 0; i < 25; i++) {
         if (find.textContaining('Feed post #100').evaluate().isNotEmpty) {
           found100 = true;
           break;
@@ -926,6 +927,296 @@ void main() {
       );
       expect((tester.getTopLeft(boostedCard).dy - beforeBoostDy).abs(), 0.0);
       expect((tester.getTopLeft(belowPost).dy - beforeBelowDy).abs(), 0.0);
+    },
+  );
+
+  testWidgets(
+    'Scrolling down at the bottom of a multi-account feed keeps the viewed post sticky even when older posts from a busier account sort above it',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const busyAccount = Account(
+        id: 'mastodon:busy@busy.example',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://busy.example',
+        username: 'busy',
+        acct: 'busy@busy.example',
+        displayName: 'Busy',
+        accessToken: 'tok1',
+        isReadOnly: false,
+      );
+      const quietAccount = Account(
+        id: 'mastodon:quiet@quiet.example',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://quiet.example',
+        username: 'quiet',
+        acct: 'quiet@quiet.example',
+        displayName: 'Quiet',
+        accessToken: 'tok2',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(busyAccount);
+      await appState.addOrUpdateAccount(quietAccount);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      final loadMoreGate = Completer<void>();
+      var loadMoreCalls = 0;
+
+      // Busy account: page 1 has 10 posts from 11:59 down to 11:50.
+      // Page 2 (loaded on _loadMore) has 40 posts from 11:49 down to 11:10 —
+      // ALL newer than quietAccount's bottom posts (10:00..06:00)!
+      final busyMock = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final maxId = request.url.queryParameters['max_id'];
+          if (maxId == null) {
+            final page1 = [
+              for (var i = 0; i < 10; i++)
+                {
+                  ..._statusJson(
+                    1000 - i,
+                    baseTime.subtract(Duration(minutes: i + 1)),
+                    'Busy initial post #$i',
+                  ),
+                  'uri': 'https://busy.example/@alice/${1000 - i}',
+                },
+            ];
+            return http.Response(jsonEncode(page1), 200);
+          }
+          await loadMoreGate.future;
+          loadMoreCalls++;
+          if (maxId == '991') {
+            final page2 = [
+              for (var i = 0; i < 40; i++)
+                {
+                  ..._statusJson(
+                    990 - i,
+                    baseTime.subtract(Duration(minutes: 11 + i)),
+                    'Busy older-page post #$i (sorts above quiet posts)',
+                  ),
+                  'uri': 'https://busy.example/@alice/${990 - i}',
+                },
+            ];
+            return http.Response(jsonEncode(page2), 200);
+          }
+          return http.Response(jsonEncode([]), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      // Quiet account: page 1 has 10 posts spaced 30 min apart (11:30..07:00).
+      // Page 2 has 10 posts spaced 30 min apart (06:30..02:00).
+      final quietMock = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final maxId = request.url.queryParameters['max_id'];
+          if (maxId == null) {
+            final page1 = [
+              for (var i = 0; i < 10; i++)
+                {
+                  ..._statusJson(
+                    2000 - i,
+                    baseTime.subtract(Duration(minutes: 30 * (i + 1))),
+                    'Quiet initial post #$i',
+                  ),
+                  'uri': 'https://quiet.example/@bob/${2000 - i}',
+                },
+            ];
+            return http.Response(jsonEncode(page1), 200);
+          }
+          await loadMoreGate.future;
+          if (maxId == '1991') {
+            final page2 = [
+              for (var i = 0; i < 10; i++)
+                {
+                  ..._statusJson(
+                    1990 - i,
+                    baseTime.subtract(Duration(minutes: 30 * (11 + i))),
+                    'Quiet older-page post #$i',
+                  ),
+                  'uri': 'https://quiet.example/@bob/${1990 - i}',
+                },
+            ];
+            return http.Response(jsonEncode(page2), 200);
+          }
+          return http.Response(jsonEncode([]), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: TimelineScreen(
+              appState: appState,
+              clientFactory: (acct) => MastodonClient(
+                instanceUrl: acct.instanceUrl,
+                accessToken: acct.accessToken,
+                httpClient: acct.id == busyAccount.id ? busyMock : quietMock,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll all the way down to the bottom of the initial feed; this
+      // initiates _loadMore(), which waits on loadMoreGate while the user
+      // settles on Quiet initial post #9.
+      for (var i = 0; i < 8; i++) {
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final quietTarget = find.textContaining('Quiet initial post #9');
+      expect(quietTarget, findsOneWidget);
+      final beforeDy = tester.getTopLeft(quietTarget).dy;
+
+      // Release the in-flight _loadMore() network responses.
+      loadMoreGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(loadMoreCalls, greaterThanOrEqualTo(1));
+      // Even though 40 posts from busyAccount were inserted ABOVE Quiet #9,
+      // Quiet #9 must remain pinned to the exact same vertical position!
+      expect(quietTarget, findsOneWidget);
+      final afterDy = tester.getTopLeft(quietTarget).dy;
+      expect((afterDy - beforeDy).abs(), lessThanOrEqualTo(1.5));
+    },
+  );
+
+  testWidgets(
+    'Scrolling down to exhaust the feed keeps the viewed post sticky while older posts and thread contexts load asynchronously',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      final loadMoreGate = Completer<void>();
+      var loadMoreTriggered = false;
+
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final maxId = request.url.queryParameters['max_id'];
+          if (maxId == null) {
+            final page1 = [
+              for (var i = 20; i >= 1; i--)
+                {
+                  ..._statusJson(
+                    i,
+                    baseTime.add(Duration(minutes: i)),
+                    'Exhaust feed post #$i with sample content.',
+                  ),
+                  if (i == 5) 'replies_count': 2,
+                },
+            ];
+            return http.Response(jsonEncode(page1), 200);
+          }
+          loadMoreTriggered = true;
+          await loadMoreGate.future;
+          if (maxId == '1') {
+            final page2 = [
+              for (var i = 0; i >= -19; i--)
+                _statusJson(
+                  1000 + i,
+                  baseTime.add(Duration(minutes: i)),
+                  'Older loaded post #${1000 + i}',
+                ),
+            ];
+            return http.Response(jsonEncode(page2), 200);
+          }
+          return http.Response(jsonEncode([]), 200);
+        }
+        // Return a thread context for post #5 (above the bottom viewport) so
+        // context resolution also mutates heights above the viewed post.
+        if (request.url.path == '/api/v1/statuses/5/context') {
+          await loadMoreGate.future;
+          return http.Response(
+            jsonEncode({
+              'ancestors': [
+                _statusJson(
+                  500,
+                  baseTime.subtract(const Duration(hours: 1)),
+                  'Ancestor of post #5',
+                ),
+              ],
+              'descendants': [
+                _statusJson(
+                  501,
+                  baseTime.add(const Duration(minutes: 6)),
+                  'Reply to post #5',
+                ),
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: TimelineScreen(
+              appState: appState,
+              clientFactory: (acct) => MastodonClient(
+                instanceUrl: acct.instanceUrl,
+                accessToken: acct.accessToken,
+                httpClient: mockHttp,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Scroll down to the bottom of the initial feed so _loadMore() starts
+      // asynchronously while the user settles on Exhaust feed post #1.
+      for (var i = 0; i < 6; i++) {
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final bottomPost = find.textContaining('Exhaust feed post #1');
+      expect(bottomPost, findsOneWidget);
+      final beforeDy = tester.getTopLeft(bottomPost).dy;
+
+      // Release the async _loadMore() and _resolveFeedContexts() responses.
+      loadMoreGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(loadMoreTriggered, isTrue);
+      // Exhaust feed post #1 must stay at the exact same vertical position!
+      expect(bottomPost, findsOneWidget);
+      final afterDy = tester.getTopLeft(bottomPost).dy;
+      expect((afterDy - beforeDy).abs(), lessThanOrEqualTo(1.5));
     },
   );
 }
