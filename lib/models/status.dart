@@ -350,6 +350,39 @@ class Status {
     );
   }
 
+  /// Merges a fresh server response for the same underlying status (e.g. after
+  /// favourite, boost, bookmark, or edit) while preserving outer timeline
+  /// boost metadata (`timelineId`, `timelineCreatedAt`, `rebloggedBy`) and
+  /// server-side filter matches that single-status endpoints omit.
+  Status mergeUpdated(Status updated) {
+    return Status(
+      id: updated.id,
+      timelineId: updated.timelineId ?? timelineId,
+      timelineCreatedAt: updated.timelineCreatedAt ?? timelineCreatedAt,
+      uri: updated.uri,
+      url: updated.url,
+      account: updated.account,
+      contentHtml: updated.contentHtml,
+      createdAt: updated.createdAt,
+      editedAt: updated.editedAt,
+      spoilerText: updated.spoilerText,
+      inReplyToId: updated.inReplyToId,
+      inReplyToAccountId: updated.inReplyToAccountId,
+      repliesCount: updated.repliesCount,
+      reblogsCount: updated.reblogsCount,
+      favouritesCount: updated.favouritesCount,
+      reblogged: updated.reblogged,
+      favourited: updated.favourited,
+      bookmarked: updated.bookmarked,
+      visibility: updated.visibility,
+      language: updated.language,
+      mediaAttachments: updated.mediaAttachments,
+      card: updated.card,
+      rebloggedBy: updated.rebloggedBy ?? rebloggedBy,
+      filtered: updated.filtered.isNotEmpty ? updated.filtered : filtered,
+    );
+  }
+
   factory Status.fromMastodonJson(Map<String, dynamic> json) {
     final outerFiltered = (json['filtered'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()

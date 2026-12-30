@@ -810,7 +810,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _replaceStatus(Status updated) {
     setState(() {
       _statuses = _statuses
-          .map((s) => s.id == updated.id ? updated : s)
+          .map((s) => s.id == updated.id ? s.mergeUpdated(updated) : s)
           .toList(growable: false);
     });
   }

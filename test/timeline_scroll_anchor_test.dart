@@ -652,4 +652,280 @@ void main() {
       expect((afterDy - beforeDy).abs(), lessThanOrEqualTo(1.5));
     },
   );
+
+  testWidgets(
+    'Favouriting a post (including after anchor shift and subsequent scroll) does not jump the feed',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+      var includeNewerPosts = false;
+
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final posts = <Map<String, dynamic>>[];
+          if (includeNewerPosts) {
+            posts.add(
+              _statusJson(
+                101,
+                baseTime.add(const Duration(minutes: 101)),
+                'Incoming post #101',
+              ),
+            );
+          }
+          for (var i = 20; i >= 1; i--) {
+            final json = _statusJson(
+              i,
+              baseTime.add(Duration(minutes: i)),
+              'Like test post #$i with body text.',
+            );
+            if (i == 15) {
+              json['spoiler_text'] = 'CW: test spoiler';
+            }
+            posts.add(json);
+          }
+          return http.Response(jsonEncode(posts), 200);
+        }
+        final favMatch = RegExp(r'^/api/v1/statuses/(\d+)/favourite$')
+            .firstMatch(request.url.path);
+        if (favMatch != null) {
+          final id = int.parse(favMatch.group(1)!);
+          final json = _statusJson(
+            id,
+            baseTime.add(Duration(minutes: id)),
+            'Like test post #$id with body text.',
+          );
+          if (id == 15) {
+            json['spoiler_text'] = 'CW: test spoiler';
+          }
+          json['favourited'] = true;
+          json['favourites_count'] = 1;
+          return http.Response(jsonEncode(json), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      final timelineKey = GlobalKey<TimelineScreenState>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: TimelineScreen(
+              key: timelineKey,
+              appState: appState,
+              clientFactory: (acct) => MastodonClient(
+                instanceUrl: acct.instanceUrl,
+                accessToken: acct.accessToken,
+                httpClient: mockHttp,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll down to Post #15, then trigger a background refresh that shifts
+      // the center anchor, then scroll a bit further so _lastKnownAnchor would
+      // be stale if _mountedEntries had been clobbered on anchor change.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+      await tester.pumpAndSettle();
+
+      includeNewerPosts = true;
+      await timelineKey.currentState!.refreshFeed();
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -240));
+      await tester.pumpAndSettle();
+
+      // Reveal spoiler on Post #15 so we also verify card state is preserved.
+      final post15Card = find.byKey(
+        const ValueKey('feed_group_mastodon:me@mastodon.social_15'),
+      );
+      expect(post15Card, findsOneWidget);
+      final showSpoilerBtn = find.descendant(
+        of: post15Card,
+        matching: find.byType(TextButton),
+      );
+      if (showSpoilerBtn.evaluate().isNotEmpty) {
+        await tester.tap(showSpoilerBtn.first);
+        await tester.pumpAndSettle();
+      }
+      expect(find.textContaining('Like test post #15'), findsOneWidget);
+
+      final post14Finder = find.textContaining('Like test post #14');
+      final before15Dy = tester.getTopLeft(post15Card).dy;
+      final before14Dy = post14Finder.evaluate().isNotEmpty
+          ? tester.getTopLeft(post14Finder).dy
+          : null;
+
+      // Tap the heart icon on Post #15.
+      final heartBtn = find.descendant(
+        of: post15Card,
+        matching: find.byIcon(Icons.favorite_outline_rounded),
+      );
+      expect(heartBtn, findsOneWidget);
+      await tester.tap(heartBtn);
+      await tester.pumpAndSettle();
+
+      // Heart is now filled, spoiler is still revealed, and position did not jump.
+      expect(
+        find.descendant(
+          of: post15Card,
+          matching: find.byIcon(Icons.favorite_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Like test post #15'), findsOneWidget);
+      expect((tester.getTopLeft(post15Card).dy - before15Dy).abs(), 0.0);
+      if (before14Dy != null) {
+        expect((tester.getTopLeft(post14Finder).dy - before14Dy).abs(), 0.0);
+      }
+    },
+  );
+
+  testWidgets(
+    'Favouriting a boosted post preserves the Boosted-by header and does not jump the feed',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+        isReadOnly: false,
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 6, 1, 12, 0, 0);
+
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/api/v1/timelines/home') {
+          final posts = [
+            _statusJson(
+              20,
+              baseTime.add(const Duration(minutes: 20)),
+              'Top post #20',
+            ),
+            {
+              'id': '999',
+              'uri': 'https://mastodon.social/@bob/999',
+              'created_at': baseTime
+                  .add(const Duration(minutes: 19))
+                  .toUtc()
+                  .toIso8601String(),
+              'account': {
+                'id': 'u2',
+                'username': 'bob',
+                'acct': 'bob@mastodon.social',
+                'display_name': 'Bob',
+              },
+              'reblog': _statusJson(
+                19,
+                baseTime.subtract(const Duration(hours: 2)),
+                'Boosted inner post #19',
+              ),
+            },
+            _statusJson(
+              18,
+              baseTime.add(const Duration(minutes: 18)),
+              'Below boost post #18',
+            ),
+          ];
+          return http.Response(jsonEncode(posts), 200);
+        }
+        if (request.url.path == '/api/v1/statuses/19/favourite') {
+          // Mastodon's /favourite endpoint returns the unwrapped inner status.
+          final json = _statusJson(
+            19,
+            baseTime.subtract(const Duration(hours: 2)),
+            'Boosted inner post #19',
+          );
+          json['favourited'] = true;
+          json['favourites_count'] = 1;
+          return http.Response(jsonEncode(json), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: Scaffold(
+            body: TimelineScreen(
+              appState: appState,
+              clientFactory: (acct) => MastodonClient(
+                instanceUrl: acct.instanceUrl,
+                accessToken: acct.accessToken,
+                httpClient: mockHttp,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final boostedCard = find.byKey(
+        const ValueKey('feed_group_mastodon:me@mastodon.social_19'),
+      );
+      final belowPost = find.textContaining('Below boost post #18');
+      expect(boostedCard, findsOneWidget);
+      expect(find.textContaining('Bob'), findsOneWidget);
+      expect(belowPost, findsOneWidget);
+
+      final beforeBoostDy = tester.getTopLeft(boostedCard).dy;
+      final beforeBelowDy = tester.getTopLeft(belowPost).dy;
+
+      await tester.tap(
+        find.descendant(
+          of: boostedCard,
+          matching: find.byIcon(Icons.favorite_outline_rounded),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Boost header stays intact and nothing shifts vertically.
+      expect(find.textContaining('Bob'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: boostedCard,
+          matching: find.byIcon(Icons.favorite_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect((tester.getTopLeft(boostedCard).dy - beforeBoostDy).abs(), 0.0);
+      expect((tester.getTopLeft(belowPost).dy - beforeBelowDy).abs(), 0.0);
+    },
+  );
 }

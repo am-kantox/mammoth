@@ -999,19 +999,37 @@ class TimelineScreenState extends State<TimelineScreen>
   }
 
   void _updateStatusForAccount(Account account, Status updated) {
-    _setStatePreservingViewport(() {
+    if (!mounted) return;
+    // In-place status updates (favourite, boost, bookmark, edit) keep the
+    // exact same list structure and ordering. Avoid shifting the `center`
+    // sliver or correcting scroll pixels so the feed never jumps or remounts
+    // visible cards.
+    setState(() {
+      for (var i = 0; i < _rawRefs.length; i++) {
+        final ref = _rawRefs[i];
+        if (ref.account.id == account.id && ref.status.id == updated.id) {
+          _rawRefs[i] = AccountStatusRef(
+            account: ref.account,
+            status: ref.status.mergeUpdated(updated),
+          );
+        }
+      }
+
       _items = _items.map((item) {
         if (item.primaryAccount.id == account.id &&
             item.status.id == updated.id) {
           return UnifiedFeedItem(
             primaryAccount: item.primaryAccount,
-            status: updated,
+            status: item.status.mergeUpdated(updated),
             sources: item.sources
                 .map(
                   (ref) =>
                       ref.account.id == account.id &&
                           ref.status.id == updated.id
-                      ? AccountStatusRef(account: ref.account, status: updated)
+                      ? AccountStatusRef(
+                          account: ref.account,
+                          status: ref.status.mergeUpdated(updated),
+                        )
                       : ref,
                 )
                 .toList(growable: false),
@@ -1026,10 +1044,10 @@ class TimelineScreenState extends State<TimelineScreen>
         final ctx = _contextsByKey[key]!;
         _contextsByKey[key] = StatusContext(
           ancestors: ctx.ancestors
-              .map((s) => s.id == updated.id ? updated : s)
+              .map((s) => s.id == updated.id ? s.mergeUpdated(updated) : s)
               .toList(),
           descendants: ctx.descendants
-              .map((s) => s.id == updated.id ? updated : s)
+              .map((s) => s.id == updated.id ? s.mergeUpdated(updated) : s)
               .toList(),
         );
       }
@@ -1054,10 +1072,12 @@ class TimelineScreenState extends State<TimelineScreen>
 
   Future<void> _toggleFavourite(Account account, Status status) async {
     if (account.isReadOnly || account.kind != ServerKind.mastodon) return;
-    final client = widget.appState.createMastodonClientFor(account);
+    final client = _createMastodonClient(account);
     try {
       final updated = await client.toggleFavourite(status);
-      _updateStatusForAccount(account, updated);
+      if (mounted) {
+        _updateStatusForAccount(account, updated);
+      }
     } finally {
       client.close();
     }
@@ -1065,10 +1085,12 @@ class TimelineScreenState extends State<TimelineScreen>
 
   Future<void> _toggleBoost(Account account, Status status) async {
     if (account.isReadOnly || account.kind != ServerKind.mastodon) return;
-    final client = widget.appState.createMastodonClientFor(account);
+    final client = _createMastodonClient(account);
     try {
       final updated = await client.toggleReblog(status);
-      _updateStatusForAccount(account, updated);
+      if (mounted) {
+        _updateStatusForAccount(account, updated);
+      }
     } finally {
       client.close();
     }
@@ -1076,10 +1098,12 @@ class TimelineScreenState extends State<TimelineScreen>
 
   Future<void> _toggleBookmark(Account account, Status status) async {
     if (account.isReadOnly || account.kind != ServerKind.mastodon) return;
-    final client = widget.appState.createMastodonClientFor(account);
+    final client = _createMastodonClient(account);
     try {
       final updated = await client.toggleBookmark(status);
-      _updateStatusForAccount(account, updated);
+      if (mounted) {
+        _updateStatusForAccount(account, updated);
+      }
     } finally {
       client.close();
     }
@@ -1253,7 +1277,11 @@ class TimelineScreenState extends State<TimelineScreen>
         group: group,
         onMount: (key, grp, ctx) =>
             _mountedGroups[key] = (group: grp, context: ctx),
-        onUnmount: (key) => _mountedGroups.remove(key),
+        onUnmount: (key, ctx) {
+          if (_mountedGroups[key]?.context == ctx) {
+            _mountedGroups.remove(key);
+          }
+        },
         child: FeedThreadCard(
           key: ValueKey('feed_group_${owner.id}_${group.rootId}'),
           group: group,
@@ -1329,7 +1357,11 @@ class TimelineScreenState extends State<TimelineScreen>
         statusIds: statusIds,
         onMount: (k, ids, ctx) =>
             _mountedEntries[k] = (entryKey: k, statusIds: ids, context: ctx),
-        onUnmount: (k) => _mountedEntries.remove(k),
+        onUnmount: (k, ctx) {
+          if (_mountedEntries[k]?.context == ctx) {
+            _mountedEntries.remove(k);
+          }
+        },
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1337,6 +1369,11 @@ class TimelineScreenState extends State<TimelineScreen>
         ),
       );
     }
+
+    final entryKeyToIndex = <String, int>{
+      for (var i = 0; i < displayEntries.length; i++)
+        'entry_${_entryKey(displayEntries[i])}': i,
+    };
 
     final palette = MammothPalette.of(context);
     final segments = [
@@ -1493,17 +1530,26 @@ class TimelineScreenState extends State<TimelineScreen>
                           slivers: [
                             if (anchorIndex > 0)
                               SliverList(
-                                delegate: SliverChildBuilderDelegate((
-                                  context,
-                                  index,
-                                ) {
-                                  // Slivers before `center` grow upward from
-                                  // scroll offset 0, so index 0 is immediately
-                                  // above the anchored entry.
-                                  final entry =
-                                      displayEntries[anchorIndex - 1 - index];
-                                  return buildDisplayEntry(entry);
-                                }, childCount: anchorIndex),
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, index) {
+                                    // Slivers before `center` grow upward from
+                                    // scroll offset 0, so index 0 is immediately
+                                    // above the anchored entry.
+                                    final entry =
+                                        displayEntries[anchorIndex - 1 - index];
+                                    return buildDisplayEntry(entry);
+                                  },
+                                  childCount: anchorIndex,
+                                  findChildIndexCallback: (Key key) {
+                                    if (key is! ValueKey<String>) return null;
+                                    final entryIdx = entryKeyToIndex[key.value];
+                                    if (entryIdx == null ||
+                                        entryIdx >= anchorIndex) {
+                                      return null;
+                                    }
+                                    return anchorIndex - 1 - entryIdx;
+                                  },
+                                ),
                               ),
                             SliverList(
                               key: _centerSliverKey,
@@ -1541,6 +1587,15 @@ class TimelineScreenState extends State<TimelineScreen>
                                 childCount:
                                     (displayEntries.length - anchorIndex) +
                                     (hasMoreAny || _loadingMore ? 1 : 0),
+                                findChildIndexCallback: (Key key) {
+                                  if (key is! ValueKey<String>) return null;
+                                  final entryIdx = entryKeyToIndex[key.value];
+                                  if (entryIdx == null ||
+                                      entryIdx < anchorIndex) {
+                                    return null;
+                                  }
+                                  return entryIdx - anchorIndex;
+                                },
                               ),
                             ),
                           ],
@@ -1855,7 +1910,7 @@ class _EntryViewportReporter extends StatefulWidget {
   final Set<String> statusIds;
   final void Function(String key, Set<String> statusIds, BuildContext context)
   onMount;
-  final void Function(String key) onUnmount;
+  final void Function(String key, BuildContext context) onUnmount;
   final Widget child;
 
   @override
@@ -1873,14 +1928,14 @@ class _EntryViewportReporterState extends State<_EntryViewportReporter> {
   void didUpdateWidget(covariant _EntryViewportReporter oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entryKey != widget.entryKey) {
-      oldWidget.onUnmount(oldWidget.entryKey);
+      oldWidget.onUnmount(oldWidget.entryKey, context);
     }
     widget.onMount(widget.entryKey, widget.statusIds, context);
   }
 
   @override
   void dispose() {
-    widget.onUnmount(widget.entryKey);
+    widget.onUnmount(widget.entryKey, context);
     super.dispose();
   }
 
@@ -1901,7 +1956,7 @@ class _VisibleGroupReporter extends StatefulWidget {
   final FeedThreadGroup group;
   final void Function(String key, FeedThreadGroup group, BuildContext context)
   onMount;
-  final void Function(String key) onUnmount;
+  final void Function(String key, BuildContext context) onUnmount;
   final Widget child;
 
   @override
@@ -1919,14 +1974,14 @@ class _VisibleGroupReporterState extends State<_VisibleGroupReporter> {
   void didUpdateWidget(covariant _VisibleGroupReporter oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.trackingKey != widget.trackingKey) {
-      oldWidget.onUnmount(oldWidget.trackingKey);
+      oldWidget.onUnmount(oldWidget.trackingKey, context);
     }
     widget.onMount(widget.trackingKey, widget.group, context);
   }
 
   @override
   void dispose() {
-    widget.onUnmount(widget.trackingKey);
+    widget.onUnmount(widget.trackingKey, context);
     super.dispose();
   }
 

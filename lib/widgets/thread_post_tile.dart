@@ -529,7 +529,10 @@ class _ActionIconButton extends StatelessWidget {
             if (count > 0) ...[
               const SizedBox(width: 4),
               Text('$count', style: TextStyle(fontSize: 12, color: color)),
-            ],
+            ] else
+              // Reserve the scaled text line height when count == 0 so
+              // transitioning 0 -> 1 never changes the action bar height.
+              const Text('', style: TextStyle(fontSize: 12)),
           ],
         ),
       ),

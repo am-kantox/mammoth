@@ -83,14 +83,14 @@ class _ThreadScreenState extends State<ThreadScreen> {
   void _replaceStatusInMemory(Status updated) {
     setState(() {
       if (_focalStatus.id == updated.id) {
-        _focalStatus = updated;
+        _focalStatus = _focalStatus.mergeUpdated(updated);
       }
       _context = StatusContext(
         ancestors: _context.ancestors
-            .map((s) => s.id == updated.id ? updated : s)
+            .map((s) => s.id == updated.id ? s.mergeUpdated(updated) : s)
             .toList(),
         descendants: _context.descendants
-            .map((s) => s.id == updated.id ? updated : s)
+            .map((s) => s.id == updated.id ? s.mergeUpdated(updated) : s)
             .toList(),
       );
     });
