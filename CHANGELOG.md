@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-31
+
+### Added
+- **Visual Mastodon search builder** (`SearchScreen` / `VisualSearchView`): plain-English search screen accessible from the top AppBar and the Tools Search tab, supporting lookup-as-you-type author filtering (`from:`), media/poll/link/reply/CW/library/exact-phrase chips (`has:`, `is:`, `in:`), date presets & calendar pickers (`during:`, `after:`, `before:`), language dropdown (`language:`), and live query preview.
+- **`@mention` autocomplete in `ComposeScreen`**: typing `@` followed by 2+ nickname characters opens a search-as-you-type suggestion dropdown prioritizing prefix matches and inserting the full `@user@host` handle on tap.
+- **"Posting as" / "Replying as" account dropdown in `ComposeScreen`**: switch between any writable account directly while composing or replying (defaulting to the active account for new posts and the receiving account for replies), with automatic cross-account status URI resolution when replying or quoting from another account.
+- **Default publication visibility in Settings**: added a Default publication visibility dropdown in `SettingsScreen` synced with `ComposeScreen`'s persisted visibility preference.
+
 ## [0.6.0] - 2026-12-31
 
 ### Added
