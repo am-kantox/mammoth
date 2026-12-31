@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-31
+
+### Fixed
+- **Timeline stability & infinite scroll**: removed `activeAccount!` force-unwrap crash risk, ensured `_loadMore` no longer advances pagination cursors before the generation guard or leaves `_loadingMore` stuck `true`, and cleared `_contextsByKey` alongside its reload.
+- **Notification store concurrency & read watermarks**: added a re-entrancy guard to `NotificationStore.refresh()` and updated all local read watermarks in a single frame inside `markAllRead` before issuing network calls.
+- **Dialog controller lifecycle & compose account switching**: introduced `showTextPromptDialog` owning its `TextEditingController` across pop animations, and surfaced a snackbar warning when switching accounts in `ComposeScreen` cannot resolve the reply/quote target instead of silently posting a stale ID.
+- **E2EE key persistence, Lemmy pagination & translation cache**: flagged corrupt persisted E2EE keys (`loadFailed`) with a user-facing warning instead of silent reset, removed fabricated `page:N` cursors in `LemmyClient` that fetched an extra empty page, and bounded `TranslationService` cache to 200 entries with FIFO eviction.
+- **Settings, models & Amic feed polish**: collapsed 12 settings setters into `_updateSettings` with unchanged-write short-circuiting, added `clear*` flags to `Account.copyWith`/`Status.copyWith`, extracted `_unfollowOnAmic` with error handling, passed `reset: true` on Amic refresh, and only showed "Copied clean link" when URL sanitization actually changed the link.
+
+### Changed
+- **Architecture & maintainability**: extracted `TimelineViewportAnchor` out of `TimelineScreenState`, memoized `_buildDisplayEntries`, applied `AsyncScreenState` mixin across all 10 tool screens (adding Retry buttons to every error banner), moved `EntryViewportReporter`/`VisibleGroupReporter` and `CollapsedReadBlockTile` into dedicated widgets, added doc comments across `MastodonClient`, centralized test fixtures, and enforced a 68% line-coverage floor in CI (149 tests passing).
+- **UX & localization**: localized 14 empty-state strings across all 5 locales with a locale key parity test, added confirmation before deleting a DM conversation, distinguished loading / load-failed+Retry / empty states on Amic home, and disabled the Compose Publish button when there is nothing to send.
+
 ## [0.6.1] - 2026-12-31
 
 ### Added
