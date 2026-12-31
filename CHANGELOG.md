@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
+### Added
+- **Pixelfed support**: added **Pixelfed.social** preset, automatic server software detection (`/api/v1/instance` for Pixelfed, GoToSocial, Akkoma, Pleroma, Mastodon), Pixelfed-compatible OAuth scope fallback (`read write follow`), `/api/v2/media` → `/api/v1/media` upload fallback, photo-first compose guidance/validation (including captionless photo posts), and a swipeable `_MediaCarousel` for 5–20 photo albums.
+- **Lemmy support**: added `ServerKind.lemmy`, **Lemmy.world** preset, `LemmyClient` (`/api/v3/*` login with optional 2FA, guest browsing, paginated `Subscribed`/`Local`/`All`/community feeds, Markdown-to-HTML rendering with inline image extraction and link previews, nested comment trees via `comment.path`, upvoting, saving, and creating posts/comments), unified feed interleaving alongside Mastodon & Pixelfed, Lemmy communities in the top-bar switcher, collapsible `ThreadTreeView` comment threads, and Lemmy community/title/URL compose UI.
+
 ## [0.5.3] - 2026-12-30
 
 ### Added
