@@ -7,6 +7,7 @@ import '../models/settings.dart';
 import '../models/status.dart';
 import '../services/amic_client.dart';
 import '../services/e2ee_key_store.dart';
+import '../services/lemmy_client.dart';
 import '../services/mastodon_client.dart';
 import '../services/storage_service.dart';
 import '../services/translation_service.dart';
@@ -83,6 +84,14 @@ class AppState extends ChangeNotifier {
       instanceUrl: account.instanceUrl,
       sessionCookie: account.sessionCookie,
       csrfToken: account.csrfToken,
+    );
+  }
+
+  /// Creates a [LemmyClient] for a specific [account].
+  LemmyClient createLemmyClientFor(Account account) {
+    return LemmyClient(
+      instanceUrl: account.instanceUrl,
+      jwt: account.accessToken,
     );
   }
 

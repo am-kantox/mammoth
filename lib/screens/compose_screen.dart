@@ -13,6 +13,7 @@ import '../models/settings.dart';
 import '../models/status.dart';
 import '../services/clipboard_image_service.dart';
 import '../services/e2ee_key_store.dart';
+import '../services/lemmy_client.dart';
 import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
@@ -142,6 +143,7 @@ class ComposeScreen extends StatefulWidget {
     this.editStatus,
     this.readClipboardImage,
     this.clientFactory,
+    this.lemmyClientFactory,
     this.initialDirectRecipient,
     this.initialEncryptDirect = false,
   });
@@ -169,6 +171,9 @@ class ComposeScreen extends StatefulWidget {
   /// Optional MastodonClient factory override (useful in tests).
   final MastodonClient Function(Account account)? clientFactory;
 
+  /// Optional LemmyClient factory override (useful in tests).
+  final LemmyClient Function(Account account)? lemmyClientFactory;
+
   /// Optional `@user@host` to prefill for a direct message.
   final String? initialDirectRecipient;
 
@@ -182,6 +187,11 @@ class ComposeScreen extends StatefulWidget {
 class _ComposeScreenState extends State<ComposeScreen> {
   late final TextEditingController _textController;
   final _spoilerController = TextEditingController();
+  final _lemmyTitleController = TextEditingController();
+  final _lemmyUrlController = TextEditingController();
+  List<LemmyCommunity> _lemmyCommunities = const [];
+  int? _selectedLemmyCommunityId;
+  bool _loadingLemmyCommunities = false;
   final List<_PendingPhoto> _photos = [];
   final List<MediaAttachment> _existingMedia = [];
   late String _visibility;
@@ -216,7 +226,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
           : normalizePostVisibility(
               widget.appState.settings.lastPostVisibility,
             );
-      if (widget.replyTo != null) {
+      if (widget.replyTo != null &&
+          _effectiveAccount?.kind != ServerKind.lemmy) {
         final prefill = buildReplyPrefill(
           replyTo: widget.replyTo!,
           replyingAccount: _effectiveAccount,
@@ -234,6 +245,40 @@ class _ComposeScreenState extends State<ComposeScreen> {
             : '';
         _textController = TextEditingController(text: initial);
       }
+      if (_effectiveAccount?.kind == ServerKind.lemmy &&
+          widget.replyTo == null) {
+        _loadLemmyCommunities();
+      }
+    }
+  }
+
+  LemmyClient _createLemmyClient(Account account) {
+    if (widget.lemmyClientFactory != null) {
+      return widget.lemmyClientFactory!(account);
+    }
+    return widget.appState.createLemmyClientFor(account);
+  }
+
+  Future<void> _loadLemmyCommunities() async {
+    final account = _effectiveAccount;
+    if (account == null || account.kind != ServerKind.lemmy) return;
+    setState(() => _loadingLemmyCommunities = true);
+    final client = _createLemmyClient(account);
+    try {
+      final list = await client.fetchCommunities();
+      if (mounted) {
+        setState(() {
+          _lemmyCommunities = list;
+          if (list.isNotEmpty) {
+            _selectedLemmyCommunityId ??= list.first.id;
+          }
+          _loadingLemmyCommunities = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingLemmyCommunities = false);
+    } finally {
+      client.close();
     }
   }
 
@@ -283,6 +328,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
   void dispose() {
     _textController.dispose();
     _spoilerController.dispose();
+    _lemmyTitleController.dispose();
+    _lemmyUrlController.dispose();
     super.dispose();
   }
 
@@ -363,13 +410,27 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final account = _effectiveAccount;
     final rawText = _textController.text.trim();
     final hasMedia = _photos.isNotEmpty || _existingMedia.isNotEmpty;
-    if (rawText.isEmpty && !hasMedia) return;
+    final isLemmyNewPost =
+        account?.kind == ServerKind.lemmy && widget.replyTo == null;
+    if (!isLemmyNewPost && rawText.isEmpty && !hasMedia) return;
 
     if (account == null || account.isReadOnly) {
       setState(
-        () => _error = 'Sign in to a Mastodon or Amic account to publish.',
+        () => _error =
+            'Sign in to a Mastodon, Lemmy, or Amic account to publish.',
       );
       return;
+    }
+
+    if (isLemmyNewPost) {
+      if (_lemmyTitleController.text.trim().isEmpty) {
+        setState(() => _error = 'Enter a post title for Lemmy.');
+        return;
+      }
+      if (_selectedLemmyCommunityId == null) {
+        setState(() => _error = 'Select a Lemmy community.');
+        return;
+      }
     }
 
     if (account.isPixelfed &&
@@ -393,6 +454,41 @@ class _ComposeScreenState extends State<ComposeScreen> {
         final client = widget.appState.createAmicClientFor(account);
         try {
           await client.publishNote(content: rawText, sanitizeLinks: sanitize);
+        } finally {
+          client.close();
+        }
+      } else if (account.kind == ServerKind.lemmy) {
+        final client = _createLemmyClient(account);
+        try {
+          if (widget.replyTo != null) {
+            var postId = parseLemmyPostId(widget.replyTo!.id);
+            if (postId == null) {
+              for (final s in widget.conversationStatuses) {
+                postId = parseLemmyPostId(s.id);
+                if (postId != null) break;
+              }
+            }
+            if (postId == null) {
+              throw LemmyApiException(400, 'Could not determine Lemmy post ID');
+            }
+            final parentCommentId = parseLemmyCommentId(widget.replyTo!.id);
+            await client.createComment(
+              postId: postId,
+              content: rawText,
+              parentId: parentCommentId,
+              sanitizeLinks: sanitize,
+            );
+          } else {
+            await client.createPost(
+              communityId: _selectedLemmyCommunityId!,
+              name: _lemmyTitleController.text.trim(),
+              body: rawText.isNotEmpty ? rawText : null,
+              url: _lemmyUrlController.text.trim().isNotEmpty
+                  ? _lemmyUrlController.text.trim()
+                  : null,
+              sanitizeLinks: sanitize,
+            );
+          }
         } finally {
           client.close();
         }
@@ -520,6 +616,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
   Widget build(BuildContext context) {
     final account = _effectiveAccount;
     final isAmic = account?.kind == ServerKind.amic;
+    final isLemmy = account?.kind == ServerKind.lemmy;
+    final isSimpleToolbar = isAmic || isLemmy;
     final sanitize = widget.appState.settings.sanitizeLinks;
     final raw = _textController.text;
     final sanitized = sanitize ? LinkSanitizer.sanitizeText(raw) : raw;
@@ -592,7 +690,45 @@ class _ComposeScreenState extends State<ComposeScreen> {
             Text(_error!, style: const TextStyle(color: Colors.redAccent)),
             const SizedBox(height: 10),
           ],
-          if (_showCw && !isAmic) ...[
+          if (isLemmy && widget.replyTo == null) ...[
+            if (_loadingLemmyCommunities)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10),
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+            if (_lemmyCommunities.isNotEmpty) ...[
+              DropdownButtonFormField<int>(
+                key: const Key('compose_lemmy_community'),
+                initialValue: _selectedLemmyCommunityId,
+                decoration: const InputDecoration(
+                  labelText: 'Community',
+                  isDense: true,
+                ),
+                items: [
+                  for (final c in _lemmyCommunities)
+                    DropdownMenuItem(value: c.id, child: Text(c.fullHandle)),
+                ],
+                onChanged: (v) => setState(() => _selectedLemmyCommunityId = v),
+              ),
+              const SizedBox(height: 10),
+            ],
+            TextField(
+              key: const Key('compose_lemmy_title'),
+              controller: _lemmyTitleController,
+              decoration: const InputDecoration(labelText: 'Post title'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('compose_lemmy_url'),
+              controller: _lemmyUrlController,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Link URL (optional)',
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (_showCw && !isSimpleToolbar) ...[
             TextField(
               key: const Key('compose_cw_field'),
               controller: _spoilerController,
@@ -695,7 +831,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             ),
           ],
           const SizedBox(height: 12),
-          if (!isAmic)
+          if (!isSimpleToolbar)
             Row(
               children: [
                 IconButton(

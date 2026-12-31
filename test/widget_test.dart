@@ -265,7 +265,7 @@ void main() {
       await tester.tap(find.text('Publish'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Sign in to a Mastodon or Amic account to publish.'),
+        find.text('Sign in to a Mastodon, Lemmy, or Amic account to publish.'),
         findsOneWidget,
       );
 

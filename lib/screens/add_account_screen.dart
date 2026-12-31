@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/account.dart';
 import '../services/amic_client.dart';
+import '../services/lemmy_client.dart';
 import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
@@ -31,6 +32,11 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   final _amicInviteController = TextEditingController();
   bool _amicRegisterMode = false;
 
+  // Lemmy fields
+  final _lemmyUsernameController = TextEditingController();
+  final _lemmyPasswordController = TextEditingController();
+  final _lemmyTotpController = TextEditingController();
+
   MastodonOAuthApp? _pendingOAuthApp;
   String _pendingServerSoftware = '';
   bool _busy = false;
@@ -45,6 +51,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     _amicPasswordController.dispose();
     _amicDisplayNameController.dispose();
     _amicInviteController.dispose();
+    _lemmyUsernameController.dispose();
+    _lemmyPasswordController.dispose();
+    _lemmyTotpController.dispose();
     super.dispose();
   }
 
@@ -171,6 +180,51 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     if (mounted) Navigator.of(context).pop(account);
   }
 
+  Future<void> _submitLemmyAuth() async {
+    final baseUrl = normalizeInstanceUrl(_hostController.text);
+    final username = _lemmyUsernameController.text.trim();
+    final password = _lemmyPasswordController.text;
+    if (baseUrl.isEmpty || username.isEmpty || password.isEmpty) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final client = LemmyClient(instanceUrl: baseUrl);
+    try {
+      final account = await client.login(
+        usernameOrEmail: username,
+        password: password,
+        totp2faToken: _lemmyTotpController.text.trim(),
+      );
+      await widget.appState.addOrUpdateAccount(account);
+      if (mounted) Navigator.of(context).pop(account);
+    } catch (e) {
+      setState(() => _error = e.toString());
+    } finally {
+      client.close();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _addLemmyReadOnly() async {
+    final baseUrl = normalizeInstanceUrl(_hostController.text);
+    if (baseUrl.isEmpty) return;
+    final host = Uri.parse(baseUrl).host;
+    final account = Account(
+      id: 'lemmy:guest@$host',
+      kind: ServerKind.lemmy,
+      instanceUrl: baseUrl,
+      username: 'guest',
+      acct: host,
+      displayName: host,
+      isReadOnly: true,
+      software: 'lemmy',
+    );
+    await widget.appState.addOrUpdateAccount(account);
+    if (mounted) Navigator.of(context).pop(account);
+  }
+
   Future<void> _submitAmicAuth() async {
     final baseUrl = normalizeInstanceUrl(_hostController.text);
     final username = _amicUsernameController.text.trim();
@@ -237,13 +291,18 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             segments: const [
               ButtonSegment(
                 value: ServerKind.mastodon,
-                label: Text('Mastodon API'),
-                icon: Icon(Icons.public_rounded, size: 18),
+                label: Text('Mastodon'),
+                icon: Icon(Icons.public_rounded, size: 17),
+              ),
+              ButtonSegment(
+                value: ServerKind.lemmy,
+                label: Text('Lemmy'),
+                icon: Icon(Icons.forum_outlined, size: 17),
               ),
               ButtonSegment(
                 value: ServerKind.amic,
                 label: Text('Amic'),
-                icon: Icon(Icons.hub_rounded, size: 18),
+                icon: Icon(Icons.hub_rounded, size: 17),
               ),
             ],
             selected: {_kind},
@@ -254,6 +313,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                 if (_kind == ServerKind.amic &&
                     !_hostController.text.contains('amic')) {
                   _hostController.text = 'amic.oeditus.com';
+                } else if (_kind == ServerKind.lemmy &&
+                    !_hostController.text.contains('lemmy')) {
+                  _hostController.text = 'lemmy.world';
                 }
               });
             },
@@ -263,7 +325,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             controller: _hostController,
             decoration: const InputDecoration(
               labelText: 'Instance host or URL',
-              hintText: 'mastodon.social, pixelfed.social, amic.oeditus.com',
+              hintText: 'mastodon.social, pixelfed.social, lemmy.world',
             ),
             keyboardType: TextInputType.url,
           ),
@@ -332,6 +394,47 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                     onPressed: _busy ? null : _addMastodonReadOnly,
                     child: const Text('Browse public only'),
                   ),
+                ),
+              ],
+            ),
+          ] else if (_kind == ServerKind.lemmy) ...[
+            TextField(
+              key: const Key('lemmy_username_input'),
+              controller: _lemmyUsernameController,
+              decoration: const InputDecoration(labelText: 'Username or email'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('lemmy_password_input'),
+              controller: _lemmyPasswordController,
+              decoration: const InputDecoration(labelText: 'Password'),
+              obscureText: true,
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('lemmy_totp_input'),
+              controller: _lemmyTotpController,
+              decoration: const InputDecoration(
+                labelText: '2FA TOTP code (optional)',
+              ),
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    key: const Key('lemmy_signin_button'),
+                    onPressed: _busy ? null : _submitLemmyAuth,
+                    icon: const Icon(Icons.login_rounded),
+                    label: const Text('Sign in to Lemmy'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                TextButton(
+                  key: const Key('lemmy_guest_button'),
+                  onPressed: _busy ? null : _addLemmyReadOnly,
+                  child: const Text('Browse public only'),
                 ),
               ],
             ),

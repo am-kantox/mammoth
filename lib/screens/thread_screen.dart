@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../models/status.dart';
 import '../models/thread_node.dart';
+import '../services/lemmy_client.dart';
 import '../state/app_state.dart';
 import '../widgets/thread_tree_view.dart';
 import '../widgets/translation_panel.dart';
@@ -22,6 +23,7 @@ class ThreadScreen extends StatefulWidget {
     this.account,
     this.initialContext,
     this.isSample = false,
+    this.lemmyClientFactory,
   });
 
   final AppState appState;
@@ -31,6 +33,7 @@ class ThreadScreen extends StatefulWidget {
   final Account? account;
   final StatusContext? initialContext;
   final bool isSample;
+  final LemmyClient Function(Account account)? lemmyClientFactory;
 
   @override
   State<ThreadScreen> createState() => _ThreadScreenState();
@@ -58,9 +61,38 @@ class _ThreadScreenState extends State<ThreadScreen> {
   Account? get _effectiveAccount =>
       widget.account ?? widget.appState.activeAccount;
 
+  LemmyClient _createLemmyClient(Account account) {
+    if (widget.lemmyClientFactory != null) {
+      return widget.lemmyClientFactory!(account);
+    }
+    return widget.appState.createLemmyClientFor(account);
+  }
+
   Future<void> _loadContext() async {
     final active = _effectiveAccount;
-    if (active == null || active.kind != ServerKind.mastodon) return;
+    if (active == null) return;
+    if (active.kind == ServerKind.lemmy) {
+      final postId = parseLemmyPostId(_focalStatus.id);
+      if (postId == null) return;
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+      final client = _createLemmyClient(active);
+      try {
+        final ctx = await client.fetchPostComments(postId);
+        if (mounted) {
+          setState(() => _context = ctx);
+        }
+      } catch (e) {
+        if (mounted) setState(() => _error = e.toString());
+      } finally {
+        client.close();
+        if (mounted) setState(() => _loading = false);
+      }
+      return;
+    }
+    if (active.kind != ServerKind.mastodon) return;
 
     setState(() {
       _loading = true;
@@ -108,9 +140,31 @@ class _ThreadScreenState extends State<ThreadScreen> {
       return;
     }
     final active = _effectiveAccount;
-    if (active == null ||
-        active.isReadOnly ||
-        active.kind != ServerKind.mastodon) {
+    if (active == null || active.isReadOnly) return;
+    if (active.kind == ServerKind.lemmy) {
+      final client = _createLemmyClient(active);
+      try {
+        final postId = parseLemmyPostId(status.id);
+        final commentId = parseLemmyCommentId(status.id);
+        final nextScore = status.favourited ? 0 : 1;
+        if (postId != null) {
+          final updated = await client.votePost(postId, nextScore);
+          _replaceStatusInMemory(updated);
+        } else if (commentId != null) {
+          final rootPostId = parseLemmyPostId(_focalStatus.id) ?? 0;
+          final updated = await client.voteComment(
+            commentId,
+            nextScore,
+            postId: rootPostId,
+          );
+          _replaceStatusInMemory(updated);
+        }
+      } finally {
+        client.close();
+      }
+      return;
+    }
+    if (active.kind != ServerKind.mastodon) {
       return;
     }
     final client = widget.appState.createMastodonClientFor(active);
@@ -153,9 +207,20 @@ class _ThreadScreenState extends State<ThreadScreen> {
       return;
     }
     final active = _effectiveAccount;
-    if (active == null ||
-        active.isReadOnly ||
-        active.kind != ServerKind.mastodon) {
+    if (active == null || active.isReadOnly) return;
+    if (active.kind == ServerKind.lemmy) {
+      final postId = parseLemmyPostId(status.id);
+      if (postId == null) return;
+      final client = _createLemmyClient(active);
+      try {
+        final updated = await client.savePost(postId, !status.bookmarked);
+        _replaceStatusInMemory(updated);
+      } finally {
+        client.close();
+      }
+      return;
+    }
+    if (active.kind != ServerKind.mastodon) {
       return;
     }
     final client = widget.appState.createMastodonClientFor(active);
@@ -250,6 +315,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
           account: _effectiveAccount,
           replyTo: target,
           conversationStatuses: [_focalStatus, ..._context.ancestors],
+          lemmyClientFactory: widget.lemmyClientFactory,
         ),
       ),
     );

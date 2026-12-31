@@ -1,6 +1,6 @@
 import 'status.dart';
 
-enum ServerKind { mastodon, amic }
+enum ServerKind { mastodon, amic, lemmy }
 
 class PresetInstance {
   const PresetInstance({
@@ -43,6 +43,12 @@ const List<PresetInstance> kPresetInstances = [
     host: 'pixelfed.social',
     kind: ServerKind.mastodon,
     subtitle: 'Federated photo sharing (Mastodon API)',
+  ),
+  PresetInstance(
+    name: 'Lemmy.world',
+    host: 'lemmy.world',
+    kind: ServerKind.lemmy,
+    subtitle: 'Federated link aggregator & discussion forums',
   ),
   PresetInstance(
     name: 'Amic',

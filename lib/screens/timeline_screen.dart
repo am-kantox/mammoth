@@ -12,6 +12,7 @@ import '../models/amic_models.dart';
 import '../models/feed_thread_group.dart';
 import '../models/server_tools.dart';
 import '../models/status.dart';
+import '../services/lemmy_client.dart';
 import '../services/mastodon_client.dart';
 import '../services/storage_service.dart';
 import '../state/app_state.dart';
@@ -40,11 +41,13 @@ class TimelineScreen extends StatefulWidget {
     required this.appState,
     this.readTracker,
     this.clientFactory,
+    this.lemmyClientFactory,
   });
 
   final AppState appState;
   final FeedReadTracker? readTracker;
   final MastodonClient Function(Account account)? clientFactory;
+  final LemmyClient Function(Account account)? lemmyClientFactory;
 
   @override
   State<TimelineScreen> createState() => TimelineScreenState();
@@ -134,23 +137,30 @@ class TimelineScreenState extends State<TimelineScreen>
     return _timelineKind.name;
   }
 
-  ({Account account, String listId})? _resolveSelectedList() {
+  ({Account account, String listId, int? lemmyCommunityId})?
+  _resolveSelectedList() {
     if (_selectedListKey.isEmpty) return null;
     final sep = _selectedListKey.indexOf('::');
     if (sep <= 0 || sep + 2 >= _selectedListKey.length) return null;
     final accountId = _selectedListKey.substring(0, sep);
     final listId = _selectedListKey.substring(sep + 2);
-    for (final a in _mastodonAccounts) {
-      if (a.id == accountId && !a.isReadOnly) {
-        return (account: a, listId: listId);
+    for (final a in _timelineAccounts) {
+      if (a.id != accountId) continue;
+      if (a.kind == ServerKind.lemmy && listId.startsWith('community:')) {
+        final cid = int.tryParse(listId.substring('community:'.length));
+        if (cid != null) {
+          return (account: a, listId: listId, lemmyCommunityId: cid);
+        }
+      } else if (a.kind == ServerKind.mastodon && !a.isReadOnly) {
+        return (account: a, listId: listId, lemmyCommunityId: null);
       }
     }
     return null;
   }
 
   Future<void> _loadAvailableLists() async {
-    final accounts = _mastodonAccounts
-        .where((a) => !a.isReadOnly)
+    final accounts = _timelineAccounts
+        .where((a) => a.kind == ServerKind.lemmy || !a.isReadOnly)
         .toList(growable: false);
     if (accounts.isEmpty) {
       if (mounted && _availableLists.isNotEmpty) {
@@ -161,6 +171,23 @@ class TimelineScreenState extends State<TimelineScreen>
     final collected = <({Account account, UserList list})>[];
     await Future.wait(
       accounts.map((account) async {
+        if (account.kind == ServerKind.lemmy) {
+          final client = _createLemmyClient(account);
+          try {
+            final communities = await client.fetchCommunities();
+            for (final c in communities) {
+              collected.add((
+                account: account,
+                list: UserList(id: 'community:${c.id}', title: '!${c.name}'),
+              ));
+            }
+          } catch (_) {
+            // Optional best-effort community fetch.
+          } finally {
+            client.close();
+          }
+          return;
+        }
         final client = _createMastodonClient(account);
         try {
           final lists = await client.fetchLists();
@@ -298,6 +325,13 @@ class TimelineScreenState extends State<TimelineScreen>
       return widget.clientFactory!(account);
     }
     return widget.appState.createMastodonClientFor(account);
+  }
+
+  LemmyClient _createLemmyClient(Account account) {
+    if (widget.lemmyClientFactory != null) {
+      return widget.lemmyClientFactory!(account);
+    }
+    return widget.appState.createLemmyClientFor(account);
   }
 
   String _entryKey(FeedDisplayEntry entry) {
@@ -783,14 +817,15 @@ class TimelineScreenState extends State<TimelineScreen>
     }
   }
 
-  List<Account> get _mastodonAccounts => widget.appState.accounts
-      .where((a) => a.kind == ServerKind.mastodon)
+  /// Mastodon and Lemmy accounts that participate in the unified timeline.
+  List<Account> get _timelineAccounts => widget.appState.accounts
+      .where((a) => a.kind == ServerKind.mastodon || a.kind == ServerKind.lemmy)
       .toList(growable: false);
 
-  /// Mastodon accounts included in the main feed (always includes the sole
-  /// account when only one account is configured).
+  /// Accounts included in the main feed (always includes the sole account when
+  /// only one account is configured).
   List<Account> get _feedMastodonAccounts {
-    final all = _mastodonAccounts;
+    final all = _timelineAccounts;
     if (widget.appState.accounts.length <= 1) return all;
     return all.where((a) => a.showInMainFeed).toList(growable: false);
   }
@@ -829,9 +864,9 @@ class TimelineScreenState extends State<TimelineScreen>
       return;
     }
 
-    final mastodon = _mastodonAccounts;
-    if (mastodon.isNotEmpty &&
-        mastodon.every((a) => a.isReadOnly) &&
+    final timelineAccounts = _timelineAccounts;
+    if (timelineAccounts.isNotEmpty &&
+        timelineAccounts.every((a) => a.isReadOnly) &&
         _timelineKind == TimelineKind.home) {
       _timelineKind = TimelineKind.local;
     }
@@ -854,8 +889,8 @@ class TimelineScreenState extends State<TimelineScreen>
       }
     }, preserveAnchor: !reset && _items.isNotEmpty);
 
-    final mastodonAccounts = _mastodonAccounts;
-    if (mastodonAccounts.isEmpty) {
+    final timelineAccounts = _timelineAccounts;
+    if (timelineAccounts.isEmpty) {
       // Only Amic account(s) configured -> load Amic home.
       final client = widget.appState.createAmicClient();
       try {
@@ -899,6 +934,30 @@ class TimelineScreenState extends State<TimelineScreen>
             account.isReadOnly && _timelineKind == TimelineKind.home
             ? TimelineKind.local
             : _timelineKind;
+        if (account.kind == ServerKind.lemmy) {
+          final lemmy = _createLemmyClient(account);
+          try {
+            final page = await lemmy.fetchPostsPage(
+              kind: kindForAccount,
+              communityId: selectedList?.lemmyCommunityId,
+            );
+            final statuses = page.statuses;
+            for (final s in statuses) {
+              rawRefs.add(AccountStatusRef(account: account, status: s));
+            }
+            if (statuses.isNotEmpty && page.nextMaxId != null) {
+              nextMaxIds[account.id] = page.nextMaxId!;
+              nextHasMore[account.id] = true;
+            } else {
+              nextHasMore[account.id] = false;
+            }
+          } catch (e) {
+            errors.add('${account.host}: $e');
+          } finally {
+            lemmy.close();
+          }
+          return;
+        }
         final client = _createMastodonClient(account);
         try {
           final page = selectedList != null
@@ -1061,6 +1120,48 @@ class TimelineScreenState extends State<TimelineScreen>
             account.isReadOnly && _timelineKind == TimelineKind.home
             ? TimelineKind.local
             : _timelineKind;
+        if (account.kind == ServerKind.lemmy) {
+          final lemmy = _createLemmyClient(account);
+          try {
+            var addedForAccount = 0;
+            for (var attempt = 0; attempt < maxPagesPerAccount; attempt++) {
+              final page = await lemmy.fetchPostsPage(
+                kind: kindForAccount,
+                limit: pageSize,
+                maxId: maxId,
+                communityId: selectedList?.lemmyCommunityId,
+              );
+              final statuses = page.statuses;
+              if (statuses.isEmpty) {
+                _hasMoreByAccountId[account.id] = false;
+                break;
+              }
+              final nextMaxId = page.nextMaxId;
+              if (nextMaxId == null || nextMaxId == maxId) {
+                _hasMoreByAccountId[account.id] = false;
+              } else {
+                _maxIdByAccountId[account.id] = nextMaxId;
+                maxId = nextMaxId;
+              }
+              for (final s in statuses) {
+                final ref = AccountStatusRef(account: account, status: s);
+                if (existingKeys.add(ref.contextKey)) {
+                  newlyAdded.add(ref);
+                  addedForAccount++;
+                }
+              }
+              if (addedForAccount >= perAccountTarget ||
+                  !(_hasMoreByAccountId[account.id] ?? false)) {
+                break;
+              }
+            }
+          } catch (e) {
+            errors.add('${account.host}: $e');
+          } finally {
+            lemmy.close();
+          }
+          return;
+        }
         final client = _createMastodonClient(account);
         try {
           var addedForAccount = 0;
@@ -1140,7 +1241,11 @@ class TimelineScreenState extends State<TimelineScreen>
     int gen,
   ) async {
     final candidates = items
-        .where((i) => i.status.inReplyToId != null || i.status.repliesCount > 0)
+        .where(
+          (i) =>
+              i.primaryAccount.kind == ServerKind.mastodon &&
+              (i.status.inReplyToId != null || i.status.repliesCount > 0),
+        )
         .toList();
     if (candidates.isEmpty) return;
 
@@ -1290,7 +1395,25 @@ class TimelineScreenState extends State<TimelineScreen>
   }
 
   Future<void> _toggleFavourite(Account account, Status status) async {
-    if (account.isReadOnly || account.kind != ServerKind.mastodon) return;
+    if (account.isReadOnly) return;
+    if (account.kind == ServerKind.lemmy) {
+      final postId = parseLemmyPostId(status.id);
+      if (postId == null) return;
+      final client = _createLemmyClient(account);
+      try {
+        final updated = await client.votePost(
+          postId,
+          status.favourited ? 0 : 1,
+        );
+        if (mounted) {
+          _updateStatusForAccount(account, updated);
+        }
+      } finally {
+        client.close();
+      }
+      return;
+    }
+    if (account.kind != ServerKind.mastodon) return;
     final client = _createMastodonClient(account);
     try {
       final updated = await client.toggleFavourite(status);
@@ -1316,7 +1439,22 @@ class TimelineScreenState extends State<TimelineScreen>
   }
 
   Future<void> _toggleBookmark(Account account, Status status) async {
-    if (account.isReadOnly || account.kind != ServerKind.mastodon) return;
+    if (account.isReadOnly) return;
+    if (account.kind == ServerKind.lemmy) {
+      final postId = parseLemmyPostId(status.id);
+      if (postId == null) return;
+      final client = _createLemmyClient(account);
+      try {
+        final updated = await client.savePost(postId, !status.bookmarked);
+        if (mounted) {
+          _updateStatusForAccount(account, updated);
+        }
+      } finally {
+        client.close();
+      }
+      return;
+    }
+    if (account.kind != ServerKind.mastodon) return;
     final client = _createMastodonClient(account);
     try {
       final updated = await client.toggleBookmark(status);
@@ -1450,14 +1588,14 @@ class TimelineScreenState extends State<TimelineScreen>
       return _EmptyWelcomeView(appState: widget.appState);
     }
 
-    final mastodonAccounts = _mastodonAccounts;
-    if (mastodonAccounts.isEmpty) {
+    final timelineAccounts = _timelineAccounts;
+    if (timelineAccounts.isEmpty) {
       return _buildAmicHome(widget.appState.activeAccount!);
     }
 
-    final hasWritableAccount = mastodonAccounts.any((a) => !a.isReadOnly);
-    final mainAccountId = mastodonAccounts.first.id;
-    final showRibbons = mastodonAccounts.length > 1;
+    final hasWritableAccount = timelineAccounts.any((a) => !a.isReadOnly);
+    final mainAccountId = timelineAccounts.first.id;
+    final showRibbons = timelineAccounts.length > 1;
     final selectedList = _timelineKind == TimelineKind.home
         ? _resolveSelectedList()
         : null;
@@ -1487,7 +1625,7 @@ class TimelineScreenState extends State<TimelineScreen>
     }
 
     Widget buildFeedCard(FeedThreadGroup group) {
-      final owner = group.primaryAccount ?? mastodonAccounts.first;
+      final owner = group.primaryAccount ?? timelineAccounts.first;
       return _VisibleGroupReporter(
         trackingKey: '${owner.id}_${group.rootId}',
         group: group,
@@ -1523,10 +1661,12 @@ class TimelineScreenState extends State<TimelineScreen>
               ),
             );
           },
-          onBoost: (status) {
-            _readTracker.markGroupRead(group);
-            _toggleBoost(owner, status);
-          },
+          onBoost: owner.kind == ServerKind.mastodon
+              ? (status) {
+                  _readTracker.markGroupRead(group);
+                  _toggleBoost(owner, status);
+                }
+              : null,
           onQuote: !owner.isReadOnly && owner.kind == ServerKind.mastodon
               ? (status) {
                   _readTracker.markGroupRead(group);
