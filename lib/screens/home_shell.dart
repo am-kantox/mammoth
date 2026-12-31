@@ -15,6 +15,7 @@ import 'add_account_screen.dart';
 import 'amic_hub_screen.dart';
 import 'compose_screen.dart';
 import 'notifications_screen.dart';
+import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'thread_screen.dart';
 import 'timeline_screen.dart';
@@ -253,6 +254,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   ),
                   onPressed: () => setState(() => _tabIndex = 1),
                 ),
+              IconButton(
+                key: const Key('appbar_search_button'),
+                tooltip: l10n.search,
+                icon: const Icon(Icons.search_rounded),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => SearchScreen(appState: widget.appState),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: l10n.openThreadByUrl,
                 icon: const Icon(Icons.link_rounded),

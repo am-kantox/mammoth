@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -17,6 +18,45 @@ import '../services/lemmy_client.dart';
 import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/post_body.dart';
+
+/// Represents an active `@mention` token at the cursor when at least 2
+/// nickname characters have been typed after `@`.
+class MentionQueryMatch {
+  const MentionQueryMatch({
+    required this.start,
+    required this.end,
+    required this.query,
+  });
+
+  /// Index of the `@` character in the text.
+  final int start;
+
+  /// End offset (typically the cursor position).
+  final int end;
+
+  /// Characters typed after `@` (guaranteed length >= 2).
+  final String query;
+}
+
+/// Extracts an active `@mention` token at [cursorOffset] if and only if:
+/// 1. The `@` is at the start of text or preceded by whitespace / `(` / `[`,
+/// 2. At least 2 valid handle characters follow `@` up to [cursorOffset],
+/// 3. There is no whitespace between `@` and [cursorOffset].
+///
+/// Returns `null` for `@` (0 chars) and `@m` (1 char); returns a match for
+/// `@mu` (2+ chars).
+MentionQueryMatch? extractMentionQueryAtCursor(String text, int cursorOffset) {
+  if (cursorOffset < 3 || cursorOffset > text.length) return null;
+  final before = text.substring(0, cursorOffset);
+  final match = RegExp(
+    r'(?:^|[\s(\[])@([A-Za-z0-9_.-]{2,}(?:@[A-Za-z0-9_.-]*)?)$',
+  ).firstMatch(before);
+  if (match == null) return null;
+  final query = match.group(1)!;
+  final atIndex = before.length - query.length - 1;
+  return MentionQueryMatch(start: atIndex, end: cursorOffset, query: query);
+}
 
 class _PendingPhoto {
   _PendingPhoto({
@@ -203,6 +243,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
   bool _sending = false;
   String? _error;
 
+  // `@mention` autocomplete state (activates strictly after 2+ chars after `@`).
+  Timer? _mentionDebounce;
+  int _mentionSearchGen = 0;
+  MentionQueryMatch? _activeMention;
+  bool _loadingMentions = false;
+  List<StatusAccount> _mentionSuggestions = const [];
+
   bool get _isEditing => widget.editStatus != null;
   bool get _isQuoting => widget.quoteStatus != null;
 
@@ -330,7 +377,113 @@ class _ComposeScreenState extends State<ComposeScreen> {
     _spoilerController.dispose();
     _lemmyTitleController.dispose();
     _lemmyUrlController.dispose();
+    _mentionDebounce?.cancel();
     super.dispose();
+  }
+
+  void _handleTextChanged() {
+    _userEditedText = true;
+    final account = _effectiveAccount;
+    if (account == null || account.kind != ServerKind.mastodon) {
+      if (_mentionSuggestions.isNotEmpty || _activeMention != null) {
+        _mentionDebounce?.cancel();
+        _activeMention = null;
+        _mentionSuggestions = const [];
+        _loadingMentions = false;
+      }
+      setState(() {});
+      return;
+    }
+
+    final selection = _textController.selection;
+    final cursor = selection.isValid && selection.isCollapsed
+        ? selection.baseOffset
+        : _textController.text.length;
+    final match = extractMentionQueryAtCursor(_textController.text, cursor);
+
+    if (match == null) {
+      _mentionDebounce?.cancel();
+      _mentionSearchGen++;
+      setState(() {
+        _activeMention = null;
+        _mentionSuggestions = const [];
+        _loadingMentions = false;
+      });
+      return;
+    }
+
+    final sameQuery = _activeMention?.query == match.query;
+    setState(() => _activeMention = match);
+    if (sameQuery && (_loadingMentions || _mentionSuggestions.isNotEmpty)) {
+      return;
+    }
+
+    _mentionDebounce?.cancel();
+    final gen = ++_mentionSearchGen;
+    _mentionDebounce = Timer(const Duration(milliseconds: 180), () async {
+      if (!mounted || gen != _mentionSearchGen) return;
+      setState(() => _loadingMentions = true);
+      final client = widget.clientFactory != null
+          ? widget.clientFactory!(account)
+          : widget.appState.createMastodonClientFor(account);
+      try {
+        final res = await client.search(
+          match.query,
+          type: 'accounts',
+          resolve: false,
+          limit: 8,
+        );
+        if (!mounted || gen != _mentionSearchGen) return;
+        final lowerQ = match.query.toLowerCase();
+        final sorted = List<StatusAccount>.from(res.accounts)
+          ..sort((a, b) {
+            final aStarts =
+                a.username.toLowerCase().startsWith(lowerQ) ||
+                a.acct.toLowerCase().startsWith(lowerQ);
+            final bStarts =
+                b.username.toLowerCase().startsWith(lowerQ) ||
+                b.acct.toLowerCase().startsWith(lowerQ);
+            if (aStarts != bStarts) return aStarts ? -1 : 1;
+            return a.acct.toLowerCase().compareTo(b.acct.toLowerCase());
+          });
+        setState(() {
+          _mentionSuggestions = sorted;
+          _loadingMentions = false;
+        });
+      } catch (_) {
+        if (mounted && gen == _mentionSearchGen) {
+          setState(() {
+            _mentionSuggestions = const [];
+            _loadingMentions = false;
+          });
+        }
+      } finally {
+        client.close();
+      }
+    });
+  }
+
+  void _insertMentionSuggestion(StatusAccount acct) {
+    final match = _activeMention;
+    if (match == null) return;
+    _mentionDebounce?.cancel();
+    _mentionSearchGen++;
+
+    final text = _textController.text;
+    final start = match.start.clamp(0, text.length);
+    final end = match.end.clamp(start, text.length);
+    final inserted = '${acct.handle} ';
+    final updated = text.replaceRange(start, end, inserted);
+
+    _textController.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: start + inserted.length),
+    );
+    setState(() {
+      _activeMention = null;
+      _mentionSuggestions = const [];
+      _loadingMentions = false;
+    });
   }
 
   void _attachPhotoBytes({required String filename, required Uint8List bytes}) {
@@ -743,12 +896,63 @@ class _ComposeScreenState extends State<ComposeScreen> {
             autofocus: widget.replyTo != null || _isQuoting,
             maxLines: 8,
             minLines: 5,
-            onChanged: (_) {
-              _userEditedText = true;
-              setState(() {});
-            },
+            onChanged: (_) => _handleTextChanged(),
             decoration: const InputDecoration(hintText: 'Write your post…'),
           ),
+          if (_activeMention != null &&
+              (_loadingMentions || _mentionSuggestions.isNotEmpty))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Material(
+                key: const Key('compose_mention_suggestions'),
+                color: MammothPalette.of(context).surfaceElevated,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(color: MammothPalette.of(context).border),
+                ),
+                child: _loadingMentions && _mentionSuggestions.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: LinearProgressIndicator(minHeight: 2),
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final acct in _mentionSuggestions)
+                            ListTile(
+                              key: Key('mention_suggestion_${acct.id}'),
+                              dense: true,
+                              leading: AccountAvatar(
+                                name: acct.effectiveName,
+                                imageUrl: acct.avatarUrl,
+                                radius: 15,
+                              ),
+                              title: Text(
+                                acct.effectiveName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                acct.handle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: MammothPalette.of(context)
+                                      .textSecondary,
+                                ),
+                              ),
+                              onTap: () => _insertMentionSuggestion(acct),
+                            ),
+                        ],
+                      ),
+              ),
+            ),
           if (widget.quoteStatus != null) ...[
             const SizedBox(height: 10),
             _QuotedStatusPreview(status: widget.quoteStatus!),

@@ -10,6 +10,7 @@ import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/post_body.dart';
 import 'profile_screen.dart';
+import 'search_screen.dart';
 import 'thread_screen.dart';
 import 'tools/announcements_screen.dart';
 import 'tools/conversations_screen.dart';
@@ -50,17 +51,11 @@ class ToolsScreen extends StatefulWidget {
 class _ToolsScreenState extends State<ToolsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  final TextEditingController _searchController = TextEditingController();
 
   List<_BookmarkEntry> _bookmarks = const [];
   bool _loadingBookmarks = false;
   String? _bookmarksError;
   String _accountsSignature = '';
-
-  String _searchScope = 'all';
-  MastodonSearchResult? _searchResult;
-  bool _searching = false;
-  String? _searchError;
 
   @override
   void initState() {
@@ -74,7 +69,6 @@ class _ToolsScreenState extends State<ToolsScreen>
   void dispose() {
     widget.appState.removeListener(_onAccountsChanged);
     _tabController.dispose();
-    _searchController.dispose();
     super.dispose();
   }
 
@@ -85,17 +79,6 @@ class _ToolsScreenState extends State<ToolsScreen>
   MastodonClient _clientFor(Account account) {
     if (widget.clientFactory != null) return widget.clientFactory!(account);
     return widget.appState.createMastodonClientFor(account);
-  }
-
-  Account? get _searchAccount {
-    final active = widget.appState.activeAccount;
-    if (active != null && active.kind == ServerKind.mastodon) {
-      return active;
-    }
-    final all = widget.appState.accounts
-        .where((a) => a.kind == ServerKind.mastodon)
-        .toList(growable: false);
-    return all.isNotEmpty ? all.first : null;
   }
 
   void _onAccountsChanged() {
@@ -178,42 +161,6 @@ class _ToolsScreenState extends State<ToolsScreen>
       }
     } finally {
       client.close();
-    }
-  }
-
-  Future<void> _runSearch([String? overrideQuery]) async {
-    final query = (overrideQuery ?? _searchController.text).trim();
-    if (query.isEmpty) return;
-    if (overrideQuery != null) {
-      _searchController.text = query;
-    }
-
-    setState(() {
-      _searching = true;
-      _searchError = null;
-    });
-
-    final account = _searchAccount;
-    final client = account != null
-        ? _clientFor(account)
-        : widget.appState.createMastodonClient();
-    try {
-      final result = await client.search(
-        query,
-        type: _searchScope == 'all' ? null : _searchScope,
-      );
-      if (mounted) {
-        setState(() => _searchResult = result);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _searchError = e.toString());
-      }
-    } finally {
-      client.close();
-      if (mounted) {
-        setState(() => _searching = false);
-      }
     }
   }
 
@@ -639,245 +586,10 @@ class _ToolsScreenState extends State<ToolsScreen>
   }
 
   Widget _buildSearchTab() {
-    final l10n = AppLocalizations.of(context);
-    final palette = MammothPalette.of(context);
-    final result = _searchResult;
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('tools_search_input'),
-                  controller: _searchController,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: l10n.searchHint,
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    isDense: true,
-                  ),
-                  onSubmitted: (_) => _runSearch(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                key: const Key('tools_search_submit'),
-                onPressed: _searching ? null : () => _runSearch(),
-                child: Text(l10n.go),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(value: 'all', label: Text(l10n.all)),
-                    ButtonSegment(value: 'statuses', label: Text(l10n.posts)),
-                    ButtonSegment(value: 'accounts', label: Text(l10n.users)),
-                    ButtonSegment(value: 'hashtags', label: Text(l10n.tags)),
-                  ],
-                  selected: {_searchScope},
-                  onSelectionChanged: (set) {
-                    setState(() => _searchScope = set.first);
-                    if (_searchController.text.trim().isNotEmpty) {
-                      _runSearch();
-                    }
-                  },
-                ),
-              ),
-              if (widget.onOpenByUrl != null) ...[
-                const SizedBox(width: 6),
-                IconButton(
-                  tooltip: l10n.openThreadByUrl,
-                  icon: const Icon(Icons.link_rounded, size: 20),
-                  onPressed: widget.onOpenByUrl,
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (_searching) const LinearProgressIndicator(minHeight: 2),
-        if (_searchError != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(
-              _searchError!,
-              style: const TextStyle(color: Colors.redAccent, fontSize: 12.5),
-            ),
-          ),
-        Expanded(
-          child: result == null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      l10n.searchEmptyPrompt,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: palette.textSecondary),
-                    ),
-                  ),
-                )
-              : result.isEmpty
-              ? Center(
-                  child: Text(
-                    l10n.noResultsFound,
-                    style: TextStyle(color: palette.textSecondary),
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  children: [
-                    if (result.hashtags.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                        child: Text(
-                          l10n.hashtags,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            for (final tag in result.hashtags)
-                              ActionChip(
-                                label: Text('#$tag'),
-                                visualDensity: VisualDensity.compact,
-                                onPressed: () => _runSearch('#$tag'),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (result.accounts.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-                        child: Text(
-                          l10n.accounts,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                      for (final acct in result.accounts)
-                        ListTile(
-                          dense: true,
-                          leading: AccountAvatar(
-                            name: acct.effectiveName,
-                            imageUrl: acct.avatarUrl,
-                            radius: 16,
-                          ),
-                          title: Text(
-                            acct.effectiveName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            acct.handle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onTap: () => _openProfile(_searchAccount, acct),
-                        ),
-                    ],
-                    if (result.statuses.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-                        child: Text(
-                          l10n.posts,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                      for (final status in result.statuses) ...[
-                        InkWell(
-                          onTap: () => _openThread(_searchAccount, status),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () => _openProfile(
-                                        _searchAccount,
-                                        status.account,
-                                      ),
-                                      child: MouseRegion(
-                                        cursor: SystemMouseCursors.click,
-                                        child: AccountAvatar(
-                                          name: status.account.effectiveName,
-                                          imageUrl: status.account.avatarUrl,
-                                          radius: 14,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () => _openProfile(
-                                          _searchAccount,
-                                          status.account,
-                                        ),
-                                        child: MouseRegion(
-                                          cursor: SystemMouseCursors.click,
-                                          child: Text(
-                                            '${status.account.effectiveName} · ${formatRelativeTime(status.createdAt)}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: palette.textSecondary,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                PostBody(
-                                  status: status,
-                                  sanitizeLinks:
-                                      widget.appState.settings.sanitizeLinks,
-                                  onOpenUrl: _openUrl,
-                                  fontSize: 13.5,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const Divider(height: 1),
-                      ],
-                    ],
-                  ],
-                ),
-        ),
-      ],
+    return VisualSearchView(
+      appState: widget.appState,
+      clientFactory: widget.clientFactory,
+      onOpenByUrl: widget.onOpenByUrl,
     );
   }
 }
