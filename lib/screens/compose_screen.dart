@@ -794,6 +794,11 @@ class _ComposeScreenState extends State<ComposeScreen> {
           await widget.appState.setLastPostVisibility(_visibility);
           final switchedAccount =
               widget.account != null && account.id != widget.account!.id;
+          // When the user switched the posting account, the reply/quote target
+          // status ID belongs to the *original* account's server. Resolve it
+          // by URI on the new server; if that fails we still send, but the
+          // user is told, because the server may reject an unknown ID.
+          final unresolvedTargets = <String>[];
           var effectiveReplyToId = widget.replyTo?.id;
           if (switchedAccount && widget.replyTo != null) {
             final replyUri = widget.replyTo!.uri.isNotEmpty
@@ -804,8 +809,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 final resolved = await client.resolveStatusUrl(replyUri);
                 if (resolved != null) {
                   effectiveReplyToId = resolved.id;
+                } else {
+                  unresolvedTargets.add('reply target');
                 }
-              } catch (_) {}
+              } catch (_) {
+                unresolvedTargets.add('reply target');
+              }
             }
           }
           final quoted = widget.quoteStatus;
@@ -817,8 +826,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
                 final resolved = await client.resolveStatusUrl(quoteUri);
                 if (resolved != null) {
                   effectiveQuoteId = resolved.id;
+                } else {
+                  unresolvedTargets.add('quoted post');
                 }
-              } catch (_) {}
+              } catch (_) {
+                unresolvedTargets.add('quoted post');
+              }
             }
           }
           if (quoted != null &&
@@ -837,6 +850,16 @@ class _ComposeScreenState extends State<ComposeScreen> {
             mediaIds: mediaIds,
             scheduledAt: _scheduledAt,
           );
+          if (unresolvedTargets.isNotEmpty && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Sent, but the ${unresolvedTargets.join(' and ')} could not '
+                  'be resolved on ${account.host}.',
+                ),
+              ),
+            );
+          }
         } finally {
           client.close();
         }
@@ -861,6 +884,17 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final sanitized = sanitize ? LinkSanitizer.sanitizeText(raw) : raw;
     final linksWillBeCleaned = sanitize && sanitized != raw;
 
+    // Disable Publish when there is nothing to send, instead of silently
+    // doing nothing on tap. A Lemmy top-level post can be title-only.
+    final hasContent =
+        raw.trim().isNotEmpty ||
+        _photos.isNotEmpty ||
+        _existingMedia.isNotEmpty ||
+        (isLemmy &&
+            widget.replyTo == null &&
+            _lemmyTitleController.text.trim().isNotEmpty);
+    final canPublish = !_sending && hasContent;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -877,7 +911,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
             padding: const EdgeInsets.only(right: 8),
             child: FilledButton(
               key: const Key('compose_submit_button'),
-              onPressed: _sending ? null : _publish,
+              onPressed: canPublish ? _publish : null,
               child: _sending
                   ? const SizedBox(
                       width: 16,

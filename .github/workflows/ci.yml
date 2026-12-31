@@ -44,6 +44,21 @@ jobs:
       - name: Run unit & widget tests
         run: flutter test --coverage --reporter expanded
 
+      - name: Enforce coverage floor
+        # Guards against new untested branching in the large screens
+        # (timeline_screen.dart, profile_screen.dart, compose_screen.dart).
+        # The suite currently covers ~73% of lines; 68% leaves headroom for
+        # legitimate churn while still catching a real regression. Raise this
+        # number as coverage improves; never lower it.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lcov
+          COVERAGE=$(lcov --summary coverage/lcov.info 2>/dev/null \
+            | grep -oP 'lines\.*: \K[0-9.]+')
+          echo "Line coverage: ${COVERAGE}%"
+          awk -v c="$COVERAGE" 'BEGIN { exit (c < 68.0) ? 1 : 0 }' \
+            || { echo "::error::Line coverage ${COVERAGE}% is below the 68% floor"; exit 1; }
+
       - name: Upload coverage report
         uses: actions/upload-artifact@v7
         with:

@@ -8,6 +8,7 @@ import '../../models/account.dart';
 import '../../models/server_tools.dart';
 import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
+import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
 
 class _AnnouncementEntry {
@@ -32,14 +33,17 @@ class AnnouncementsScreen extends StatefulWidget {
   State<AnnouncementsScreen> createState() => _AnnouncementsScreenState();
 }
 
-class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
+class _AnnouncementsScreenState extends State<AnnouncementsScreen>
+    with AsyncScreenState<AnnouncementsScreen> {
   List<_AnnouncementEntry> _items = const [];
-  bool _loading = true;
-  String? _error;
 
   List<Account> get _mastodonAccounts => widget.appState.accounts
       .where((a) => a.kind == ServerKind.mastodon)
       .toList(growable: false);
+
+  @override
+  List<String> get trackedAccountIds =>
+      _mastodonAccounts.map((a) => a.id).toList(growable: false);
 
   @override
   void initState() {
@@ -57,13 +61,13 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     if (accounts.isEmpty) {
       setState(() {
         _items = const [];
-        _loading = false;
+        loading = false;
       });
       return;
     }
     setState(() {
-      _loading = true;
-      _error = null;
+      loading = true;
+      error = null;
     });
 
     final collected = <_AnnouncementEntry>[];
@@ -94,11 +98,14 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     if (mounted) {
       setState(() {
         _items = collected;
-        _error = errors.isNotEmpty ? errors.join('\n') : null;
-        _loading = false;
+        error = AsyncScreenState.joinErrors(errors);
+        loading = false;
       });
     }
   }
+
+  @override
+  Future<void> loadData() => _load();
 
   Future<void> _dismiss(_AnnouncementEntry entry) async {
     if (entry.account.isReadOnly) return;
@@ -140,25 +147,32 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
       appBar: AppBar(title: Text(l10n.toolAnnouncements)),
       body: Column(
         children: [
-          if (_loading) const LinearProgressIndicator(minHeight: 2),
-          if (_error != null)
+          if (loading) const LinearProgressIndicator(minHeight: 2),
+          if (error != null)
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(
-                _error!,
-                style: const TextStyle(color: Colors.redAccent),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      error!,
+                      style: const TextStyle(color: Colors.redAccent),
+                    ),
+                  ),
+                  TextButton(onPressed: _load, child: Text(l10n.retry)),
+                ],
               ),
             ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _load,
-              child: _items.isEmpty && !_loading
+              child: _items.isEmpty && !loading
                   ? ListView(
                       children: [
                         const SizedBox(height: 80),
                         Center(
                           child: Text(
-                            'No active server announcements.',
+                            l10n.noAnnouncementsYet,
                             style: TextStyle(color: palette.textSecondary),
                           ),
                         ),

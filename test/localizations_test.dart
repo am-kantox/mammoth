@@ -8,6 +8,31 @@ import 'package:mammoth/state/app_state.dart';
 import 'package:mammoth/theme/mammoth_theme.dart';
 
 void main() {
+  test('every supported locale carries exactly the same translation keys as English', () {
+    final englishKeys = AppLocalizations.keysFor('en');
+    expect(englishKeys, isNotEmpty);
+
+    for (final locale in kSupportedLocales) {
+      final code = locale.languageCode;
+      final keys = AppLocalizations.keysFor(code);
+      expect(keys, isNotEmpty, reason: 'locale $code has no strings');
+      // A missing key would silently fall back to English at render time, so
+      // catch it here instead.
+      expect(
+        englishKeys.difference(keys),
+        isEmpty,
+        reason: 'locale $code is missing keys: ${englishKeys.difference(keys)}',
+      );
+      expect(
+        keys.difference(englishKeys),
+        isEmpty,
+        reason:
+            'locale $code has keys absent from English: '
+            '${keys.difference(englishKeys)}',
+      );
+    }
+  });
+
   test('AppLocalizations provides translations for EN, RU, DE, ES, and CA', () {
     const expectedSettings = {
       'en': 'Settings',

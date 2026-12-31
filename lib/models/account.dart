@@ -178,6 +178,9 @@ class Account {
     bool? isReadOnly,
     bool? showInMainFeed,
     String? software,
+    bool clearAccessToken = false,
+    bool clearSessionCookie = false,
+    bool clearCsrfToken = false,
   }) {
     return Account(
       id: id,
@@ -188,9 +191,11 @@ class Account {
       displayName: displayName ?? this.displayName,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       actorId: actorId ?? this.actorId,
-      accessToken: accessToken ?? this.accessToken,
-      sessionCookie: sessionCookie ?? this.sessionCookie,
-      csrfToken: csrfToken ?? this.csrfToken,
+      accessToken: clearAccessToken ? null : (accessToken ?? this.accessToken),
+      sessionCookie: clearSessionCookie
+          ? null
+          : (sessionCookie ?? this.sessionCookie),
+      csrfToken: clearCsrfToken ? null : (csrfToken ?? this.csrfToken),
       clientId: clientId,
       clientSecret: clientSecret,
       isReadOnly: isReadOnly ?? this.isReadOnly,

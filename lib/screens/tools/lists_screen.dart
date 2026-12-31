@@ -8,6 +8,7 @@ import '../../models/server_tools.dart';
 import '../../models/status.dart';
 import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
+import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
 import '../../widgets/post_body.dart';
 import '../profile_screen.dart';
@@ -24,15 +25,21 @@ class ListsScreen extends StatefulWidget {
   State<ListsScreen> createState() => _ListsScreenState();
 }
 
-class _ListsScreenState extends State<ListsScreen> {
+class _ListsScreenState extends State<ListsScreen>
+    with AsyncScreenState<ListsScreen> {
   Account? _selectedAccount;
   List<UserList> _lists = const [];
-  bool _loading = true;
-  String? _error;
 
   List<Account> get _mastodonAccounts => widget.appState.accounts
       .where((a) => a.kind == ServerKind.mastodon && !a.isReadOnly)
       .toList(growable: false);
+
+  @override
+  List<String> get trackedAccountIds =>
+      _mastodonAccounts.map((a) => a.id).toList(growable: false);
+
+  @override
+  Future<void> loadData() => _loadLists();
 
   @override
   void initState() {
@@ -59,13 +66,13 @@ class _ListsScreenState extends State<ListsScreen> {
     if (account == null) {
       setState(() {
         _lists = const [];
-        _loading = false;
+        loading = false;
       });
       return;
     }
     setState(() {
-      _loading = true;
-      _error = null;
+      loading = true;
+      error = null;
     });
     final client = _clientFor(account);
     try {
@@ -73,14 +80,14 @@ class _ListsScreenState extends State<ListsScreen> {
       if (mounted) {
         setState(() {
           _lists = fetched;
-          _loading = false;
+          loading = false;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
-          _loading = false;
+          error = e.toString();
+          loading = false;
         });
       }
     } finally {
@@ -239,19 +246,29 @@ class _ListsScreenState extends State<ListsScreen> {
                       ),
                     ),
                   ),
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
-                if (_error != null)
+                if (loading) const LinearProgressIndicator(minHeight: 2),
+                if (error != null)
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(color: Colors.redAccent),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            error!,
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _loadLists,
+                          child: Text(l10n.retry),
+                        ),
+                      ],
                     ),
                   ),
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: _loadLists,
-                    child: _lists.isEmpty && !_loading
+                    child: _lists.isEmpty && !loading
                         ? ListView(
                             children: [
                               const SizedBox(height: 80),

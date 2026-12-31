@@ -370,6 +370,7 @@ class Status {
   Status copyWith({
     String? contentHtml,
     DateTime? editedAt,
+    bool clearEditedAt = false,
     String? spoilerText,
     List<MediaAttachment>? mediaAttachments,
     int? repliesCount,
@@ -388,7 +389,7 @@ class Status {
       account: account,
       contentHtml: contentHtml ?? this.contentHtml,
       createdAt: createdAt,
-      editedAt: editedAt ?? this.editedAt,
+      editedAt: clearEditedAt ? null : (editedAt ?? this.editedAt),
       spoilerText: spoilerText ?? this.spoilerText,
       inReplyToId: inReplyToId,
       inReplyToAccountId: inReplyToAccountId,

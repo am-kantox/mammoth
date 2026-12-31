@@ -23,6 +23,10 @@ migrate_working_dir/
 .vscode/
 .zed/
 
+# Agent tooling state
+.ragex/
+.yoke/
+
 # Flutter / Dart / Pub
 **/doc/api/
 **/ios/Flutter/.last_build_id

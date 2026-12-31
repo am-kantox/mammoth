@@ -119,66 +119,76 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setSanitizeLinks(bool value) async {
-    _settings = _settings.copyWith(sanitizeLinks: value);
+  /// Applies [mutate] to the settings, notifies listeners, and persists.
+  ///
+  /// Skips the notify + disk write entirely when [mutate] returns an equal
+  /// settings object, so toggling a switch off and on again does not rebuild
+  /// the whole widget tree twice or write the settings blob twice.
+  Future<void> _updateSettings(
+    SpartanSettings Function(SpartanSettings current) mutate,
+  ) async {
+    final next = mutate(_settings);
+    if (identical(next, _settings)) return;
+    _settings = next;
     notifyListeners();
     await _storage.saveSettings(_settings);
   }
 
-  Future<void> setStripExif(bool value) async {
-    _settings = _settings.copyWith(stripExif: value);
-    notifyListeners();
-    await _storage.saveSettings(_settings);
+  Future<void> setSanitizeLinks(bool value) => _updateSettings(
+    (s) => s.sanitizeLinks == value ? s : s.copyWith(sanitizeLinks: value),
+  );
+
+  Future<void> setStripExif(bool value) => _updateSettings(
+    (s) => s.stripExif == value ? s : s.copyWith(stripExif: value),
+  );
+
+  Future<void> setThemeMode(AppThemeMode value) => _updateSettings(
+    (s) => s.themeMode == value ? s : s.copyWith(themeMode: value),
+  );
+
+  Future<void> setAccentColor(int argb) => _updateSettings(
+    (s) => s.accentColorValue == argb ? s : s.copyWith(accentColorValue: argb),
+  );
+
+  Future<void> setThreadLineStyle(ThreadLineStyle value) => _updateSettings(
+    (s) => s.threadLineStyle == value ? s : s.copyWith(threadLineStyle: value),
+  );
+
+  Future<void> setTranslationMode(TranslationMode value) => _updateSettings(
+    (s) => s.translationMode == value ? s : s.copyWith(translationMode: value),
+  );
+
+  Future<void> setTranslationTargetLanguage(String code) => _updateSettings(
+    (s) => s.translationTargetLanguage == code
+        ? s
+        : s.copyWith(translationTargetLanguage: code),
+  );
+
+  Future<void> setLocalTranslationEndpoint(String url) {
+    final trimmed = url.trim();
+    return _updateSettings(
+      (s) => s.localTranslationEndpoint == trimmed
+          ? s
+          : s.copyWith(localTranslationEndpoint: trimmed),
+    );
   }
 
-  Future<void> setThemeMode(AppThemeMode value) async {
-    _settings = _settings.copyWith(themeMode: value);
-    notifyListeners();
-    await _storage.saveSettings(_settings);
+  Future<void> setInterfaceLanguage(String code) {
+    final trimmed = code.trim();
+    return _updateSettings(
+      (s) => s.interfaceLanguage == trimmed
+          ? s
+          : s.copyWith(interfaceLanguage: trimmed),
+    );
   }
 
-  Future<void> setAccentColor(int argb) async {
-    _settings = _settings.copyWith(accentColorValue: argb);
-    notifyListeners();
-    await _storage.saveSettings(_settings);
-  }
-
-  Future<void> setThreadLineStyle(ThreadLineStyle value) async {
-    _settings = _settings.copyWith(threadLineStyle: value);
-    notifyListeners();
-    await _storage.saveSettings(_settings);
-  }
-
-  Future<void> setTranslationMode(TranslationMode value) async {
-    _settings = _settings.copyWith(translationMode: value);
-    notifyListeners();
-    await _storage.saveSettings(_settings);
-  }
-
-  Future<void> setTranslationTargetLanguage(String code) async {
-    _settings = _settings.copyWith(translationTargetLanguage: code);
-    notifyListeners();
-    await _storage.saveSettings(_settings);
-  }
-
-  Future<void> setLocalTranslationEndpoint(String url) async {
-    _settings = _settings.copyWith(localTranslationEndpoint: url.trim());
-    notifyListeners();
-    await _storage.saveSettings(_settings);
-  }
-
-  Future<void> setInterfaceLanguage(String code) async {
-    _settings = _settings.copyWith(interfaceLanguage: code.trim());
-    notifyListeners();
-    await _storage.saveSettings(_settings);
-  }
-
-  Future<void> setLastPostVisibility(String visibility) async {
+  Future<void> setLastPostVisibility(String visibility) {
     final normalized = normalizePostVisibility(visibility);
-    if (_settings.lastPostVisibility == normalized) return;
-    _settings = _settings.copyWith(lastPostVisibility: normalized);
-    notifyListeners();
-    await _storage.saveSettings(_settings);
+    return _updateSettings(
+      (s) => s.lastPostVisibility == normalized
+          ? s
+          : s.copyWith(lastPostVisibility: normalized),
+    );
   }
 
   static const MethodChannel _nativeChannel = MethodChannel(
@@ -188,9 +198,7 @@ class AppState extends ChangeNotifier {
   Future<void> setNotificationPollMinutes(int minutes) async {
     final clamped = minutes < 0 ? 0 : minutes;
     if (_settings.notificationPollMinutes == clamped) return;
-    _settings = _settings.copyWith(notificationPollMinutes: clamped);
-    notifyListeners();
-    await _storage.saveSettings(_settings);
+    await _updateSettings((s) => s.copyWith(notificationPollMinutes: clamped));
     try {
       await _nativeChannel.invokeMethod<void>('rescheduleNotificationPoll');
     } catch (_) {
@@ -198,26 +206,24 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> setShowRepliesInFeed(bool value) async {
-    if (_settings.showRepliesInFeed == value) return;
-    _settings = _settings.copyWith(showRepliesInFeed: value);
-    notifyListeners();
-    await _storage.saveSettings(_settings);
-  }
+  Future<void> setShowRepliesInFeed(bool value) => _updateSettings(
+    (s) =>
+        s.showRepliesInFeed == value ? s : s.copyWith(showRepliesInFeed: value),
+  );
 
-  Future<void> setDefaultFeedList(String listKey, String listTitle) async {
+  Future<void> setDefaultFeedList(String listKey, String listTitle) {
     final cleanKey = listKey.trim();
     final cleanTitle = cleanKey.isEmpty ? '' : listTitle.trim();
-    if (_settings.defaultFeedListKey == cleanKey &&
-        _settings.defaultFeedListTitle == cleanTitle) {
-      return;
-    }
-    _settings = _settings.copyWith(
-      defaultFeedListKey: cleanKey,
-      defaultFeedListTitle: cleanTitle,
+    return _updateSettings(
+      (s) =>
+          s.defaultFeedListKey == cleanKey &&
+              s.defaultFeedListTitle == cleanTitle
+          ? s
+          : s.copyWith(
+              defaultFeedListKey: cleanKey,
+              defaultFeedListTitle: cleanTitle,
+            ),
     );
-    notifyListeners();
-    await _storage.saveSettings(_settings);
   }
 
   String maybeSanitizeUrl(String url) =>

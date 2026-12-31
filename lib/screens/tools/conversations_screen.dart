@@ -9,6 +9,7 @@ import '../../models/account.dart';
 import '../../models/server_tools.dart';
 import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
+import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
 import '../../widgets/post_body.dart';
 import '../compose_screen.dart';
@@ -30,15 +31,21 @@ class ConversationsScreen extends StatefulWidget {
   State<ConversationsScreen> createState() => _ConversationsScreenState();
 }
 
-class _ConversationsScreenState extends State<ConversationsScreen> {
+class _ConversationsScreenState extends State<ConversationsScreen>
+    with AsyncScreenState<ConversationsScreen> {
   Account? _selectedAccount;
   List<DirectConversation> _conversations = const [];
-  bool _loading = true;
-  String? _error;
 
   List<Account> get _mastodonAccounts => widget.appState.accounts
       .where((a) => a.kind == ServerKind.mastodon && !a.isReadOnly)
       .toList(growable: false);
+
+  @override
+  List<String> get trackedAccountIds =>
+      _mastodonAccounts.map((a) => a.id).toList(growable: false);
+
+  @override
+  Future<void> loadData() => _load();
 
   @override
   void initState() {
@@ -65,13 +72,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     if (account == null) {
       setState(() {
         _conversations = const [];
-        _loading = false;
+        loading = false;
       });
       return;
     }
     setState(() {
-      _loading = true;
-      _error = null;
+      loading = true;
+      error = null;
     });
     final client = _clientFor(account);
     try {
@@ -79,14 +86,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       if (mounted) {
         setState(() {
           _conversations = list;
-          _loading = false;
+          loading = false;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
-          _loading = false;
+          error = e.toString();
+          loading = false;
         });
       }
     } finally {
@@ -129,6 +136,26 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   Future<void> _deleteConversation(DirectConversation conv) async {
     final account = _selectedAccount;
     if (account == null) return;
+    final l10n = AppLocalizations.of(context);
+    // Deleting a DM thread is irreversible — confirm first.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.delete),
+        content: const Text('Delete this conversation? This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     final client = _clientFor(account);
     try {
       await client.deleteConversation(conv.id);
@@ -138,6 +165,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               .where((c) => c.id != conv.id)
               .toList(growable: false);
         });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not delete: $e')));
       }
     } finally {
       client.close();
@@ -252,25 +284,32 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       ),
                     ),
                   ),
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
-                if (_error != null)
+                if (loading) const LinearProgressIndicator(minHeight: 2),
+                if (error != null)
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(color: Colors.redAccent),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            error!,
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                        ),
+                        TextButton(onPressed: _load, child: Text(l10n.retry)),
+                      ],
                     ),
                   ),
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: _load,
-                    child: _conversations.isEmpty && !_loading
+                    child: _conversations.isEmpty && !loading
                         ? ListView(
                             children: [
                               const SizedBox(height: 80),
                               Center(
                                 child: Text(
-                                  'No direct conversations yet.',
+                                  l10n.noConversationsYet,
                                   style: TextStyle(
                                     color: palette.textSecondary,
                                   ),
@@ -488,6 +527,25 @@ class _E2eeKeysDialogState extends State<_E2eeKeysDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.appState.e2eeKeyStore.loadFailed) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Colors.redAccent.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: const Text(
+                    'Your stored E2EE keys could not be read and were reset. '
+                    'Publish this new key and share your Safety Number again, '
+                    'or restore a backup you exported earlier.',
+                    style: TextStyle(fontSize: 12.5, color: Colors.redAccent),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               Text(
                 'Key ID: ${_identity.publicKey.keyId}',
                 style: TextStyle(

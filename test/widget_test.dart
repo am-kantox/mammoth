@@ -142,6 +142,66 @@ void main() {
     expect(appState.activeAccount?.id, a2.id);
   });
 
+  test(
+    'AppState settings setters are no-ops when the value is unchanged',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      var notifications = 0;
+      appState.addListener(() => notifications++);
+
+      // Writing the value it already holds must not notify or hit disk.
+      await appState.setSanitizeLinks(appState.settings.sanitizeLinks);
+      await appState.setStripExif(appState.settings.stripExif);
+      await appState.setThemeMode(appState.settings.themeMode);
+      await appState.setAccentColor(appState.settings.accentColorValue);
+      await appState.setThreadLineStyle(appState.settings.threadLineStyle);
+      await appState.setTranslationMode(appState.settings.translationMode);
+      await appState.setInterfaceLanguage(appState.settings.interfaceLanguage);
+      await appState.setShowRepliesInFeed(appState.settings.showRepliesInFeed);
+      expect(notifications, 0);
+
+      // A real change notifies exactly once.
+      await appState.setSanitizeLinks(!appState.settings.sanitizeLinks);
+      expect(notifications, 1);
+
+      // Setting it back notifies again.
+      await appState.setSanitizeLinks(!appState.settings.sanitizeLinks);
+      expect(notifications, 2);
+    },
+  );
+
+  test('Account.copyWith can clear nullable credential fields', () {
+    const account = Account(
+      id: 'mastodon:alice@mastodon.social',
+      kind: ServerKind.mastodon,
+      instanceUrl: 'https://mastodon.social',
+      username: 'alice',
+      acct: 'alice@mastodon.social',
+      displayName: 'Alice',
+      accessToken: 'tok',
+      sessionCookie: 'amic_session=abc',
+      csrfToken: 'csrf',
+    );
+
+    // Passing null keeps the existing value (the standard copyWith contract).
+    expect(account.copyWith(displayName: 'Alicia').accessToken, 'tok');
+
+    // Explicit clear flags are the only way to null them out.
+    final cleared = account.copyWith(
+      clearAccessToken: true,
+      clearSessionCookie: true,
+      clearCsrfToken: true,
+    );
+    expect(cleared.accessToken, isNull);
+    expect(cleared.sessionCookie, isNull);
+    expect(cleared.csrfToken, isNull);
+    // Non-cleared fields are untouched.
+    expect(cleared.displayName, 'Alice');
+  });
+
   testWidgets('ComposeScreen pastes image from clipboard and strips EXIF', (
     tester,
   ) async {

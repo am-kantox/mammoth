@@ -8,6 +8,7 @@ import '../../models/server_tools.dart';
 import '../../models/status.dart';
 import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
+import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
 import '../../widgets/post_body.dart';
 import '../profile_screen.dart';
@@ -26,18 +27,23 @@ class TrendingScreen extends StatefulWidget {
 }
 
 class _TrendingScreenState extends State<TrendingScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AsyncScreenState<TrendingScreen> {
   late final TabController _tabController;
   Account? _selectedAccount;
   List<TrendingTag> _tags = const [];
   List<Status> _statuses = const [];
   List<TrendingLink> _links = const [];
-  bool _loading = true;
-  String? _error;
 
   List<Account> get _mastodonAccounts => widget.appState.accounts
       .where((a) => a.kind == ServerKind.mastodon)
       .toList(growable: false);
+
+  @override
+  List<String> get trackedAccountIds =>
+      _mastodonAccounts.map((a) => a.id).toList(growable: false);
+
+  @override
+  Future<void> loadData() => _loadAll();
 
   @override
   void initState() {
@@ -70,8 +76,8 @@ class _TrendingScreenState extends State<TrendingScreen>
 
   Future<void> _loadAll() async {
     setState(() {
-      _loading = true;
-      _error = null;
+      loading = true;
+      error = null;
     });
     final client = _client();
     try {
@@ -87,14 +93,14 @@ class _TrendingScreenState extends State<TrendingScreen>
               .where((s) => !s.isHiddenByFilter)
               .toList(growable: false);
           _links = results[2] as List<TrendingLink>;
-          _loading = false;
+          loading = false;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
-          _loading = false;
+          error = e.toString();
+          loading = false;
         });
       }
     } finally {
@@ -161,13 +167,20 @@ class _TrendingScreenState extends State<TrendingScreen>
                 ),
               ),
             ),
-          if (_loading) const LinearProgressIndicator(minHeight: 2),
-          if (_error != null)
+          if (loading) const LinearProgressIndicator(minHeight: 2),
+          if (error != null)
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(
-                _error!,
-                style: const TextStyle(color: Colors.redAccent),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      error!,
+                      style: const TextStyle(color: Colors.redAccent),
+                    ),
+                  ),
+                  TextButton(onPressed: _loadAll, child: Text(l10n.retry)),
+                ],
               ),
             ),
           Expanded(
@@ -188,13 +201,13 @@ class _TrendingScreenState extends State<TrendingScreen>
   Widget _buildTagsTab(MammothPalette palette) {
     return RefreshIndicator(
       onRefresh: _loadAll,
-      child: _tags.isEmpty && !_loading
+      child: _tags.isEmpty && !loading
           ? ListView(
               children: [
                 const SizedBox(height: 80),
                 Center(
                   child: Text(
-                    'No trending hashtags.',
+                    AppLocalizations.of(context).noTrendingTagsYet,
                     style: TextStyle(color: palette.textSecondary),
                   ),
                 ),
@@ -245,13 +258,13 @@ class _TrendingScreenState extends State<TrendingScreen>
   Widget _buildStatusesTab(MammothPalette palette) {
     return RefreshIndicator(
       onRefresh: _loadAll,
-      child: _statuses.isEmpty && !_loading
+      child: _statuses.isEmpty && !loading
           ? ListView(
               children: [
                 const SizedBox(height: 80),
                 Center(
                   child: Text(
-                    'No trending posts.',
+                    AppLocalizations.of(context).noTrendingPostsYet,
                     style: TextStyle(color: palette.textSecondary),
                   ),
                 ),
@@ -316,13 +329,13 @@ class _TrendingScreenState extends State<TrendingScreen>
   Widget _buildLinksTab(MammothPalette palette) {
     return RefreshIndicator(
       onRefresh: _loadAll,
-      child: _links.isEmpty && !_loading
+      child: _links.isEmpty && !loading
           ? ListView(
               children: [
                 const SizedBox(height: 80),
                 Center(
                   child: Text(
-                    'No trending links.',
+                    AppLocalizations.of(context).noTrendingLinksYet,
                     style: TextStyle(color: palette.textSecondary),
                   ),
                 ),

@@ -1,19 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mammoth/models/account.dart';
 import 'package:mammoth/models/feed_thread_group.dart';
 import 'package:mammoth/models/status.dart';
 import 'package:mammoth/state/feed_read_tracker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _acct = Account(
-  id: 'mastodon:alice@mastodon.social',
-  kind: ServerKind.mastodon,
-  instanceUrl: 'https://mastodon.social',
-  username: 'alice',
-  acct: 'alice@mastodon.social',
-  displayName: 'Alice',
-  accessToken: 'tok',
-);
+import 'helpers/fixtures.dart';
 
 const _author = StatusAccount(
   id: 'u1',
@@ -32,7 +23,7 @@ FeedThreadGroup _singleGroup(String id, DateTime createdAt) {
     createdAt: createdAt,
   );
   final items = mergeUnifiedFeedItems([
-    AccountStatusRef(account: _acct, status: status),
+    AccountStatusRef(account: kTestMastodonAccount, status: status),
   ]);
   return buildUnifiedFeedThreadGroups(
     items: items,
