@@ -362,11 +362,22 @@ class _ComposeScreenState extends State<ComposeScreen> {
   Future<void> _publish() async {
     final account = _effectiveAccount;
     final rawText = _textController.text.trim();
-    if (rawText.isEmpty) return;
+    final hasMedia = _photos.isNotEmpty || _existingMedia.isNotEmpty;
+    if (rawText.isEmpty && !hasMedia) return;
 
     if (account == null || account.isReadOnly) {
       setState(
         () => _error = 'Sign in to a Mastodon or Amic account to publish.',
+      );
+      return;
+    }
+
+    if (account.isPixelfed &&
+        widget.replyTo == null &&
+        !_isEditing &&
+        !hasMedia) {
+      setState(
+        () => _error = 'Pixelfed posts require at least one photo attachment.',
       );
       return;
     }
@@ -746,6 +757,35 @@ class _ComposeScreenState extends State<ComposeScreen> {
                     onSelected: _selectVisibility,
                   ),
               ],
+            ),
+          if (account != null &&
+              account.isPixelfed &&
+              widget.replyTo == null &&
+              !_isEditing &&
+              _photos.isEmpty &&
+              _existingMedia.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                key: const Key('compose_pixelfed_photo_hint'),
+                children: [
+                  Icon(
+                    Icons.photo_camera_outlined,
+                    size: 15,
+                    color: MammothPalette.of(context).textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Pixelfed posts require at least one photo attachment.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: MammothPalette.of(context).textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
         ],
       ),

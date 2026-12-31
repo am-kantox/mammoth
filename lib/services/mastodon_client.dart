@@ -26,11 +26,13 @@ class MastodonOAuthApp {
     required this.clientId,
     required this.clientSecret,
     required this.redirectUri,
+    this.scopes = MastodonClient.defaultScopes,
   });
 
   final String clientId;
   final String clientSecret;
   final String redirectUri;
+  final String scopes;
 }
 
 enum TimelineKind { home, local, federated }
@@ -64,6 +66,33 @@ class MastodonClient {
 
   static const String oobRedirectUri = 'urn:ietf:wg:oauth:2.0:oob';
   static const String defaultScopes = 'read write follow push';
+  static const String pixelfedScopes = 'read write follow';
+
+  /// Detects server software (e.g. `'pixelfed'`, `'gotosocial'`, `'akkoma'`,
+  /// `'pleroma'`, `'mastodon'`) from `/api/v1/instance`. Returns `''` on error.
+  Future<String> detectServerSoftware() async {
+    try {
+      final resp = await _http
+          .get(_uri('/api/v1/instance'), headers: _headers())
+          .timeout(const Duration(seconds: 6));
+      if (resp.statusCode < 200 ||
+          resp.statusCode >= 300 ||
+          resp.body.isEmpty) {
+        return '';
+      }
+      final data = jsonDecode(resp.body);
+      if (data is! Map<String, dynamic>) return '';
+      final version = (data['version'] as String? ?? '').toLowerCase();
+      if (version.contains('pixelfed')) return 'pixelfed';
+      if (version.contains('gotosocial')) return 'gotosocial';
+      if (version.contains('akkoma')) return 'akkoma';
+      if (version.contains('pleroma')) return 'pleroma';
+      if (version.isNotEmpty) return 'mastodon';
+    } catch (_) {
+      // Optional best-effort detection.
+    }
+    return '';
+  }
 
   Map<String, String> _headers({bool jsonContent = false}) => {
     'Accept': 'application/json',
@@ -96,10 +125,15 @@ class MastodonClient {
   }
 
   /// Step 1 of OAuth2: register Mammoth as an OAuth application on the instance.
+  ///
+  /// Falls back to `'read write follow'` if the instance rejects `push`
+  /// (common on Pixelfed and some Mastodon-compatible servers).
   Future<MastodonOAuthApp> registerApp({
     String redirectUri = oobRedirectUri,
+    String? scopes,
   }) async {
-    final resp = await _http.post(
+    final requestedScopes = scopes ?? defaultScopes;
+    var resp = await _http.post(
       _uri('/api/v1/apps'),
       headers: {
         'Content-Type': 'application/json',
@@ -108,15 +142,34 @@ class MastodonClient {
       body: jsonEncode({
         'client_name': 'Mammoth',
         'redirect_uris': redirectUri,
-        'scopes': defaultScopes,
+        'scopes': requestedScopes,
         'website': 'https://amic.oeditus.com',
       }),
     );
+    var effectiveScopes = requestedScopes;
+    if ((resp.statusCode == 400 || resp.statusCode == 422) &&
+        requestedScopes != pixelfedScopes) {
+      effectiveScopes = pixelfedScopes;
+      resp = await _http.post(
+        _uri('/api/v1/apps'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          'client_name': 'Mammoth',
+          'redirect_uris': redirectUri,
+          'scopes': effectiveScopes,
+          'website': 'https://amic.oeditus.com',
+        }),
+      );
+    }
     final data = _decodeResponse(resp) as Map<String, dynamic>;
     return MastodonOAuthApp(
       clientId: data['client_id'] as String,
       clientSecret: data['client_secret'] as String,
       redirectUri: redirectUri,
+      scopes: effectiveScopes,
     );
   }
 
@@ -124,7 +177,7 @@ class MastodonClient {
   Uri buildAuthorizeUri(MastodonOAuthApp app) {
     return _uri('/oauth/authorize', {
       'client_id': app.clientId,
-      'scope': defaultScopes,
+      'scope': app.scopes,
       'redirect_uri': app.redirectUri,
       'response_type': 'code',
     });
@@ -147,7 +200,7 @@ class MastodonClient {
         'redirect_uri': app.redirectUri,
         'grant_type': 'authorization_code',
         'code': code.trim(),
-        'scope': defaultScopes,
+        'scope': app.scopes,
       }),
     );
     final data = _decodeResponse(resp) as Map<String, dynamic>;
@@ -158,6 +211,7 @@ class MastodonClient {
   Future<Account> verifyCredentials({
     String? clientId,
     String? clientSecret,
+    String software = '',
   }) async {
     final resp = await _http.get(
       _uri('/api/v1/accounts/verify_credentials'),
@@ -183,6 +237,7 @@ class MastodonClient {
       clientId: clientId,
       clientSecret: clientSecret,
       isReadOnly: false,
+      software: software,
     );
   }
 
@@ -316,6 +371,9 @@ class MastodonClient {
 
   /// Uploads a media attachment, optionally stripping EXIF/XMP/IPTC metadata
   /// losslessly before transmission.
+  ///
+  /// Uses `/api/v2/media` first and falls back to `/api/v1/media` on 404/405
+  /// for Pixelfed and older Mastodon-compatible instances.
   Future<MediaAttachment> uploadMedia({
     required Uint8List bytes,
     required String filename,
@@ -323,17 +381,24 @@ class MastodonClient {
     required bool stripExif,
   }) async {
     final payload = stripExif ? ExifStripper.strip(bytes) : bytes;
-    final request = http.MultipartRequest('POST', _uri('/api/v2/media'));
-    request.headers.addAll(_headers());
-    request.files.add(
-      http.MultipartFile.fromBytes('file', payload, filename: filename),
-    );
-    if (description != null && description.trim().isNotEmpty) {
-      request.fields['description'] = description.trim();
+
+    Future<http.Response> sendTo(String path) async {
+      final request = http.MultipartRequest('POST', _uri(path));
+      request.headers.addAll(_headers());
+      request.files.add(
+        http.MultipartFile.fromBytes('file', payload, filename: filename),
+      );
+      if (description != null && description.trim().isNotEmpty) {
+        request.fields['description'] = description.trim();
+      }
+      final streamed = await _http.send(request);
+      return http.Response.fromStream(streamed);
     }
 
-    final streamed = await _http.send(request);
-    final response = await http.Response.fromStream(streamed);
+    var response = await sendTo('/api/v2/media');
+    if (response.statusCode == 404 || response.statusCode == 405) {
+      response = await sendTo('/api/v1/media');
+    }
     final data = _decodeResponse(response) as Map<String, dynamic>;
     return MediaAttachment.fromMastodonJson(data);
   }

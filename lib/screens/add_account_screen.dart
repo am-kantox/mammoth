@@ -32,6 +32,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   bool _amicRegisterMode = false;
 
   MastodonOAuthApp? _pendingOAuthApp;
+  String _pendingServerSoftware = '';
   bool _busy = false;
   String? _error;
 
@@ -65,9 +66,15 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     });
     final client = MastodonClient(instanceUrl: baseUrl);
     try {
-      final app = await client.registerApp();
+      final software = await client.detectServerSoftware();
+      final app = await client.registerApp(
+        scopes: software == 'pixelfed' ? MastodonClient.pixelfedScopes : null,
+      );
       final authUri = client.buildAuthorizeUri(app);
-      setState(() => _pendingOAuthApp = app);
+      setState(() {
+        _pendingOAuthApp = app;
+        _pendingServerSoftware = software;
+      });
       await launchUrl(authUri, mode: LaunchMode.externalApplication);
     } catch (e) {
       setState(() => _error = e.toString());
@@ -95,9 +102,13 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       );
       final authed = MastodonClient(instanceUrl: baseUrl, accessToken: token);
       try {
+        final software = _pendingServerSoftware.isNotEmpty
+            ? _pendingServerSoftware
+            : await authed.detectServerSoftware();
         final account = await authed.verifyCredentials(
           clientId: app.clientId,
           clientSecret: app.clientSecret,
+          software: software,
         );
         await widget.appState.addOrUpdateAccount(account);
         if (mounted) Navigator.of(context).pop(account);
@@ -123,7 +134,8 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     });
     final client = MastodonClient(instanceUrl: baseUrl, accessToken: token);
     try {
-      final account = await client.verifyCredentials();
+      final software = await client.detectServerSoftware();
+      final account = await client.verifyCredentials(software: software);
       await widget.appState.addOrUpdateAccount(account);
       if (mounted) Navigator.of(context).pop(account);
     } catch (e) {
@@ -138,6 +150,13 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     final baseUrl = normalizeInstanceUrl(_hostController.text);
     if (baseUrl.isEmpty) return;
     final host = Uri.parse(baseUrl).host;
+    final client = MastodonClient(instanceUrl: baseUrl);
+    String software = '';
+    try {
+      software = await client.detectServerSoftware();
+    } finally {
+      client.close();
+    }
     final account = Account(
       id: 'mastodon:guest@$host',
       kind: ServerKind.mastodon,
@@ -146,6 +165,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       acct: host,
       displayName: host,
       isReadOnly: true,
+      software: software,
     );
     await widget.appState.addOrUpdateAccount(account);
     if (mounted) Navigator.of(context).pop(account);
@@ -243,7 +263,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             controller: _hostController,
             decoration: const InputDecoration(
               labelText: 'Instance host or URL',
-              hintText: 'mastodon.social, infosec.exchange, amic.oeditus.com',
+              hintText: 'mastodon.social, pixelfed.social, amic.oeditus.com',
             ),
             keyboardType: TextInputType.url,
           ),

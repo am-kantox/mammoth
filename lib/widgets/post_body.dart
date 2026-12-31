@@ -711,8 +711,11 @@ class _MediaGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final visible = attachments.take(4).toList();
-    if (visible.isEmpty) return const SizedBox.shrink();
+    if (attachments.isEmpty) return const SizedBox.shrink();
+    if (attachments.length > 4) {
+      return _MediaCarousel(attachments: attachments);
+    }
+    final visible = attachments;
 
     Widget grid;
     if (visible.length == 1) {
@@ -750,6 +753,150 @@ class _MediaGrid extends StatelessWidget {
     }
 
     return ClipRRect(borderRadius: BorderRadius.circular(10), child: grid);
+  }
+}
+
+/// Swipeable photo carousel for multi-photo posts (e.g. Pixelfed albums with
+/// 5–20 attachments), with page counter, prev/next buttons, and dot indicators.
+class _MediaCarousel extends StatefulWidget {
+  const _MediaCarousel({required this.attachments});
+
+  final List<MediaAttachment> attachments;
+
+  @override
+  State<_MediaCarousel> createState() => _MediaCarouselState();
+}
+
+class _MediaCarouselState extends State<_MediaCarousel> {
+  final PageController _pageController = PageController();
+  int _currentIndex = 0;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int index) {
+    if (index < 0 || index >= widget.attachments.length) return;
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
+    final total = widget.attachments.length;
+    return Column(
+      key: const Key('media_carousel'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: AspectRatio(
+            aspectRatio: 4 / 3,
+            child: Stack(
+              children: [
+                PageView.builder(
+                  controller: _pageController,
+                  itemCount: total,
+                  onPageChanged: (i) => setState(() => _currentIndex = i),
+                  itemBuilder: (context, index) => _MediaGridTile(
+                    visible: widget.attachments,
+                    index: index,
+                    aspectRatio: 4 / 3,
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    key: const Key('media_carousel_counter'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '${_currentIndex + 1} / $total',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_currentIndex > 0)
+                  Positioned(
+                    left: 6,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: Material(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          key: const Key('media_carousel_prev'),
+                          iconSize: 20,
+                          visualDensity: VisualDensity.compact,
+                          color: Colors.white,
+                          onPressed: () => _goTo(_currentIndex - 1),
+                          icon: const Icon(Icons.chevron_left_rounded),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_currentIndex < total - 1)
+                  Positioned(
+                    right: 6,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: Material(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          key: const Key('media_carousel_next'),
+                          iconSize: 20,
+                          visualDensity: VisualDensity.compact,
+                          color: Colors.white,
+                          onPressed: () => _goTo(_currentIndex + 1),
+                          icon: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < total && i < 12; i++)
+              Container(
+                width: i == _currentIndex ? 7 : 5,
+                height: i == _currentIndex ? 7 : 5,
+                margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i == _currentIndex
+                      ? palette.accent
+                      : palette.textSecondary.withValues(alpha: 0.35),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
   }
 }
 

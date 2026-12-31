@@ -39,6 +39,12 @@ const List<PresetInstance> kPresetInstances = [
     subtitle: 'Information security Fediverse instance',
   ),
   PresetInstance(
+    name: 'Pixelfed.social',
+    host: 'pixelfed.social',
+    kind: ServerKind.mastodon,
+    subtitle: 'Federated photo sharing (Mastodon API)',
+  ),
+  PresetInstance(
     name: 'Amic',
     host: 'amic.oeditus.com',
     kind: ServerKind.amic,
@@ -64,6 +70,7 @@ class Account {
     this.clientSecret,
     this.isReadOnly = false,
     this.showInMainFeed = true,
+    this.software = '',
   });
 
   /// Unique local account identifier (e.g. `mastodon:alice@mastodon.social`).
@@ -97,6 +104,12 @@ class Account {
 
   /// Whether this account's posts appear in the unified main feed (default true).
   final bool showInMainFeed;
+
+  /// Detected server software name (e.g. `'pixelfed'`, `'mastodon'`, `'gotosocial'`, or `''`).
+  final String software;
+
+  /// True when this account is hosted on a Pixelfed instance.
+  bool get isPixelfed => software.toLowerCase() == 'pixelfed';
 
   String get host {
     final uri = Uri.tryParse(instanceUrl);
@@ -158,6 +171,7 @@ class Account {
     String? csrfToken,
     bool? isReadOnly,
     bool? showInMainFeed,
+    String? software,
   }) {
     return Account(
       id: id,
@@ -175,6 +189,7 @@ class Account {
       clientSecret: clientSecret,
       isReadOnly: isReadOnly ?? this.isReadOnly,
       showInMainFeed: showInMainFeed ?? this.showInMainFeed,
+      software: software ?? this.software,
     );
   }
 
@@ -194,6 +209,7 @@ class Account {
     'clientSecret': clientSecret,
     'isReadOnly': isReadOnly,
     'showInMainFeed': showInMainFeed,
+    'software': software,
   };
 
   factory Account.fromJson(Map<String, dynamic> json) {
@@ -216,6 +232,7 @@ class Account {
       clientSecret: json['clientSecret'] as String?,
       isReadOnly: json['isReadOnly'] as bool? ?? false,
       showInMainFeed: json['showInMainFeed'] as bool? ?? true,
+      software: json['software'] as String? ?? '',
     );
   }
 }
