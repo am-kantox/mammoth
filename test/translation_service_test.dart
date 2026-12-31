@@ -319,4 +319,52 @@ void main() {
     expect(result!.translatedText, contains('Привет мир'));
     expect(result.provider, 'DeepL');
   });
+
+  test('TranslationService bounds its cache instead of growing for the whole session', () async {
+    var calls = 0;
+    final service = TranslationService(
+      httpClientFactory: () => MockClient((request) async {
+        calls++;
+        return http.Response(
+          jsonEncode({'translatedText': 'translated $calls'}),
+          200,
+        );
+      }),
+    );
+
+    const settings = SpartanSettings(
+      translationMode: TranslationMode.localOnly,
+      localTranslationEndpoint: 'http://127.0.0.1:5000',
+    );
+
+    // Translate more distinct statuses than the cache can hold.
+    final total = TranslationService.maxCachedTranslations + 25;
+    for (var i = 0; i < total; i++) {
+      await service.translateStatus(
+        status: _makeStatus(id: 'status_$i'),
+        targetLang: 'de',
+        settings: settings,
+      );
+    }
+    expect(calls, total);
+
+    // The oldest entries were evicted, so re-translating them hits the network
+    // again rather than returning a stale cached value.
+    final before = calls;
+    await service.translateStatus(
+      status: _makeStatus(id: 'status_0'),
+      targetLang: 'de',
+      settings: settings,
+    );
+    expect(calls, before + 1);
+
+    // The most recent entry is still cached.
+    final beforeRecent = calls;
+    await service.translateStatus(
+      status: _makeStatus(id: 'status_${total - 1}'),
+      targetLang: 'de',
+      settings: settings,
+    );
+    expect(calls, beforeRecent);
+  });
 }

@@ -406,6 +406,7 @@ void main() {
           find.byKey(const Key('compose_text_field')),
           'Great point!',
         );
+        await tester.pump();
         await tester.tap(find.byKey(const Key('compose_submit_button')));
         await tester.pumpAndSettle();
 

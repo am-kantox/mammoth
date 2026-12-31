@@ -8,6 +8,7 @@ import '../../models/server_tools.dart';
 import '../../models/status.dart';
 import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
+import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
 import '../../widgets/post_body.dart';
 import '../profile_screen.dart';
@@ -24,16 +25,22 @@ class HashtagsScreen extends StatefulWidget {
   State<HashtagsScreen> createState() => _HashtagsScreenState();
 }
 
-class _HashtagsScreenState extends State<HashtagsScreen> {
+class _HashtagsScreenState extends State<HashtagsScreen>
+    with AsyncScreenState<HashtagsScreen> {
   final TextEditingController _tagController = TextEditingController();
   Account? _selectedAccount;
   List<FollowedTag> _tags = const [];
-  bool _loading = true;
-  String? _error;
 
   List<Account> get _mastodonAccounts => widget.appState.accounts
       .where((a) => a.kind == ServerKind.mastodon && !a.isReadOnly)
       .toList(growable: false);
+
+  @override
+  List<String> get trackedAccountIds =>
+      _mastodonAccounts.map((a) => a.id).toList(growable: false);
+
+  @override
+  Future<void> loadData() => _loadTags();
 
   @override
   void initState() {
@@ -66,13 +73,13 @@ class _HashtagsScreenState extends State<HashtagsScreen> {
     if (account == null) {
       setState(() {
         _tags = const [];
-        _loading = false;
+        loading = false;
       });
       return;
     }
     setState(() {
-      _loading = true;
-      _error = null;
+      loading = true;
+      error = null;
     });
     final client = _clientFor(account);
     try {
@@ -80,14 +87,14 @@ class _HashtagsScreenState extends State<HashtagsScreen> {
       if (mounted) {
         setState(() {
           _tags = fetched;
-          _loading = false;
+          loading = false;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
-          _loading = false;
+          error = e.toString();
+          loading = false;
         });
       }
     } finally {
@@ -240,19 +247,29 @@ class _HashtagsScreenState extends State<HashtagsScreen> {
                     ],
                   ),
                 ),
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
-                if (_error != null)
+                if (loading) const LinearProgressIndicator(minHeight: 2),
+                if (error != null)
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(color: Colors.redAccent),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            error!,
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _loadTags,
+                          child: Text(l10n.retry),
+                        ),
+                      ],
                     ),
                   ),
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: _loadTags,
-                    child: _tags.isEmpty && !_loading
+                    child: _tags.isEmpty && !loading
                         ? ListView(
                             children: [
                               const SizedBox(height: 80),

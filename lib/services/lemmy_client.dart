@@ -234,15 +234,11 @@ class LemmyClient {
         .map(statusFromLemmyPostView)
         .toList(growable: false);
 
-    String? nextCursor = data['next_page'] as String?;
-    if ((nextCursor == null || nextCursor.isEmpty) && statuses.isNotEmpty) {
-      final currentPage = maxId != null && maxId.startsWith('page:')
-          ? (int.tryParse(maxId.substring(5)) ?? 1)
-          : 1;
-      if (statuses.length >= limit) {
-        nextCursor = 'page:${currentPage + 1}';
-      }
-    }
+    // Trust the server's `next_page` cursor. A full page is NOT evidence that
+    // more pages exist: fabricating `page:N` here made the timeline request one
+    // extra empty page at the end of every community. The caller already sets
+    // `hasMore = false` when a page comes back empty.
+    final nextCursor = data['next_page'] as String?;
 
     return TimelinePage(statuses: statuses, nextMaxId: nextCursor);
   }

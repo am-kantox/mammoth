@@ -831,6 +831,7 @@ class MastodonClient {
     );
   }
 
+  /// `POST /api/v1/accounts/:id/unmute`.
   Future<AccountRelationship> unmuteAccount(String accountId) async {
     final resp = await _http.post(
       _uri('/api/v1/accounts/$accountId/unmute'),
@@ -841,6 +842,7 @@ class MastodonClient {
     );
   }
 
+  /// `POST /api/v1/accounts/:id/block`.
   Future<AccountRelationship> blockAccount(String accountId) async {
     final resp = await _http.post(
       _uri('/api/v1/accounts/$accountId/block'),
@@ -851,6 +853,7 @@ class MastodonClient {
     );
   }
 
+  /// `POST /api/v1/accounts/:id/unblock`.
   Future<AccountRelationship> unblockAccount(String accountId) async {
     final resp = await _http.post(
       _uri('/api/v1/accounts/$accountId/unblock'),
@@ -861,6 +864,7 @@ class MastodonClient {
     );
   }
 
+  /// `GET /api/v1/mutes` — accounts the user has muted.
   Future<List<StatusAccount>> fetchMutes({int limit = 40}) async {
     final resp = await _http.get(
       _uri('/api/v1/mutes', {'limit': '$limit'}),
@@ -873,6 +877,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `GET /api/v1/blocks` — accounts the user has blocked.
   Future<List<StatusAccount>> fetchBlocks({int limit = 40}) async {
     final resp = await _http.get(
       _uri('/api/v1/blocks', {'limit': '$limit'}),
@@ -885,6 +890,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `GET /api/v1/domain_blocks` — blocked domains.
   Future<List<String>> fetchDomainBlocks({int limit = 40}) async {
     final resp = await _http.get(
       _uri('/api/v1/domain_blocks', {'limit': '$limit'}),
@@ -894,6 +900,7 @@ class MastodonClient {
     return data.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
   }
 
+  /// `POST /api/v1/domain_blocks`.
   Future<void> blockDomain(String domain) async {
     final resp = await _http.post(
       _uri('/api/v1/domain_blocks'),
@@ -903,6 +910,8 @@ class MastodonClient {
     _decodeResponse(resp);
   }
 
+  /// `DELETE /api/v1/domain_blocks` — the domain travels in the request body,
+  /// so this needs a raw [http.Request] rather than `_http.delete`.
   Future<void> unblockDomain(String domain) async {
     final req = http.Request('DELETE', _uri('/api/v1/domain_blocks'))
       ..headers.addAll(_headers(jsonContent: true))
@@ -915,6 +924,7 @@ class MastodonClient {
   // Lists (`/api/v1/lists` & `/api/v1/timelines/list/:id`)
   // ---------------------------------------------------------------------------
 
+  /// `GET /api/v1/lists` — custom lists for the authenticated account.
   Future<List<UserList>> fetchLists() async {
     final resp = await _http.get(_uri('/api/v1/lists'), headers: _headers());
     final data = _decodeResponse(resp) as List<dynamic>;
@@ -924,6 +934,8 @@ class MastodonClient {
         .toList();
   }
 
+  /// `POST /api/v1/lists` — creates a list. [repliesPolicy] is one of
+  /// `list`, `followed`, or `none`.
   Future<UserList> createList({
     required String title,
     String repliesPolicy = 'list',
@@ -943,6 +955,7 @@ class MastodonClient {
     );
   }
 
+  /// `PUT /api/v1/lists/:id` — renames a list and/or changes its policies.
   Future<UserList> updateList(
     String listId, {
     required String title,
@@ -963,6 +976,7 @@ class MastodonClient {
     );
   }
 
+  /// `DELETE /api/v1/lists/:id`.
   Future<void> deleteList(String listId) async {
     final resp = await _http.delete(
       _uri('/api/v1/lists/$listId'),
@@ -971,6 +985,7 @@ class MastodonClient {
     _decodeResponse(resp);
   }
 
+  /// `GET /api/v1/lists/:id/accounts` — members of a list.
   Future<List<StatusAccount>> fetchListAccounts(
     String listId, {
     int limit = 40,
@@ -986,6 +1001,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `POST /api/v1/lists/:id/accounts` — adds accounts to a list.
   Future<void> addAccountsToList(String listId, List<String> accountIds) async {
     final resp = await _http.post(
       _uri('/api/v1/lists/$listId/accounts'),
@@ -995,6 +1011,7 @@ class MastodonClient {
     _decodeResponse(resp);
   }
 
+  /// `DELETE /api/v1/lists/:id/accounts` — removes accounts from a list.
   Future<void> removeAccountsFromList(
     String listId,
     List<String> accountIds,
@@ -1006,6 +1023,8 @@ class MastodonClient {
     _decodeResponse(resp);
   }
 
+  /// `GET /api/v1/timelines/list/:id` — a list's timeline, paginated by
+  /// `max_id` (taken from the `Link: rel="next"` header when present).
   Future<TimelinePage> fetchListTimelinePage(
     String listId, {
     int limit = 30,
@@ -1031,6 +1050,7 @@ class MastodonClient {
   // Followed Hashtags (`/api/v1/followed_tags` & `/api/v1/timelines/tag/:tag`)
   // ---------------------------------------------------------------------------
 
+  /// `GET /api/v1/followed_tags` — hashtags the account follows.
   Future<List<FollowedTag>> fetchFollowedTags({int limit = 100}) async {
     final resp = await _http.get(
       _uri('/api/v1/followed_tags', {'limit': '$limit'}),
@@ -1043,6 +1063,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `POST /api/v1/tags/:tag/follow` — accepts `#tag` or `tag`.
   Future<FollowedTag> followTag(String tag) async {
     final clean = tag.trim().replaceFirst(RegExp(r'^#'), '');
     final resp = await _http.post(
@@ -1054,6 +1075,7 @@ class MastodonClient {
     );
   }
 
+  /// `POST /api/v1/tags/:tag/unfollow`.
   Future<FollowedTag> unfollowTag(String tag) async {
     final clean = tag.trim().replaceFirst(RegExp(r'^#'), '');
     final resp = await _http.post(
@@ -1065,6 +1087,7 @@ class MastodonClient {
     );
   }
 
+  /// `GET /api/v1/timelines/tag/:tag` — a hashtag's timeline.
   Future<TimelinePage> fetchTagTimelinePage(
     String tag, {
     int limit = 30,
@@ -1091,6 +1114,7 @@ class MastodonClient {
   // Favourites (`/api/v1/favourites`)
   // ---------------------------------------------------------------------------
 
+  /// `GET /api/v1/favourites` — posts the account has favourited.
   Future<List<Status>> fetchFavourites({int limit = 40}) async {
     final resp = await _http.get(
       _uri('/api/v1/favourites', {'limit': '$limit'}),
@@ -1107,6 +1131,7 @@ class MastodonClient {
   // Follow Requests (`/api/v1/follow_requests`)
   // ---------------------------------------------------------------------------
 
+  /// `GET /api/v1/follow_requests` — pending follow requests (locked accounts).
   Future<List<StatusAccount>> fetchFollowRequests({int limit = 40}) async {
     final resp = await _http.get(
       _uri('/api/v1/follow_requests', {'limit': '$limit'}),
@@ -1119,6 +1144,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `POST /api/v1/follow_requests/:id/authorize`.
   Future<AccountRelationship> authorizeFollowRequest(String accountId) async {
     final resp = await _http.post(
       _uri('/api/v1/follow_requests/$accountId/authorize'),
@@ -1129,6 +1155,7 @@ class MastodonClient {
     );
   }
 
+  /// `POST /api/v1/follow_requests/:id/reject`.
   Future<AccountRelationship> rejectFollowRequest(String accountId) async {
     final resp = await _http.post(
       _uri('/api/v1/follow_requests/$accountId/reject'),
@@ -1143,6 +1170,7 @@ class MastodonClient {
   // Scheduled Statuses (`/api/v1/scheduled_statuses`)
   // ---------------------------------------------------------------------------
 
+  /// `GET /api/v1/scheduled_statuses` — queued posts awaiting publication.
   Future<List<ScheduledStatus>> fetchScheduledStatuses({int limit = 40}) async {
     final resp = await _http.get(
       _uri('/api/v1/scheduled_statuses', {'limit': '$limit'}),
@@ -1155,6 +1183,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `PUT /api/v1/scheduled_statuses/:id` — reschedules a queued post.
   Future<ScheduledStatus> updateScheduledStatus(
     String id, {
     required DateTime scheduledAt,
@@ -1169,6 +1198,7 @@ class MastodonClient {
     );
   }
 
+  /// `DELETE /api/v1/scheduled_statuses/:id` — cancels a queued post.
   Future<void> cancelScheduledStatus(String id) async {
     final resp = await _http.delete(
       _uri('/api/v1/scheduled_statuses/$id'),
@@ -1181,6 +1211,7 @@ class MastodonClient {
   // Server Announcements (`/api/v1/announcements`)
   // ---------------------------------------------------------------------------
 
+  /// `GET /api/v1/announcements` — server announcements.
   Future<List<ServerAnnouncement>> fetchAnnouncements() async {
     final resp = await _http.get(
       _uri('/api/v1/announcements'),
@@ -1193,6 +1224,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `POST /api/v1/announcements/:id/dismiss`.
   Future<void> dismissAnnouncement(String id) async {
     final resp = await _http.post(
       _uri('/api/v1/announcements/$id/dismiss'),
@@ -1205,6 +1237,7 @@ class MastodonClient {
   // Trending (`/api/v1/trends/*`)
   // ---------------------------------------------------------------------------
 
+  /// `GET /api/v1/trends/tags`.
   Future<List<TrendingTag>> fetchTrendingTags({int limit = 20}) async {
     final resp = await _http.get(
       _uri('/api/v1/trends/tags', {'limit': '$limit'}),
@@ -1217,6 +1250,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `GET /api/v1/trends/statuses`.
   Future<List<Status>> fetchTrendingStatuses({int limit = 20}) async {
     final resp = await _http.get(
       _uri('/api/v1/trends/statuses', {'limit': '$limit'}),
@@ -1229,6 +1263,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `GET /api/v1/trends/links` — trending news links (Mastodon 3.5+).
   Future<List<TrendingLink>> fetchTrendingLinks({int limit = 20}) async {
     final resp = await _http.get(
       _uri('/api/v1/trends/links', {'limit': '$limit'}),
@@ -1245,6 +1280,7 @@ class MastodonClient {
   // Direct Conversations (`/api/v1/conversations`) & E2EE Key Publishing
   // ---------------------------------------------------------------------------
 
+  /// `GET /api/v1/conversations` — direct-message threads.
   Future<List<DirectConversation>> fetchConversations({int limit = 30}) async {
     final resp = await _http.get(
       _uri('/api/v1/conversations', {'limit': '$limit'}),
@@ -1257,6 +1293,7 @@ class MastodonClient {
         .toList();
   }
 
+  /// `POST /api/v1/conversations/:id/read` — clears a thread's unread badge.
   Future<DirectConversation> markConversationRead(String id) async {
     final resp = await _http.post(
       _uri('/api/v1/conversations/$id/read'),
@@ -1267,6 +1304,7 @@ class MastodonClient {
     );
   }
 
+  /// `DELETE /api/v1/conversations/:id` — deletes a DM thread.
   Future<void> deleteConversation(String id) async {
     final resp = await _http.delete(
       _uri('/api/v1/conversations/$id'),

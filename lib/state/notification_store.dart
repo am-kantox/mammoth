@@ -47,6 +47,7 @@ class NotificationStore extends ChangeNotifier {
   String _accountsSignature = '';
   int _lastPollMinutes = -1;
   bool _loading = false;
+  bool _refreshing = false;
   String? _error;
 
   final Map<String, List<ActivityNotification>> _notificationsByAccount = {};
@@ -169,7 +170,21 @@ class NotificationStore extends ChangeNotifier {
 
   /// Full refresh across all signed-in Mastodon accounts in parallel
   /// (fetches latest notifications + syncs per-account server/local read markers).
+  ///
+  /// Re-entrancy guarded: `_handleAppStateChange` and `pollForNew` can both
+  /// reach this method, and two overlapping runs would read the same
+  /// `previousHighest` watermark and deliver the same notifications twice.
   Future<void> refresh() async {
+    if (_refreshing) return;
+    _refreshing = true;
+    try {
+      await _refreshInternal();
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  Future<void> _refreshInternal() async {
     final accounts = notificationAccounts;
     if (accounts.isEmpty) {
       _notificationsByAccount.clear();
@@ -406,34 +421,66 @@ class NotificationStore extends ChangeNotifier {
     notifyListeners();
 
     await _storage.saveNotificationLastReadId(targetAccountId, nextRead);
-    if (account.kind == ServerKind.mastodon && !account.isReadOnly) {
-      final client = _createClient(account);
-      try {
-        await client.markNotificationsRead(nextRead);
-      } catch (_) {
-        // Local read state is already persisted.
-      } finally {
-        client.close();
-      }
+    await _syncReadMarkerToServer(account, nextRead);
+  }
+
+  /// Pushes [readId] to the server's notification marker. Local state has
+  /// already been persisted by the caller, so failures are tolerated.
+  Future<void> _syncReadMarkerToServer(Account account, String readId) async {
+    if (account.kind != ServerKind.mastodon || account.isReadOnly) return;
+    final client = _createClient(account);
+    try {
+      await client.markNotificationsRead(readId);
+    } catch (_) {
+      // Local read state is already persisted.
+    } finally {
+      client.close();
     }
   }
 
   Future<void> markAllRead() async {
     if (_notificationsByAccount.isEmpty) return;
-    await Future.wait(
-      _notificationsByAccount.entries.map((entry) async {
-        if (entry.value.isEmpty) return;
-        // Find the highest notification ID for this account.
-        var highest = entry.value.first.id;
-        for (final item in entry.value.skip(1)) {
-          if (compareActivityIds(item.id, highest) > 0) {
-            highest = item.id;
-          }
+
+    // Pass 1: advance every account's local read watermark synchronously so the
+    // UI updates in one frame, and cancel the OS notifications immediately
+    // instead of waiting behind the slowest server.
+    final pendingSync = <({Account account, String readId})>[];
+    var changed = false;
+    for (final entry in _notificationsByAccount.entries) {
+      if (entry.value.isEmpty) continue;
+      // Find the highest notification ID for this account.
+      var highest = entry.value.first.id;
+      for (final item in entry.value.skip(1)) {
+        if (compareActivityIds(item.id, highest) > 0) {
+          highest = item.id;
         }
-        await markReadUpTo(highest, accountId: entry.key);
-      }),
-    );
+      }
+      final currentRead = _lastReadIdByAccount[entry.key];
+      final nextRead = _maxId(currentRead, highest);
+      if (nextRead == null || nextRead == currentRead) continue;
+      _lastReadIdByAccount[entry.key] = nextRead;
+      changed = true;
+      final account = _accountById(entry.key);
+      if (account != null) {
+        pendingSync.add((account: account, readId: nextRead));
+      }
+    }
+    if (changed) notifyListeners();
+
+    // Pass 2: persist locally, then sync to servers in parallel.
+    await Future.wait([
+      for (final entry in _notificationsByAccount.entries)
+        if (_lastReadIdByAccount[entry.key] != null)
+          _storage.saveNotificationLastReadId(
+            entry.key,
+            _lastReadIdByAccount[entry.key]!,
+          ),
+    ]);
     await _localNotifications.cancelAll();
+    await Future.wait([
+      for (final sync in pendingSync)
+        _syncReadMarkerToServer(sync.account, sync.readId),
+    ]);
   }
 
   static String? _maxId(String? a, String? b) {

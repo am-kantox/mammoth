@@ -5,6 +5,7 @@ import '../../models/account.dart';
 import '../../models/status.dart';
 import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
+import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
 import '../../widgets/post_body.dart';
 import '../profile_screen.dart';
@@ -26,19 +27,24 @@ class ModerationScreen extends StatefulWidget {
 }
 
 class _ModerationScreenState extends State<ModerationScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AsyncScreenState<ModerationScreen> {
   late final TabController _tabController;
   final TextEditingController _domainController = TextEditingController();
   Account? _selectedAccount;
   List<StatusAccount> _mutes = const [];
   List<StatusAccount> _blocks = const [];
   List<String> _domains = const [];
-  bool _loading = true;
-  String? _error;
 
   List<Account> get _mastodonAccounts => widget.appState.accounts
       .where((a) => a.kind == ServerKind.mastodon && !a.isReadOnly)
       .toList(growable: false);
+
+  @override
+  List<String> get trackedAccountIds =>
+      _mastodonAccounts.map((a) => a.id).toList(growable: false);
+
+  @override
+  Future<void> loadData() => _loadAll();
 
   @override
   void initState() {
@@ -71,12 +77,12 @@ class _ModerationScreenState extends State<ModerationScreen>
   Future<void> _loadAll() async {
     final account = _selectedAccount;
     if (account == null) {
-      setState(() => _loading = false);
+      setState(() => loading = false);
       return;
     }
     setState(() {
-      _loading = true;
-      _error = null;
+      loading = true;
+      error = null;
     });
     final client = _clientFor(account);
     try {
@@ -90,14 +96,14 @@ class _ModerationScreenState extends State<ModerationScreen>
           _mutes = results[0] as List<StatusAccount>;
           _blocks = results[1] as List<StatusAccount>;
           _domains = results[2] as List<String>;
-          _loading = false;
+          loading = false;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
-          _loading = false;
+          error = e.toString();
+          loading = false;
         });
       }
     } finally {
@@ -255,13 +261,23 @@ class _ModerationScreenState extends State<ModerationScreen>
                       ),
                     ),
                   ),
-                if (_loading) const LinearProgressIndicator(minHeight: 2),
-                if (_error != null)
+                if (loading) const LinearProgressIndicator(minHeight: 2),
+                if (error != null)
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(color: Colors.redAccent),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            error!,
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _loadAll,
+                          child: Text(l10n.retry),
+                        ),
+                      ],
                     ),
                   ),
                 Expanded(
@@ -270,14 +286,14 @@ class _ModerationScreenState extends State<ModerationScreen>
                     children: [
                       _buildAccountsList(
                         _mutes,
-                        emptyText: 'No muted accounts.',
+                        emptyText: l10n.noMutedAccountsYet,
                         actionLabel: 'Unmute',
                         onAction: _unmute,
                         palette: palette,
                       ),
                       _buildAccountsList(
                         _blocks,
-                        emptyText: 'No blocked accounts.',
+                        emptyText: l10n.noBlockedAccountsYet,
                         actionLabel: 'Unblock',
                         onAction: _unblock,
                         palette: palette,
@@ -300,7 +316,7 @@ class _ModerationScreenState extends State<ModerationScreen>
   }) {
     return RefreshIndicator(
       onRefresh: _loadAll,
-      child: items.isEmpty && !_loading
+      child: items.isEmpty && !loading
           ? ListView(
               children: [
                 const SizedBox(height: 80),
@@ -370,13 +386,13 @@ class _ModerationScreenState extends State<ModerationScreen>
         Expanded(
           child: RefreshIndicator(
             onRefresh: _loadAll,
-            child: _domains.isEmpty && !_loading
+            child: _domains.isEmpty && !loading
                 ? ListView(
                     children: [
                       const SizedBox(height: 80),
                       Center(
                         child: Text(
-                          'No blocked domains.',
+                          AppLocalizations.of(context).noBlockedDomainsYet,
                           style: TextStyle(color: palette.textSecondary),
                         ),
                       ),

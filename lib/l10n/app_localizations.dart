@@ -70,6 +70,13 @@ class AppLocalizations {
     return _strings.containsKey(code) ? code : 'en';
   }
 
+  /// The raw translation keys for [langCode]. Exposed so tests can assert that
+  /// every locale carries the same key set as English — a missing key would
+  /// otherwise only be noticed at render time, where [_t] silently falls back.
+  @visibleForTesting
+  static Set<String> keysFor(String langCode) =>
+      (_strings[langCode] ?? const <String, String>{}).keys.toSet();
+
   String _t(String key) {
     final map = _strings[langCode] ?? _strings['en']!;
     return map[key] ?? _strings['en']![key] ?? key;
@@ -209,6 +216,19 @@ class AppLocalizations {
   String get signInMastodonTool => _t('signInMastodonTool');
   String get signInForBookmarks => _t('signInForBookmarks');
   String get noBookmarksYet => _t('noBookmarksYet');
+  String get noFavouritesYet => _t('noFavouritesYet');
+  String get noAnnouncementsYet => _t('noAnnouncementsYet');
+  String get noScheduledPostsYet => _t('noScheduledPostsYet');
+  String get noConversationsYet => _t('noConversationsYet');
+  String get noTrendingTagsYet => _t('noTrendingTagsYet');
+  String get noTrendingPostsYet => _t('noTrendingPostsYet');
+  String get noTrendingLinksYet => _t('noTrendingLinksYet');
+  String get noMutedAccountsYet => _t('noMutedAccountsYet');
+  String get noBlockedAccountsYet => _t('noBlockedAccountsYet');
+  String get noBlockedDomainsYet => _t('noBlockedDomainsYet');
+  String get noFollowRequestsYet => _t('noFollowRequestsYet');
+  String get loadingAmicProfile => _t('loadingAmicProfile');
+  String get couldNotLoadAmicProfile => _t('couldNotLoadAmicProfile');
   String get removeBookmark => _t('removeBookmark');
   String get searchHint => _t('searchHint');
   String get posts => _t('posts');
@@ -446,6 +466,19 @@ const Map<String, Map<String, String>> _strings = {
     'signInForBookmarks':
         'Sign in to a Mastodon account to view your bookmarks.',
     'noBookmarksYet': 'No bookmarked posts yet.',
+    'noFavouritesYet': 'No favourites yet.',
+    'noAnnouncementsYet': 'No active server announcements.',
+    'noScheduledPostsYet': 'No scheduled posts.',
+    'noConversationsYet': 'No direct conversations yet.',
+    'noTrendingTagsYet': 'No trending hashtags.',
+    'noTrendingPostsYet': 'No trending posts.',
+    'noTrendingLinksYet': 'No trending links.',
+    'noMutedAccountsYet': 'No muted accounts.',
+    'noBlockedAccountsYet': 'No blocked accounts.',
+    'noBlockedDomainsYet': 'No blocked domains.',
+    'noFollowRequestsYet': 'No pending follow requests.',
+    'loadingAmicProfile': 'Loading your Amic profile…',
+    'couldNotLoadAmicProfile': 'Could not load your Amic profile.',
     'removeBookmark': 'Remove bookmark',
     'searchHint': 'Search posts, @users, #tags, or URL',
     'posts': 'Posts',
@@ -637,6 +670,19 @@ const Map<String, Map<String, String>> _strings = {
         'Войдите в аккаунт Mastodon, чтобы использовать этот инструмент.',
     'signInForBookmarks': 'Войдите в аккаунт Mastodon, чтобы видеть закладки.',
     'noBookmarksYet': 'Закладок пока нет.',
+    'noFavouritesYet': 'Избранного пока нет.',
+    'noAnnouncementsYet': 'Активных объявлений сервера нет.',
+    'noScheduledPostsYet': 'Отложенных постов нет.',
+    'noConversationsYet': 'Личных переписок пока нет.',
+    'noTrendingTagsYet': 'Популярных тегов нет.',
+    'noTrendingPostsYet': 'Популярных постов нет.',
+    'noTrendingLinksYet': 'Популярных ссылок нет.',
+    'noMutedAccountsYet': 'Скрытых аккаунтов нет.',
+    'noBlockedAccountsYet': 'Заблокированных аккаунтов нет.',
+    'noBlockedDomainsYet': 'Заблокированных доменов нет.',
+    'noFollowRequestsYet': 'Ожидающих запросов на подписку нет.',
+    'loadingAmicProfile': 'Загрузка профиля Amic…',
+    'couldNotLoadAmicProfile': 'Не удалось загрузить профиль Amic.',
     'removeBookmark': 'Удалить из закладок',
     'searchHint': 'Поиск постов, @пользователей, #тегов или URL',
     'posts': 'Посты',
@@ -833,6 +879,19 @@ const Map<String, Map<String, String>> _strings = {
     'signInForBookmarks':
         'Melde dich bei einem Mastodon-Konto an, um Lesezeichen zu sehen.',
     'noBookmarksYet': 'Noch keine Lesezeichen.',
+    'noFavouritesYet': 'Noch keine Favoriten.',
+    'noAnnouncementsYet': 'Keine aktiven Server-Ankündigungen.',
+    'noScheduledPostsYet': 'Keine geplanten Beiträge.',
+    'noConversationsYet': 'Noch keine Direktnachrichten.',
+    'noTrendingTagsYet': 'Keine angesagten Hashtags.',
+    'noTrendingPostsYet': 'Keine angesagten Beiträge.',
+    'noTrendingLinksYet': 'Keine angesagten Links.',
+    'noMutedAccountsYet': 'Keine stummgeschalteten Konten.',
+    'noBlockedAccountsYet': 'Keine blockierten Konten.',
+    'noBlockedDomainsYet': 'Keine blockierten Domains.',
+    'noFollowRequestsYet': 'Keine ausstehenden Folgeanfragen.',
+    'loadingAmicProfile': 'Amic-Profil wird geladen…',
+    'couldNotLoadAmicProfile': 'Amic-Profil konnte nicht geladen werden.',
     'removeBookmark': 'Lesezeichen entfernen',
     'searchHint': 'Beiträge, @Nutzer, #Tags oder URL suchen',
     'posts': 'Beiträge',
@@ -1026,6 +1085,19 @@ const Map<String, Map<String, String>> _strings = {
     'signInForBookmarks':
         'Inicia sesión en una cuenta de Mastodon para ver tus marcadores.',
     'noBookmarksYet': 'Aún no hay marcadores.',
+    'noFavouritesYet': 'Aún no hay favoritos.',
+    'noAnnouncementsYet': 'No hay anuncios activos del servidor.',
+    'noScheduledPostsYet': 'No hay publicaciones programadas.',
+    'noConversationsYet': 'Aún no hay conversaciones directas.',
+    'noTrendingTagsYet': 'No hay etiquetas en tendencia.',
+    'noTrendingPostsYet': 'No hay publicaciones en tendencia.',
+    'noTrendingLinksYet': 'No hay enlaces en tendencia.',
+    'noMutedAccountsYet': 'No hay cuentas silenciadas.',
+    'noBlockedAccountsYet': 'No hay cuentas bloqueadas.',
+    'noBlockedDomainsYet': 'No hay dominios bloqueados.',
+    'noFollowRequestsYet': 'No hay solicitudes de seguimiento pendientes.',
+    'loadingAmicProfile': 'Cargando tu perfil de Amic…',
+    'couldNotLoadAmicProfile': 'No se pudo cargar tu perfil de Amic.',
     'removeBookmark': 'Quitar marcador',
     'searchHint': 'Buscar publicaciones, @usuarios, #etiquetas o URL',
     'posts': 'Publicaciones',
@@ -1219,6 +1291,19 @@ const Map<String, Map<String, String>> _strings = {
     'signInForBookmarks':
         'Inicia sessió en un compte de Mastodon per veure els marcadors.',
     'noBookmarksYet': 'Encara no hi ha marcadors.',
+    'noFavouritesYet': 'Encara no hi ha favorits.',
+    'noAnnouncementsYet': 'No hi ha anuncis actius del servidor.',
+    'noScheduledPostsYet': 'No hi ha publicacions programades.',
+    'noConversationsYet': 'Encara no hi ha converses directes.',
+    'noTrendingTagsYet': 'No hi ha etiquetes en tendència.',
+    'noTrendingPostsYet': 'No hi ha publicacions en tendència.',
+    'noTrendingLinksYet': 'No hi ha enllaços en tendència.',
+    'noMutedAccountsYet': 'No hi ha comptes silenciats.',
+    'noBlockedAccountsYet': 'No hi ha comptes bloquejats.',
+    'noBlockedDomainsYet': 'No hi ha dominis bloquejats.',
+    'noFollowRequestsYet': 'No hi ha sol·licituds de seguiment pendents.',
+    'loadingAmicProfile': 'Carregant el teu perfil d’Amic…',
+    'couldNotLoadAmicProfile': 'No s’ha pogut carregar el teu perfil d’Amic.',
     'removeBookmark': 'Elimina el marcador',
     'searchHint': 'Cerca publicacions, @usuaris, #etiquetes o URL',
     'posts': 'Publicacions',

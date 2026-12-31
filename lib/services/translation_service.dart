@@ -146,11 +146,25 @@ class TranslationService extends ChangeNotifier {
   final http.Client Function() _httpClientFactory;
   final MastodonClient Function(Account account)? mastodonClientFactory;
 
+  /// Maximum number of cached translations. Each entry holds the full
+  /// translated body, so an unbounded map grows for the whole session on a
+  /// busy timeline. Oldest entries are evicted first (Dart maps preserve
+  /// insertion order).
+  static const int maxCachedTranslations = 200;
+
   /// Cache keyed by `$statusId::$targetLang`.
   final Map<String, TranslationResult> _cache = {};
 
   /// Active UI state per status ID (shown inline under that status).
   final Map<String, StatusTranslationState> _activeByStatusId = {};
+
+  void _cacheResult(String cacheKey, TranslationResult result) {
+    _cache.remove(cacheKey);
+    _cache[cacheKey] = result;
+    while (_cache.length > maxCachedTranslations) {
+      _cache.remove(_cache.keys.first);
+    }
+  }
 
   StatusTranslationState? stateFor(String statusId) =>
       _activeByStatusId[statusId];
@@ -217,7 +231,7 @@ class TranslationService extends ChangeNotifier {
           targetLang: lang,
           endpoint: settings.localTranslationEndpoint,
         );
-        _cache[cacheKey] = localResult;
+        _cacheResult(cacheKey, localResult);
         _activeByStatusId[status.id] = StatusTranslationState(
           result: localResult,
           targetLang: lang,
@@ -291,7 +305,7 @@ class TranslationService extends ChangeNotifier {
           provider: resp.provider,
           isLocal: false,
         );
-        _cache[cacheKey] = instanceResult;
+        _cacheResult(cacheKey, instanceResult);
         _activeByStatusId[status.id] = StatusTranslationState(
           result: instanceResult,
           targetLang: lang,

@@ -62,8 +62,14 @@ class E2eeKeyStore extends ChangeNotifier {
   final Map<String, E2eeIdentity> _identities = {};
   final Map<String, PinnedPeerKey> _pinnedPeers = {};
   bool _loaded = false;
+  bool _loadFailed = false;
 
   bool get isLoaded => _loaded;
+
+  /// True when persisted E2EE state existed but could not be parsed. The
+  /// identities are then gone, so the UI must warn the user instead of
+  /// silently presenting a fresh key as if it were their existing one.
+  bool get loadFailed => _loadFailed;
 
   List<E2eeIdentity> get allIdentities => List.unmodifiable(_identities.values);
 
@@ -86,7 +92,10 @@ class E2eeKeyStore extends ChangeNotifier {
           }
         }
       } catch (_) {
-        // Ignore corrupt persisted keys.
+        // Corrupt persisted identities: the user's key is unrecoverable, so
+        // record the failure for the UI rather than pretending it never
+        // happened.
+        _loadFailed = true;
       }
     }
 
@@ -101,7 +110,11 @@ class E2eeKeyStore extends ChangeNotifier {
             );
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Corrupt pinned peers: TOFU pins are re-established on next contact,
+        // but the user should still know the store was damaged.
+        _loadFailed = true;
+      }
     }
 
     _loaded = true;

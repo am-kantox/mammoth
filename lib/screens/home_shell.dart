@@ -10,6 +10,7 @@ import '../state/notification_store.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/account_switcher_sheet.dart';
 import '../widgets/post_body.dart';
+import '../widgets/text_prompt_dialog.dart';
 import '../widgets/update_dialog.dart';
 import 'add_account_screen.dart';
 import 'amic_hub_screen.dart';
@@ -116,31 +117,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   Future<void> _openThreadByUrl() async {
     final l10n = AppLocalizations.of(context);
-    final controller = TextEditingController();
-    final url = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.openActivityPubThread),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            hintText: 'https://mastodon.social/@user/123456789',
-          ),
-          keyboardType: TextInputType.url,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: Text(l10n.open),
-          ),
-        ],
-      ),
+    final url = await showTextPromptDialog(
+      context,
+      title: l10n.openActivityPubThread,
+      hintText: 'https://mastodon.social/@user/123456789',
+      keyboardType: TextInputType.url,
+      confirmLabel: l10n.open,
     );
-    controller.dispose();
     if (url == null || url.isEmpty) return;
 
     final client = widget.appState.createMastodonClient();
