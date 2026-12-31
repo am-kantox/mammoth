@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mammoth/models/account.dart';
+import 'package:mammoth/models/status.dart';
 import 'package:mammoth/screens/compose_screen.dart';
 import 'package:mammoth/screens/search_screen.dart';
+import 'package:mammoth/screens/settings_screen.dart';
 import 'package:mammoth/services/mastodon_client.dart';
 import 'package:mammoth/state/app_state.dart';
 import 'package:mammoth/theme/mammoth_theme.dart';
@@ -144,6 +146,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          key: const ValueKey('reply_app'),
           theme: buildMammothTheme(brightness: Brightness.dark),
           home: SearchScreen(
             appState: appState,
@@ -252,6 +255,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          key: const ValueKey('reply_app'),
           theme: buildMammothTheme(brightness: Brightness.dark),
           home: ComposeScreen(
             appState: appState,
@@ -309,6 +313,156 @@ void main() {
       );
       final tf = tester.widget<TextField>(field);
       expect(tf.controller!.text, 'Hi @mudasobwa@mastodon.social ');
+    },
+  );
+
+  testWidgets(
+    'ComposeScreen shows Posting as / Replying as account dropdown and honors persisted default visibility',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      const acct1 = Account(
+        id: 'mastodon:alice@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'alice',
+        acct: 'alice@mastodon.social',
+        displayName: 'Alice',
+        accessToken: 'tok1',
+      );
+      const acct2 = Account(
+        id: 'mastodon:bob@mastodon.ml',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.ml',
+        username: 'bob',
+        acct: 'bob@mastodon.ml',
+        displayName: 'Bob',
+        accessToken: 'tok2',
+      );
+      await appState.addOrUpdateAccount(acct1, setActive: true);
+      await appState.addOrUpdateAccount(acct2, setActive: false);
+
+      // 1. Change default visibility in SettingsScreen to `unlisted`.
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('reply_app'),
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: SettingsScreen(appState: appState),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('setting_default_visibility')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.byKey(const Key('setting_default_visibility')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Unlisted').last);
+      await tester.pumpAndSettle();
+      expect(appState.settings.lastPostVisibility, 'unlisted');
+
+      // 2. Open New Post ComposeScreen: defaults to active account (acct1)
+      // and persisted visibility (`unlisted`), and switching to acct2 posts from acct2.
+      String? postedByAccountId;
+      String? postedVisibility;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('compose_new_app'),
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: ComposeScreen(
+            appState: appState,
+            clientFactory: (acct) => MastodonClient(
+              instanceUrl: acct.instanceUrl,
+              accessToken: acct.accessToken,
+              httpClient: MockClient((request) async {
+                if (request.url.path == '/api/v1/statuses' &&
+                    request.method == 'POST') {
+                  postedByAccountId = acct.id;
+                  final body = jsonDecode(request.body) as Map<String, dynamic>;
+                  postedVisibility = body['visibility'] as String?;
+                  return http.Response(
+                    jsonEncode({
+                      'id': 'new_1',
+                      'uri': '${acct.instanceUrl}/statuses/new_1',
+                      'url': '${acct.instanceUrl}/statuses/new_1',
+                      'created_at': '2026-06-01T12:00:00Z',
+                      'content': '<p>Hello from Bob</p>',
+                      'account': {
+                        'id': 'u2',
+                        'username': acct.username,
+                        'acct': acct.acct,
+                        'display_name': acct.displayName,
+                      },
+                    }),
+                    200,
+                  );
+                }
+                return http.Response('{}', 200);
+              }),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('compose_account_dropdown')), findsOneWidget);
+      expect(find.text('Posting as'), findsOneWidget);
+      expect(find.text('@alice@mastodon.social'), findsOneWidget);
+
+      // Switch Posting as dropdown to Bob (acct2).
+      await tester.tap(find.byKey(const Key('compose_account_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .byKey(const Key('compose_account_option_mastodon:bob@mastodon.ml'))
+            .last,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('compose_text_field')),
+        'Hello from Bob',
+      );
+      await tester.tap(find.byKey(const Key('compose_submit_button')));
+      await tester.pumpAndSettle();
+
+      expect(postedByAccountId, acct2.id);
+      expect(postedVisibility, 'unlisted');
+
+      // 3. Open Reply ComposeScreen with receiving account acct2:
+      // defaults to acct2 ("Replying as") even though activeAccount is acct1.
+      final incoming = Status(
+        id: 'orig_99',
+        uri: 'https://mastodon.ml/@carol/99',
+        url: 'https://mastodon.ml/@carol/99',
+        account: const StatusAccount(
+          id: 'u_carol',
+          username: 'carol',
+          acct: 'carol@mastodon.ml',
+          displayName: 'Carol',
+        ),
+        contentHtml: '<p>Hi Bob!</p>',
+        createdAt: DateTime.utc(2026, 6, 1, 12, 0),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('compose_reply_app'),
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: ComposeScreen(
+            appState: appState,
+            account: acct2,
+            replyTo: incoming,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Replying as'), findsOneWidget);
+      expect(find.text('@bob@mastodon.ml'), findsOneWidget);
     },
   );
 }

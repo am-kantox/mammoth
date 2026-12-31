@@ -359,6 +359,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
+                  child: DropdownButtonFormField<String>(
+                    key: const Key('setting_default_visibility'),
+                    initialValue: settings.lastPostVisibility,
+                    decoration: const InputDecoration(
+                      labelText: 'Default publication visibility',
+                      isDense: true,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'public',
+                        child: Text(l10n.visibilityPublic),
+                      ),
+                      DropdownMenuItem(
+                        value: 'unlisted',
+                        child: Text(l10n.visibilityUnlisted),
+                      ),
+                      DropdownMenuItem(
+                        value: 'private',
+                        child: Text(l10n.visibilityFollowers),
+                      ),
+                      DropdownMenuItem(
+                        value: 'direct',
+                        child: Text(l10n.visibilityDirect),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        appState.setLastPostVisibility(value);
+                      }
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

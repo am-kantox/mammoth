@@ -229,6 +229,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
   final _spoilerController = TextEditingController();
   final _lemmyTitleController = TextEditingController();
   final _lemmyUrlController = TextEditingController();
+  Account? _selectedAccount;
+  bool _userPickedAccount = false;
   List<LemmyCommunity> _lemmyCommunities = const [];
   int? _selectedLemmyCommunityId;
   bool _loadingLemmyCommunities = false;
@@ -256,6 +258,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedAccount = widget.account ?? widget.appState.activeAccount;
     final edit = widget.editStatus;
     if (edit != null) {
       _visibility = normalizePostVisibility(edit.visibility);
@@ -556,8 +559,62 @@ class _ComposeScreenState extends State<ComposeScreen> {
     setState(() => _scheduledAt = picked);
   }
 
-  Account? get _effectiveAccount =>
-      widget.account ?? widget.appState.activeAccount;
+  @override
+  void didUpdateWidget(covariant ComposeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.account?.id != widget.account?.id ||
+        oldWidget.replyTo?.id != widget.replyTo?.id) {
+      _userPickedAccount = false;
+      _selectedAccount = widget.account ?? widget.appState.activeAccount;
+    }
+  }
+
+  Account? get _effectiveAccount => _userPickedAccount
+      ? (_selectedAccount ?? widget.account ?? widget.appState.activeAccount)
+      : (widget.account ?? widget.appState.activeAccount);
+
+  List<Account> get _selectableAccounts {
+    final writable = widget.appState.accounts
+        .where((a) => !a.isReadOnly)
+        .toList();
+    final current = _effectiveAccount;
+    if (current != null && !writable.any((a) => a.id == current.id)) {
+      writable.insert(0, current);
+    }
+    return writable;
+  }
+
+  void _onSelectAccount(Account next) {
+    if (_effectiveAccount?.id == next.id) return;
+    _mentionDebounce?.cancel();
+    _mentionSearchGen++;
+    setState(() {
+      _selectedAccount = next;
+      _userPickedAccount = true;
+      _activeMention = null;
+      _mentionSuggestions = const [];
+      _loadingMentions = false;
+      _error = null;
+      if (widget.replyTo != null &&
+          !_userEditedText &&
+          next.kind != ServerKind.lemmy) {
+        final prefill = buildReplyPrefill(
+          replyTo: widget.replyTo!,
+          replyingAccount: next,
+          conversationStatuses: widget.conversationStatuses,
+        );
+        _textController.value = TextEditingValue(
+          text: prefill.text,
+          selection: TextSelection.collapsed(offset: prefill.cursorOffset),
+        );
+      }
+    });
+    if (next.kind == ServerKind.lemmy && widget.replyTo == null) {
+      _lemmyCommunities = const [];
+      _selectedLemmyCommunityId = null;
+      _loadLemmyCommunities();
+    }
+  }
 
   Future<void> _publish() async {
     final account = _effectiveAccount;
@@ -735,7 +792,35 @@ class _ComposeScreenState extends State<ComposeScreen> {
             return;
           }
           await widget.appState.setLastPostVisibility(_visibility);
+          final switchedAccount =
+              widget.account != null && account.id != widget.account!.id;
+          var effectiveReplyToId = widget.replyTo?.id;
+          if (switchedAccount && widget.replyTo != null) {
+            final replyUri = widget.replyTo!.uri.isNotEmpty
+                ? widget.replyTo!.uri
+                : widget.replyTo!.url;
+            if (replyUri.isNotEmpty) {
+              try {
+                final resolved = await client.resolveStatusUrl(replyUri);
+                if (resolved != null) {
+                  effectiveReplyToId = resolved.id;
+                }
+              } catch (_) {}
+            }
+          }
           final quoted = widget.quoteStatus;
+          var effectiveQuoteId = quoted?.id;
+          if (switchedAccount && quoted != null) {
+            final quoteUri = quoted.uri.isNotEmpty ? quoted.uri : quoted.url;
+            if (quoteUri.isNotEmpty) {
+              try {
+                final resolved = await client.resolveStatusUrl(quoteUri);
+                if (resolved != null) {
+                  effectiveQuoteId = resolved.id;
+                }
+              } catch (_) {}
+            }
+          }
           if (quoted != null &&
               !quoted.supportsNativeQuote &&
               quoted.url.isNotEmpty &&
@@ -745,8 +830,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
           await client.postStatus(
             text: payloadText,
             sanitizeLinks: sanitize && !_encryptDirect,
-            inReplyToId: widget.replyTo?.id,
-            quotedStatusId: quoted?.id,
+            inReplyToId: effectiveReplyToId,
+            quotedStatusId: effectiveQuoteId,
             spoilerText: _showCw ? _spoilerController.text : null,
             visibility: _visibility,
             mediaIds: mediaIds,
@@ -818,26 +903,77 @@ class _ComposeScreenState extends State<ComposeScreen> {
           if (account != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    margin: const EdgeInsets.only(right: 6),
-                    decoration: BoxDecoration(
-                      color: Color(account.ribbonColorValue),
-                      shape: BoxShape.circle,
+              child: _isEditing
+                  ? Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          margin: const EdgeInsets.only(right: 6),
+                          decoration: BoxDecoration(
+                            color: Color(account.ribbonColorValue),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        Text(
+                          'Editing as ${account.fullHandle}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: MammothPalette.of(context).textSecondary,
+                          ),
+                        ),
+                      ],
+                    )
+                  : DropdownButtonFormField<String>(
+                      key: const Key('compose_account_dropdown'),
+                      initialValue: account.id,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: _isQuoting
+                            ? 'Quoting as'
+                            : (widget.replyTo != null
+                                  ? 'Replying as'
+                                  : 'Posting as'),
+                        isDense: true,
+                      ),
+                      items: [
+                        for (final acct in _selectableAccounts)
+                          DropdownMenuItem<String>(
+                            key: Key('compose_account_option_${acct.id}'),
+                            value: acct.id,
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  margin: const EdgeInsets.only(right: 8),
+                                  decoration: BoxDecoration(
+                                    color: Color(acct.ribbonColorValue),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    acct.fullHandle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13.5),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                      onChanged: (selectedId) {
+                        if (selectedId == null) return;
+                        for (final acct in _selectableAccounts) {
+                          if (acct.id == selectedId) {
+                            _onSelectAccount(acct);
+                            break;
+                          }
+                        }
+                      },
                     ),
-                  ),
-                  Text(
-                    '${_isEditing ? "Editing" : (_isQuoting ? "Quoting" : (widget.replyTo != null ? "Replying" : "Posting"))} as ${account.fullHandle}',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: MammothPalette.of(context).textSecondary,
-                    ),
-                  ),
-                ],
-              ),
             ),
           if (_error != null) ...[
             Text(_error!, style: const TextStyle(color: Colors.redAccent)),
