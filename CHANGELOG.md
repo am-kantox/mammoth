@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-31
+
+### Added
+- **Server-fetched compose character limit & live counter** (`ComposeScreen`, `MastodonClient.fetchMaxStatusCharacters`): queries each instance's allowed character limit from `/api/v2/instance` (`configuration.statuses.max_characters`) with `/api/v1/instance` (`max_toot_chars`) fallback and per-instance caching, displays a live `used/max` counter (including content warning text) that updates when switching accounts, and stops accepting additional input once the limit is reached.
+
 ## [0.6.3] - 2026-12-31
 
 ### Added

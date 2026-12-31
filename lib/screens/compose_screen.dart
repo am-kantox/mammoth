@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/e2ee_service.dart';
@@ -252,6 +252,10 @@ class _ComposeScreenState extends State<ComposeScreen> {
   bool _loadingMentions = false;
   List<StatusAccount> _mentionSuggestions = const [];
 
+  // Server-reported character limit for the active Mastodon-family account.
+  int? _maxCharacters;
+  int _maxCharsGen = 0;
+
   bool get _isEditing => widget.editStatus != null;
   bool get _isQuoting => widget.quoteStatus != null;
 
@@ -299,6 +303,46 @@ class _ComposeScreenState extends State<ComposeScreen> {
           widget.replyTo == null) {
         _loadLemmyCommunities();
       }
+    }
+    _loadMaxCharacters(_effectiveAccount);
+  }
+
+  Future<void> _loadMaxCharacters(Account? account) async {
+    final gen = ++_maxCharsGen;
+    if (account == null || account.kind != ServerKind.mastodon) {
+      if (_maxCharacters != null && mounted) {
+        setState(() => _maxCharacters = null);
+      } else {
+        _maxCharacters = null;
+      }
+      return;
+    }
+    final cached = MastodonClient.cachedMaxStatusCharacters(
+      account.instanceUrl,
+    );
+    final initial = cached ?? MastodonClient.defaultMaxStatusCharacters;
+    if (_maxCharacters != initial) {
+      if (mounted) {
+        setState(() => _maxCharacters = initial);
+      } else {
+        _maxCharacters = initial;
+      }
+    }
+    if (cached != null) return;
+
+    final client = widget.clientFactory != null
+        ? widget.clientFactory!(account)
+        : widget.appState.createMastodonClientFor(account);
+    try {
+      final fetched = await client.fetchMaxStatusCharacters();
+      if (!mounted || gen != _maxCharsGen) return;
+      if (fetched != null && fetched != _maxCharacters) {
+        setState(() => _maxCharacters = fetched);
+      }
+    } catch (_) {
+      // Keep default limit if the server is unreachable.
+    } finally {
+      client.close();
     }
   }
 
@@ -476,11 +520,21 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final start = match.start.clamp(0, text.length);
     final end = match.end.clamp(start, text.length);
     final inserted = '${acct.handle} ';
-    final updated = text.replaceRange(start, end, inserted);
+    var updated = text.replaceRange(start, end, inserted);
+    var nextOffset = start + inserted.length;
+    final maxChars = _maxCharacters;
+    if (maxChars != null) {
+      final cwLen = _showCw ? _spoilerController.text.characters.length : 0;
+      final allowedBody = (maxChars - cwLen).clamp(0, maxChars);
+      if (updated.characters.length > allowedBody) {
+        updated = updated.characters.take(allowedBody).toString();
+        nextOffset = nextOffset.clamp(0, updated.length);
+      }
+    }
 
     _textController.value = TextEditingValue(
       text: updated,
-      selection: TextSelection.collapsed(offset: start + inserted.length),
+      selection: TextSelection.collapsed(offset: nextOffset),
     );
     setState(() {
       _activeMention = null;
@@ -566,6 +620,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
         oldWidget.replyTo?.id != widget.replyTo?.id) {
       _userPickedAccount = false;
       _selectedAccount = widget.account ?? widget.appState.activeAccount;
+      _loadMaxCharacters(_effectiveAccount);
     }
   }
 
@@ -614,6 +669,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
       _selectedLemmyCommunityId = null;
       _loadLemmyCommunities();
     }
+    _loadMaxCharacters(next);
   }
 
   Future<void> _publish() async {
@@ -884,6 +940,20 @@ class _ComposeScreenState extends State<ComposeScreen> {
     final sanitized = sanitize ? LinkSanitizer.sanitizeText(raw) : raw;
     final linksWillBeCleaned = sanitize && sanitized != raw;
 
+    final maxChars = _maxCharacters;
+    final bodyChars = raw.characters.length;
+    final cwChars = (_showCw && !isSimpleToolbar)
+        ? _spoilerController.text.characters.length
+        : 0;
+    final totalChars = bodyChars + cwChars;
+    final allowedBodyChars = maxChars != null
+        ? (maxChars - cwChars).clamp(0, maxChars)
+        : null;
+    final allowedCwChars = maxChars != null
+        ? (maxChars - bodyChars).clamp(0, maxChars)
+        : null;
+    final overLimit = maxChars != null && totalChars > maxChars;
+
     // Disable Publish when there is nothing to send, instead of silently
     // doing nothing on tap. A Lemmy top-level post can be title-only.
     final hasContent =
@@ -893,7 +963,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
         (isLemmy &&
             widget.replyTo == null &&
             _lemmyTitleController.text.trim().isNotEmpty);
-    final canPublish = !_sending && hasContent;
+    final canPublish = !_sending && hasContent && !overLimit;
 
     return Scaffold(
       appBar: AppBar(
@@ -1055,7 +1125,14 @@ class _ComposeScreenState extends State<ComposeScreen> {
             TextField(
               key: const Key('compose_cw_field'),
               controller: _spoilerController,
-              onChanged: (_) => _userEditedText = true,
+              inputFormatters: [
+                if (allowedCwChars != null)
+                  LengthLimitingTextInputFormatter(
+                    allowedCwChars,
+                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                  ),
+              ],
+              onChanged: (_) => setState(() => _userEditedText = true),
               decoration: const InputDecoration(labelText: 'Content warning'),
             ),
             const SizedBox(height: 10),
@@ -1066,9 +1143,39 @@ class _ComposeScreenState extends State<ComposeScreen> {
             autofocus: widget.replyTo != null || _isQuoting,
             maxLines: 8,
             minLines: 5,
+            inputFormatters: [
+              if (allowedBodyChars != null)
+                LengthLimitingTextInputFormatter(
+                  allowedBodyChars,
+                  maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                ),
+            ],
             onChanged: (_) => _handleTextChanged(),
             decoration: const InputDecoration(hintText: 'Write your post…'),
           ),
+          if (maxChars != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '$totalChars/$maxChars',
+                  key: const Key('compose_char_counter'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: totalChars >= maxChars
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: totalChars >= maxChars
+                        ? Colors.redAccent
+                        : (maxChars - totalChars <= 20
+                              ? MammothColors.star
+                              : MammothPalette.of(context).textSecondary),
+                  ),
+                ),
+              ),
+            ),
           if (_activeMention != null &&
               (_loadingMentions || _mentionSuggestions.isNotEmpty))
             Padding(

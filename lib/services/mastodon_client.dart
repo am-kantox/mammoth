@@ -67,6 +67,68 @@ class MastodonClient {
   static const String oobRedirectUri = 'urn:ietf:wg:oauth:2.0:oob';
   static const String defaultScopes = 'read write follow push';
   static const String pixelfedScopes = 'read write follow';
+  static const int defaultMaxStatusCharacters = 500;
+
+  static final Map<String, int> _maxCharsCache = <String, int>{};
+
+  /// Returns a previously fetched character limit for [instanceUrl], if cached.
+  static int? cachedMaxStatusCharacters(String instanceUrl) =>
+      _maxCharsCache[instanceUrl];
+
+  /// Clears the in-memory per-instance character-limit cache (useful in tests).
+  static void clearMaxStatusCharactersCache() => _maxCharsCache.clear();
+
+  /// Parses the server's status character limit from an `/api/v2/instance` or
+  /// `/api/v1/instance` JSON payload (`configuration.statuses.max_characters`
+  /// or `max_toot_chars`). Returns `null` if unavailable or non-positive.
+  static int? parseMaxStatusCharacters(Map<String, dynamic> data) {
+    final config = data['configuration'];
+    if (config is Map<String, dynamic>) {
+      final statuses = config['statuses'];
+      if (statuses is Map<String, dynamic>) {
+        final maxChars = (statuses['max_characters'] as num?)?.toInt();
+        if (maxChars != null && maxChars > 0) return maxChars;
+      }
+    }
+    final legacy = (data['max_toot_chars'] as num?)?.toInt();
+    if (legacy != null && legacy > 0) return legacy;
+    return null;
+  }
+
+  /// Queries the server's allowed status character limit from
+  /// `/api/v2/instance`, falling back to `/api/v1/instance`.
+  ///
+  /// Caches positive results per [instanceUrl]. Returns `null` on error or if
+  /// the server does not advertise a limit.
+  Future<int?> fetchMaxStatusCharacters({bool bypassCache = false}) async {
+    if (!bypassCache) {
+      final cached = _maxCharsCache[instanceUrl];
+      if (cached != null) return cached;
+    }
+    for (final path in const ['/api/v2/instance', '/api/v1/instance']) {
+      try {
+        final resp = await _http
+            .get(_uri(path), headers: _headers())
+            .timeout(const Duration(seconds: 6));
+        if (resp.statusCode < 200 ||
+            resp.statusCode >= 300 ||
+            resp.body.isEmpty) {
+          continue;
+        }
+        final data = jsonDecode(resp.body);
+        if (data is Map<String, dynamic>) {
+          final parsed = parseMaxStatusCharacters(data);
+          if (parsed != null) {
+            _maxCharsCache[instanceUrl] = parsed;
+            return parsed;
+          }
+        }
+      } catch (_) {
+        // Try next endpoint or return null.
+      }
+    }
+    return null;
+  }
 
   /// Detects server software (e.g. `'pixelfed'`, `'gotosocial'`, `'akkoma'`,
   /// `'pleroma'`, `'mastodon'`) from `/api/v1/instance`. Returns `''` on error.
