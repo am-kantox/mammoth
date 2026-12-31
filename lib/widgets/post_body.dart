@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/e2ee_service.dart';
 import '../core/html_text_parser.dart';
 import '../core/link_sanitizer.dart';
+import '../core/media_type_resolver.dart';
 import '../l10n/app_localizations.dart';
 import '../models/status.dart';
 import '../services/e2ee_key_store.dart';
@@ -575,13 +576,39 @@ class _MediaGridTile extends StatefulWidget {
 
 class _MediaGridTileState extends State<_MediaGridTile> {
   bool _failed = false;
+  MediaKind? _probedKind;
+  bool _probeRequested = false;
+
+  MediaAttachment get _item => widget.visible[widget.index];
+
+  MediaKind get _effectiveKind =>
+      _probedKind ?? MediaTypeResolver.classifyAttachmentSync(_item);
 
   @override
   void didUpdateWidget(covariant _MediaGridTile oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.visible[oldWidget.index].previewUrl !=
-        widget.visible[widget.index].previewUrl) {
+    if (oldWidget.visible[oldWidget.index].previewUrl != _item.previewUrl ||
+        oldWidget.visible[oldWidget.index].url != _item.url ||
+        oldWidget.visible[oldWidget.index].type != _item.type) {
       _failed = false;
+      _probedKind = null;
+      _probeRequested = false;
+    }
+  }
+
+  Future<void> _probeOnImageError() async {
+    if (_probeRequested || _item.url.trim().isEmpty) return;
+    _probeRequested = true;
+    final resolved = await MediaTypeResolver.instance.resolveAttachment(
+      _item,
+      forceProbe: true,
+    );
+    if (!mounted) return;
+    if (resolved.isPlayable) {
+      setState(() {
+        _probedKind = resolved;
+        _failed = false;
+      });
     }
   }
 
@@ -615,10 +642,257 @@ class _MediaGridTileState extends State<_MediaGridTile> {
     );
   }
 
+  Widget _buildMediaTypeBadge(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+
+  void _openViewer(BuildContext context) {
+    showImageViewer(
+      context,
+      attachments: widget.visible,
+      initialIndex: widget.index,
+    );
+  }
+
+  Widget _buildAudioTile(BuildContext context, String altText) {
+    final palette = MammothPalette.of(context);
+    final l10n = AppLocalizations.of(context);
+    final item = _item;
+    final hasArt = MediaTypeResolver.hasImagePreview(item);
+    final title = altText.isNotEmpty
+        ? altText
+        : MediaTypeResolver.displayLabel(item.url, fallback: 'AUDIO');
+
+    return Semantics(
+      button: true,
+      label: l10n.playAudio,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Material(
+          color: palette.surfaceElevated,
+          child: InkWell(
+            key: Key('audio_attachment_tile_${item.id}'),
+            onTap: () => _openViewer(context),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                border: Border.all(color: palette.border),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  if (hasArt)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: NetworkImageWithPlaceholder(
+                          url: item.previewUrl,
+                          fit: BoxFit.cover,
+                          hideOnError: true,
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: palette.accent.withValues(alpha: 0.16),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.audiotrack_rounded,
+                        color: palette.accent,
+                        size: 22,
+                      ),
+                    ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            _buildMediaTypeBadge('AUDIO'),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l10n.playAudio,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: palette.accent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVideoTile(BuildContext context, MediaKind kind, String altText) {
+    final l10n = AppLocalizations.of(context);
+    final item = _item;
+    final badgeText = kind == MediaKind.gifv ? 'GIF' : 'VIDEO';
+    final canShowPoster = !_failed && MediaTypeResolver.hasImagePreview(item);
+
+    return Stack(
+      children: [
+        Semantics(
+          button: true,
+          label: altText.isNotEmpty
+              ? '${l10n.playVideo}: $altText'
+              : l10n.playVideo,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: Key('video_attachment_tile_${item.id}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _openViewer(context),
+              child: canShowPoster
+                  ? NetworkImageWithPlaceholder(
+                      url: item.previewUrl,
+                      fit: BoxFit.cover,
+                      aspectRatio: widget.aspectRatio,
+                      onError: () {
+                        if (mounted && !_failed) {
+                          setState(() => _failed = true);
+                        }
+                      },
+                    )
+                  : AspectRatio(
+                      aspectRatio: widget.aspectRatio,
+                      child: Container(
+                        color: const Color(0xFF14181E),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: 34),
+                            Text(
+                              MediaTypeResolver.displayLabel(
+                                item.url,
+                                fallback: badgeText,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Center(
+              child: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.35),
+                    width: 1.5,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: 32,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 6,
+          top: 6,
+          child: IgnorePointer(child: _buildMediaTypeBadge(badgeText)),
+        ),
+        if (altText.isNotEmpty)
+          Positioned(
+            left: 6,
+            bottom: 6,
+            child: _buildAltBadge(context, altText),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final item = widget.visible[widget.index];
+    final item = _item;
     final altText = item.description?.trim() ?? '';
+    final kind = _effectiveKind;
+
+    if (kind.isAudio) {
+      return _buildAudioTile(context, altText);
+    }
+    if (kind.isVideo) {
+      return _buildVideoTile(context, kind, altText);
+    }
 
     if (_failed) {
       final palette = MammothPalette.of(context);
@@ -662,11 +936,7 @@ class _MediaGridTileState extends State<_MediaGridTile> {
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => showImageViewer(
-                context,
-                attachments: widget.visible,
-                initialIndex: widget.index,
-              ),
+              onTap: () => _openViewer(context),
               child: NetworkImageWithPlaceholder(
                 url: item.previewUrl,
                 fit: BoxFit.cover,
@@ -674,6 +944,7 @@ class _MediaGridTileState extends State<_MediaGridTile> {
                 onError: () {
                   if (mounted && !_failed) {
                     setState(() => _failed = true);
+                    _probeOnImageError();
                   }
                 },
               ),
@@ -917,10 +1188,25 @@ class _PreviewCardView extends StatelessWidget {
     final targetUrl = sanitizeLinks
         ? LinkSanitizer.sanitizeUrl(card.url)
         : card.url;
+    final directMediaKind = MediaTypeResolver.classifyUrl(targetUrl);
+    final isDirectPlayable = directMediaKind?.isPlayable ?? false;
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: onOpenUrl == null ? null : () => onOpenUrl!(targetUrl),
+      onTap: isDirectPlayable
+          ? () => showImageViewer(
+              context,
+              attachments: [
+                MediaAttachment(
+                  id: 'card_${targetUrl.hashCode}',
+                  type: directMediaKind!.isAudio ? 'audio' : 'video',
+                  url: targetUrl,
+                  previewUrl: card.imageUrl,
+                  description: card.title,
+                ),
+              ],
+            )
+          : (onOpenUrl == null ? null : () => onOpenUrl!(targetUrl)),
       child: Container(
         decoration: BoxDecoration(
           color: palette.surface,

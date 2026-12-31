@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-31
+
+### Added
+- **Inline video, GIFV, and audio playback** (`MediaPlayerView`, `video_player`): tapping video, GIFV, or audio attachments (MP4, WebM, MOV, HLS, MP3, OGG, Opus, AAC/M4A, FLAC, WAV, etc.) opens an inline media player with play/pause/replay, seek scrubber, duration display, mute toggle, and external-player fallback (including unsupported desktop platforms).
+- **MIME & media type detection** (`MediaTypeResolver`): classifies attachments by declared ActivityPub type, URL extension, and HTTP `Content-Type` probing (`HEAD` with 1-byte `Range` `GET` fallback and bounded FIFO cache) so extensionless or mislabeled video/audio URLs open in the player instead of failing as broken images.
+
+### Fixed
+- **Feed & Lemmy video/audio attachment rendering**: feed video/GIFV tiles now display a play button overlay and `VIDEO`/`GIF` badge (with a clean dark fallback when no poster is available), audio attachments render an inline `AUDIO` card instead of attempting `Image.network`, direct video/audio preview cards open in the media player, and `LemmyClient` classifies video/audio post and markdown URLs properly.
+
 ## [0.6.2] - 2026-12-31
 
 ### Fixed

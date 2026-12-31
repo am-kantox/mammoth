@@ -158,6 +158,16 @@ class AppLocalizations {
   // Media, ALT, Translation
   String get imageLoading => _t('imageLoading');
   String get imageUnavailable => _t('imageUnavailable');
+  String get playVideo => _t('playVideo');
+  String get playAudio => _t('playAudio');
+  String get openInExternalPlayer => _t('openInExternalPlayer');
+  String get videoUnavailable => _t('videoUnavailable');
+  String get audioUnavailable => _t('audioUnavailable');
+  String get play => _t('play');
+  String get pause => _t('pause');
+  String get replay => _t('replay');
+  String get mute => _t('mute');
+  String get unmute => _t('unmute');
   String get showSpoiler => _t('showSpoiler');
   String get hideSpoiler => _t('hideSpoiler');
   String get imageDescriptionAlt => _t('imageDescriptionAlt');
@@ -407,6 +417,16 @@ const Map<String, Map<String, String>> _strings = {
     'copyCleanLink': 'Copy clean link',
     'imageLoading': '⌛ Loading…',
     'imageUnavailable': 'Image unavailable',
+    'playVideo': 'Play video',
+    'playAudio': 'Play audio',
+    'openInExternalPlayer': 'Open in external player',
+    'videoUnavailable': 'Inline video playback is unavailable on this device.',
+    'audioUnavailable': 'Inline audio playback is unavailable on this device.',
+    'play': 'Play',
+    'pause': 'Pause',
+    'replay': 'Replay',
+    'mute': 'Mute',
+    'unmute': 'Unmute',
     'showSpoiler': 'Show',
     'hideSpoiler': 'Hide',
     'imageDescriptionAlt': 'Image description (ALT)',
@@ -612,6 +632,18 @@ const Map<String, Map<String, String>> _strings = {
     'copyCleanLink': 'Копировать чистую ссылку',
     'imageLoading': '⌛ Загрузка…',
     'imageUnavailable': 'Изображение недоступно',
+    'playVideo': 'Воспроизвести видео',
+    'playAudio': 'Воспроизвести аудио',
+    'openInExternalPlayer': 'Открыть во внешнем плеере',
+    'videoUnavailable':
+        'Встроенное воспроизведение видео недоступно на этом устройстве.',
+    'audioUnavailable':
+        'Встроенное воспроизведение аудио недоступно на этом устройстве.',
+    'play': 'Воспроизвести',
+    'pause': 'Пауза',
+    'replay': 'Повторить',
+    'mute': 'Выключить звук',
+    'unmute': 'Включить звук',
     'showSpoiler': 'Показать',
     'hideSpoiler': 'Скрыть',
     'imageDescriptionAlt': 'Описание изображения (ALT)',
@@ -816,6 +848,18 @@ const Map<String, Map<String, String>> _strings = {
     'copyCleanLink': 'Bereinigten Link kopieren',
     'imageLoading': '⌛ Laden…',
     'imageUnavailable': 'Bild nicht verfügbar',
+    'playVideo': 'Video abspielen',
+    'playAudio': 'Audio abspielen',
+    'openInExternalPlayer': 'Im externen Player öffnen',
+    'videoUnavailable':
+        'Eingebettete Videowiedergabe ist auf diesem Gerät nicht verfügbar.',
+    'audioUnavailable':
+        'Eingebettete Audiowiedergabe ist auf diesem Gerät nicht verfügbar.',
+    'play': 'Abspielen',
+    'pause': 'Pause',
+    'replay': 'Erneut abspielen',
+    'mute': 'Stumm',
+    'unmute': 'Ton an',
     'showSpoiler': 'Anzeigen',
     'hideSpoiler': 'Ausblenden',
     'imageDescriptionAlt': 'Bildbeschreibung (ALT)',
@@ -1025,6 +1069,16 @@ const Map<String, Map<String, String>> _strings = {
     'copyCleanLink': 'Copiar enlace limpio',
     'imageLoading': '⌛ Cargando…',
     'imageUnavailable': 'Imagen no disponible',
+    'playVideo': 'Reproducir vídeo',
+    'playAudio': 'Reproducir audio',
+    'openInExternalPlayer': 'Abrir en reproductor externo',
+    'videoUnavailable': 'La reproducción integrada de vídeo no está disponible en este dispositivo.',
+    'audioUnavailable': 'La reproducción integrada de audio no está disponible en este dispositivo.',
+    'play': 'Reproducir',
+    'pause': 'Pausar',
+    'replay': 'Repetir',
+    'mute': 'Silenciar',
+    'unmute': 'Activar sonido',
     'showSpoiler': 'Mostrar',
     'hideSpoiler': 'Ocultar',
     'imageDescriptionAlt': 'Descripción de la imagen (ALT)',
@@ -1230,6 +1284,16 @@ const Map<String, Map<String, String>> _strings = {
     'copyCleanLink': 'Copia l’enllaç net',
     'imageLoading': '⌛ Carregant…',
     'imageUnavailable': 'Imatge no disponible',
+    'playVideo': 'Reprodueix el vídeo',
+    'playAudio': 'Reprodueix l’àudio',
+    'openInExternalPlayer': 'Obre en un reproductor extern',
+    'videoUnavailable': 'La reproducció integrada de vídeo no està disponible en aquest dispositiu.',
+    'audioUnavailable': 'La reproducció integrada d’àudio no està disponible en aquest dispositiu.',
+    'play': 'Reprodueix',
+    'pause': 'Pausa',
+    'replay': 'Torna a reproduir',
+    'mute': 'Silencia',
+    'unmute': 'Activa el so',
     'showSpoiler': 'Mostra',
     'hideSpoiler': 'Amaga',
     'imageDescriptionAlt': 'Descripció de la imatge (ALT)',

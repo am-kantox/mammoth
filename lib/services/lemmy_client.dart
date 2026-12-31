@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../core/link_sanitizer.dart';
+import '../core/media_type_resolver.dart';
 import '../models/account.dart';
 import '../models/status.dart';
 import 'mastodon_client.dart';
@@ -429,13 +430,23 @@ Status statusFromLemmyPostView(Map<String, dynamic> view) {
   final media = <MediaAttachment>[];
   PreviewCard? card;
   if (postUrl.isNotEmpty) {
-    if (_looksLikeImageUrl(postUrl)) {
+    final urlKind = MediaTypeResolver.classifyUrl(postUrl);
+    if (urlKind == MediaKind.image ||
+        urlKind == MediaKind.video ||
+        urlKind == MediaKind.audio) {
+      final typeName = switch (urlKind) {
+        MediaKind.video => 'video',
+        MediaKind.audio => 'audio',
+        _ => 'image',
+      };
       media.add(
         MediaAttachment(
-          id: 'lemmy_img_$postId',
-          type: 'image',
+          id: 'lemmy_${typeName}_$postId',
+          type: typeName,
           url: postUrl,
-          previewUrl: thumbnailUrl.isNotEmpty ? thumbnailUrl : postUrl,
+          previewUrl: thumbnailUrl.isNotEmpty
+              ? thumbnailUrl
+              : (urlKind == MediaKind.image ? postUrl : ''),
           description: title,
         ),
       );
@@ -562,15 +573,6 @@ Status statusFromLemmyCommentView(
   );
 }
 
-bool _looksLikeImageUrl(String url) {
-  final lower = url.toLowerCase().split('?').first;
-  return lower.endsWith('.jpg') ||
-      lower.endsWith('.jpeg') ||
-      lower.endsWith('.png') ||
-      lower.endsWith('.webp') ||
-      lower.endsWith('.gif');
-}
-
 String _escapeHtml(String text) => text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -594,12 +596,20 @@ String lemmyMarkdownToHtml(
     final alt = m.group(1)?.trim() ?? '';
     final url = m.group(2)?.trim() ?? '';
     if (url.isNotEmpty && extractedMedia != null) {
+      final urlKind = MediaTypeResolver.classifyUrl(url);
+      final typeName = switch (urlKind) {
+        MediaKind.video => 'video',
+        MediaKind.audio => 'audio',
+        _ => 'image',
+      };
       extractedMedia.add(
         MediaAttachment(
           id: 'md_img_${imgIdx++}',
-          type: 'image',
+          type: typeName,
           url: url,
-          previewUrl: url,
+          previewUrl: urlKind == MediaKind.video || urlKind == MediaKind.audio
+              ? ''
+              : url,
           description: alt,
         ),
       );

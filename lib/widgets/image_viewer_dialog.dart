@@ -1,16 +1,21 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/media_type_resolver.dart';
 import '../l10n/app_localizations.dart';
 import '../models/status.dart';
+import 'media_player_view.dart';
 import 'post_body.dart';
 
-/// Opens a full-screen, zoomable lightbox for one or more [MediaAttachment]s,
-/// displaying ALT-text when present.
+/// Opens a full-screen lightbox for one or more [MediaAttachment]s, rendering
+/// zoomable images or inline video/audio players depending on the attachment's
+/// resolved media/MIME type, and displaying ALT-text when present.
 Future<void> showImageViewer(
   BuildContext context, {
   required List<MediaAttachment> attachments,
   int initialIndex = 0,
+  MediaTypeResolver? mediaResolver,
+  MediaControllerFactory? controllerFactory,
 }) {
   if (attachments.isEmpty) return Future.value();
   final safeIndex = initialIndex.clamp(0, attachments.length - 1);
@@ -18,8 +23,12 @@ Future<void> showImageViewer(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.92),
     useSafeArea: false,
-    builder: (_) =>
-        _ImageViewerDialog(attachments: attachments, initialIndex: safeIndex),
+    builder: (_) => _ImageViewerDialog(
+      attachments: attachments,
+      initialIndex: safeIndex,
+      mediaResolver: mediaResolver ?? MediaTypeResolver.instance,
+      controllerFactory: controllerFactory,
+    ),
   );
 }
 
@@ -27,10 +36,14 @@ class _ImageViewerDialog extends StatefulWidget {
   const _ImageViewerDialog({
     required this.attachments,
     required this.initialIndex,
+    required this.mediaResolver,
+    this.controllerFactory,
   });
 
   final List<MediaAttachment> attachments;
   final int initialIndex;
+  final MediaTypeResolver mediaResolver;
+  final MediaControllerFactory? controllerFactory;
 
   @override
   State<_ImageViewerDialog> createState() => _ImageViewerDialogState();
@@ -97,30 +110,17 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
                       setState(() => _currentIndex = index),
                   itemBuilder: (context, index) {
                     final item = widget.attachments[index];
-                    final fullUrl = item.url.trim().isNotEmpty
-                        ? item.url
-                        : item.previewUrl;
                     return GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => Navigator.of(context).pop(),
                       child: Center(
                         child: GestureDetector(
-                          // Prevent tapping the image itself from closing.
+                          // Prevent tapping the media itself from closing.
                           onTap: () {},
-                          child: InteractiveViewer(
-                            minScale: 1.0,
-                            maxScale: 4.5,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: MediaQuery.sizeOf(context).width,
-                                maxHeight:
-                                    MediaQuery.sizeOf(context).height * 0.85,
-                              ),
-                              child: NetworkImageWithPlaceholder(
-                                url: fullUrl,
-                                fit: BoxFit.contain,
-                              ),
-                            ),
+                          child: _MediaViewerPage(
+                            attachment: item,
+                            mediaResolver: widget.mediaResolver,
+                            controllerFactory: widget.controllerFactory,
                           ),
                         ),
                       ),
@@ -185,7 +185,7 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
                     ],
                   ),
                 ),
-                // Left/Right desktop navigation arrows for multi-image posts.
+                // Left/Right desktop navigation arrows for multi-media posts.
                 if (count > 1 && _currentIndex > 0)
                   Positioned(
                     left: 12,
@@ -277,6 +277,115 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaViewerPage extends StatefulWidget {
+  const _MediaViewerPage({
+    required this.attachment,
+    required this.mediaResolver,
+    this.controllerFactory,
+  });
+
+  final MediaAttachment attachment;
+  final MediaTypeResolver mediaResolver;
+  final MediaControllerFactory? controllerFactory;
+
+  @override
+  State<_MediaViewerPage> createState() => _MediaViewerPageState();
+}
+
+class _MediaViewerPageState extends State<_MediaViewerPage> {
+  late MediaKind _kind;
+  bool _probing = false;
+  bool _probedAfterError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initKind();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MediaViewerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.attachment.url != widget.attachment.url ||
+        oldWidget.attachment.type != widget.attachment.type) {
+      _probedAfterError = false;
+      _initKind();
+    }
+  }
+
+  void _initKind() {
+    _kind = MediaTypeResolver.classifyAttachmentSync(widget.attachment);
+    if (!_kind.isPlayable &&
+        MediaTypeResolver.needsMimeProbe(widget.attachment)) {
+      final cached = widget.mediaResolver.cachedKind(widget.attachment.url);
+      if (cached != null && cached != MediaKind.unknown) {
+        _kind = cached;
+        _probing = false;
+      } else {
+        _probing = true;
+        _probeMime(forceProbe: false);
+      }
+    } else {
+      _probing = false;
+    }
+  }
+
+  Future<void> _probeMime({required bool forceProbe}) async {
+    final resolved = await widget.mediaResolver.resolveAttachment(
+      widget.attachment,
+      forceProbe: forceProbe,
+    );
+    if (!mounted) return;
+    setState(() {
+      _probing = false;
+      if (resolved != MediaKind.unknown) {
+        _kind = resolved;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.attachment;
+    final fullUrl = item.url.trim().isNotEmpty ? item.url : item.previewUrl;
+
+    if (_probing) {
+      return const CircularProgressIndicator(color: Colors.white);
+    }
+
+    if (_kind.isPlayable) {
+      return MediaPlayerView(
+        url: fullUrl,
+        kind: _kind,
+        previewUrl: item.previewUrl,
+        description: item.description,
+        controllerFactory: widget.controllerFactory,
+      );
+    }
+
+    return InteractiveViewer(
+      minScale: 1.0,
+      maxScale: 4.5,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: NetworkImageWithPlaceholder(
+          url: fullUrl,
+          fit: BoxFit.contain,
+          onError: () {
+            if (!_probedAfterError && item.url.trim().isNotEmpty) {
+              _probedAfterError = true;
+              _probeMime(forceProbe: true);
+            }
+          },
         ),
       ),
     );
