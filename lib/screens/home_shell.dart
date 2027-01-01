@@ -9,6 +9,7 @@ import '../state/app_state.dart';
 import '../state/notification_store.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/account_switcher_sheet.dart';
+import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 import '../widgets/text_prompt_dialog.dart';
 import '../widgets/update_dialog.dart';
@@ -100,7 +101,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _openAccountSwitcher() {
-    showModalBottomSheet<void>(
+    showMammothBottomSheet<void>(
       context: context,
       builder: (_) => AccountSwitcherSheet(
         appState: widget.appState,
@@ -111,6 +112,141 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ),
           );
         },
+      ),
+    );
+  }
+
+  void _cycleToNextAccount() {
+    final accounts = widget.appState.accounts;
+    if (accounts.length < 2) {
+      _openAccountSwitcher();
+      return;
+    }
+    MammothHaptics.medium();
+    final activeId = widget.appState.activeAccount?.id;
+    final idx = accounts.indexWhere((a) => a.id == activeId);
+    final next = accounts[(idx + 1) % accounts.length];
+    widget.appState.switchAccount(next.id);
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(l10n.switchedToAccount(next.fullHandle)),
+        ),
+      );
+  }
+
+  void _openQuickComposeSheet() {
+    final l10n = AppLocalizations.of(context);
+    final palette = MammothPalette.of(context);
+    final writable = widget.appState.accounts
+        .where((a) => !a.isReadOnly)
+        .toList(growable: false);
+    if (writable.isEmpty) return;
+    MammothHaptics.medium();
+    showMammothBottomSheet<void>(
+      context: context,
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  l10n.quickCompose,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              ListTile(
+                key: const Key('quick_compose_new_post'),
+                leading: const Icon(Icons.edit_rounded),
+                title: Text(l10n.newPost),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ComposeScreen(appState: widget.appState),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                key: const Key('quick_compose_dm'),
+                leading: const Icon(Icons.lock_outline_rounded),
+                title: Text(l10n.directMessage),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ComposeScreen(
+                        appState: widget.appState,
+                        initialDirectRecipient: '',
+                        initialEncryptDirect: true,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              if (writable.length > 1) ...[
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: Text(
+                    l10n.chooseAccount,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+                for (final acct in writable)
+                  ListTile(
+                    key: Key('quick_compose_account_${acct.id}'),
+                    leading: AccountAvatar(
+                      name: acct.displayName.isNotEmpty
+                          ? acct.displayName
+                          : acct.username,
+                      imageUrl: acct.avatarUrl,
+                      radius: 15,
+                    ),
+                    title: Text(
+                      acct.displayName.isNotEmpty
+                          ? acct.displayName
+                          : acct.username,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      acct.fullHandle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ComposeScreen(
+                            appState: widget.appState,
+                            account: acct,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -167,8 +303,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             leading: Padding(
               padding: const EdgeInsets.only(left: 10),
               child: InkWell(
+                key: const Key('appbar_account_avatar'),
                 borderRadius: BorderRadius.circular(24),
                 onTap: _openAccountSwitcher,
+                onLongPress: _cycleToNextAccount,
                 child: Center(
                   child: active != null
                       ? AccountAvatar(
@@ -279,16 +417,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             ],
           ),
           floatingActionButton: active != null && !active.isReadOnly
-              ? FloatingActionButton(
-                  tooltip: active.kind == ServerKind.amic
+              ? Semantics(
+                  label: active.kind == ServerKind.amic
                       ? l10n.newAmicNote
                       : l10n.newPost,
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ComposeScreen(appState: widget.appState),
+                  button: true,
+                  child: GestureDetector(
+                    key: const Key('compose_fab_gesture'),
+                    onLongPress: _openQuickComposeSheet,
+                    child: FloatingActionButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              ComposeScreen(appState: widget.appState),
+                        ),
+                      ),
+                      child: const Icon(Icons.edit_rounded),
                     ),
                   ),
-                  child: const Icon(Icons.edit_rounded),
                 )
               : null,
           bottomNavigationBar: NavigationBar(
@@ -305,8 +451,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             destinations: [
               NavigationDestination(
                 key: const Key('nav_home'),
-                icon: const Icon(Icons.home_outlined),
-                selectedIcon: const Icon(Icons.home_rounded),
+                icon: GestureDetector(
+                  onLongPress: () {
+                    MammothHaptics.medium();
+                    setState(() => _tabIndex = 0);
+                    _timelineKey.currentState?.forceRefreshFromTop();
+                  },
+                  child: const Icon(Icons.home_outlined),
+                ),
+                selectedIcon: GestureDetector(
+                  onLongPress: () {
+                    MammothHaptics.medium();
+                    _timelineKey.currentState?.forceRefreshFromTop();
+                  },
+                  child: const Icon(Icons.home_rounded),
+                ),
                 label: l10n.tabTimeline,
                 tooltip: l10n.tabTimeline,
               ),

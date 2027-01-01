@@ -20,6 +20,7 @@ import '../state/timeline_viewport_anchor.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/collapsed_read_block_tile.dart';
 import '../widgets/feed_thread_card.dart';
+import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 import '../widgets/text_prompt_dialog.dart';
 import '../widgets/translation_panel.dart';
@@ -503,6 +504,13 @@ class TimelineScreenState extends State<TimelineScreen>
 
   /// Public hook to trigger a feed refresh (preserving the current viewport).
   Future<void> refreshFeed() => _loadFeed(reset: false);
+
+  /// Forces a scroll to the top and refreshes the active timeline (used on
+  /// long-pressing the bottom-bar Home icon).
+  Future<void> forceRefreshFromTop() async {
+    _scrollToNewestPosts();
+    await _loadFeed(reset: false);
+  }
 
   /// Called when the user taps either the bottom Home nav button or the top
   /// Home timeline button while already on the main feed:
@@ -1286,6 +1294,190 @@ class TimelineScreenState extends State<TimelineScreen>
     }
   }
 
+  void _pickAccountForAction({
+    required String title,
+    required Status status,
+    required void Function(Account account) onAccount,
+    String? extraLabel,
+    IconData? extraIcon,
+    VoidCallback? onExtra,
+  }) {
+    final writable = _timelineAccounts
+        .where((a) => a.kind == ServerKind.mastodon && !a.isReadOnly)
+        .toList(growable: false);
+    if (writable.length < 2) {
+      if (onExtra != null) {
+        onExtra();
+      }
+      return;
+    }
+    showAccountActionPickerSheet(
+      context: context,
+      title: title,
+      accounts: writable,
+      onSelectAccount: onAccount,
+      extraActionLabel: extraLabel,
+      extraActionIcon: extraIcon,
+      onExtraAction: onExtra,
+    );
+  }
+
+  void _openListsBottomSheet({
+    required MammothPalette palette,
+    required AppLocalizations l10n,
+    required bool showRibbons,
+  }) {
+    MammothHaptics.selection();
+    showMammothBottomSheet<String>(
+      context: context,
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  l10n.toolLists,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              ListTile(
+                key: const Key('timeline_list_option_default'),
+                leading: Icon(
+                  Icons.home_rounded,
+                  size: 20,
+                  color: _selectedListKey.isEmpty
+                      ? palette.accent
+                      : palette.textSecondary,
+                ),
+                title: Text(
+                  l10n.timelineHome,
+                  style: TextStyle(
+                    fontWeight: _selectedListKey.isEmpty
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
+                ),
+                trailing: _selectedListKey.isEmpty
+                    ? Icon(Icons.check_rounded, size: 18, color: palette.accent)
+                    : null,
+                onTap: () => Navigator.of(sheetCtx).pop(''),
+              ),
+              if (_availableLists.isNotEmpty) const Divider(height: 1),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final entry in _availableLists)
+                      ListTile(
+                        key: Key('timeline_list_option_${entry.list.id}'),
+                        leading: showRibbons
+                            ? Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: Color(entry.account.ribbonColorValue),
+                                  shape: BoxShape.circle,
+                                ),
+                              )
+                            : Icon(
+                                Icons.list_alt_rounded,
+                                size: 20,
+                                color:
+                                    _selectedListKey ==
+                                        '${entry.account.id}::${entry.list.id}'
+                                    ? palette.accent
+                                    : palette.textSecondary,
+                              ),
+                        title: Text(
+                          entry.list.title,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight:
+                                _selectedListKey ==
+                                    '${entry.account.id}::${entry.list.id}'
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: showRibbons
+                            ? Text(
+                                entry.account.fullHandle,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: palette.textSecondary,
+                                ),
+                              )
+                            : null,
+                        trailing:
+                            _selectedListKey ==
+                                '${entry.account.id}::${entry.list.id}'
+                            ? Icon(
+                                Icons.check_rounded,
+                                size: 18,
+                                color: palette.accent,
+                              )
+                            : null,
+                        onTap: () =>
+                            Navigator.of(sheetCtx)
+                                .pop('${entry.account.id}::${entry.list.id}'),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).then((selectedKey) {
+      if (selectedKey == null || !mounted) return;
+      MammothHaptics.selection();
+      var selectedTitle = '';
+      if (selectedKey.isNotEmpty) {
+        for (final entry in _availableLists) {
+          if ('${entry.account.id}::${entry.list.id}' == selectedKey) {
+            selectedTitle = entry.list.title;
+            break;
+          }
+        }
+      }
+      widget.appState.setDefaultFeedList(selectedKey, selectedTitle);
+      _anchor.resetForTopOfFeed();
+      setState(() {
+        _timelineKind = TimelineKind.home;
+        _selectedListKey = selectedKey;
+        _selectedListTitle = selectedTitle;
+      });
+      unawaited(_clearSavedViewportAnchor());
+      _loadFeed(reset: true);
+    });
+  }
+
+  void _switchTimelineBySwipe(int delta, bool hasWritableAccount) {
+    final available = <TimelineKind>[
+      if (hasWritableAccount) TimelineKind.home,
+      TimelineKind.local,
+      TimelineKind.federated,
+    ];
+    final currentIdx = available.indexOf(_timelineKind);
+    if (currentIdx < 0) return;
+    final nextIdx = currentIdx + delta;
+    if (nextIdx < 0 || nextIdx >= available.length) return;
+    final target = available[nextIdx];
+    MammothHaptics.selection();
+    _anchor.resetForTopOfFeed();
+    unawaited(_clearSavedViewportAnchor(target.name));
+    setState(() => _timelineKind = target);
+    _loadFeed(reset: true);
+  }
+
   Future<void> _shareStatus(Status status) async {
     final raw = status.url;
     final clean = widget.appState.maybeSanitizeUrl(raw);
@@ -1459,11 +1651,58 @@ class TimelineScreenState extends State<TimelineScreen>
               ),
             );
           },
+          onReplyLongPress: (status) => _pickAccountForAction(
+            title: l10n.reply,
+            status: status,
+            onAccount: (acct) {
+              _readTracker.markGroupRead(group);
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ComposeScreen(
+                    appState: widget.appState,
+                    account: acct,
+                    replyTo: status,
+                    conversationStatuses: group.allNodes
+                        .map((n) => n.status)
+                        .toList(growable: false),
+                  ),
+                ),
+              );
+            },
+          ),
           onBoost: owner.kind == ServerKind.mastodon
               ? (status) {
                   _readTracker.markGroupRead(group);
                   _toggleBoost(owner, status);
                 }
+              : null,
+          onBoostLongPress: owner.kind == ServerKind.mastodon
+              ? (status) => _pickAccountForAction(
+                  title: l10n.boost,
+                  status: status,
+                  onAccount: (acct) {
+                    _readTracker.markGroupRead(group);
+                    _toggleBoost(acct, status);
+                  },
+                  extraLabel: !owner.isReadOnly && status.canQuote
+                      ? l10n.quotePost
+                      : null,
+                  extraIcon: Icons.format_quote_rounded,
+                  onExtra: !owner.isReadOnly && status.canQuote
+                      ? () {
+                          _readTracker.markGroupRead(group);
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ComposeScreen(
+                                appState: widget.appState,
+                                account: owner,
+                                quoteStatus: status,
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
+                )
               : null,
           onQuote: !owner.isReadOnly && owner.kind == ServerKind.mastodon
               ? (status) {
@@ -1483,10 +1722,26 @@ class TimelineScreenState extends State<TimelineScreen>
             _readTracker.markGroupRead(group);
             _toggleFavourite(owner, status);
           },
+          onFavouriteLongPress: (status) => _pickAccountForAction(
+            title: l10n.favourite,
+            status: status,
+            onAccount: (acct) {
+              _readTracker.markGroupRead(group);
+              _toggleFavourite(acct, status);
+            },
+          ),
           onBookmark: (status) {
             _readTracker.markGroupRead(group);
             _toggleBookmark(owner, status);
           },
+          onBookmarkLongPress: (status) => _pickAccountForAction(
+            title: l10n.bookmark,
+            status: status,
+            onAccount: (acct) {
+              _readTracker.markGroupRead(group);
+              _toggleBookmark(acct, status);
+            },
+          ),
           canEdit: owner.ownsStatus,
           onEdit: (status) {
             _readTracker.markGroupRead(group);
@@ -1605,6 +1860,7 @@ class TimelineScreenState extends State<TimelineScreen>
                               onTap: !segments[i].enabled
                                   ? null
                                   : () {
+                                      MammothHaptics.selection();
                                       final target = segments[i].value;
                                       if (target == TimelineKind.home &&
                                           _timelineKind == TimelineKind.home) {
@@ -1650,183 +1906,66 @@ class TimelineScreenState extends State<TimelineScreen>
               ),
               if (hasWritableAccount) ...[
                 const SizedBox(width: 8),
-                PopupMenuButton<String>(
-                  key: const Key('timeline_lists_button'),
-                  tooltip: isListActive
+                Tooltip(
+                  message: isListActive
                       ? '${l10n.toolLists}: $activeListLabel'
                       : l10n.toolLists,
-                  onSelected: (selectedKey) {
-                    var selectedTitle = '';
-                    if (selectedKey.isNotEmpty) {
-                      for (final entry in _availableLists) {
-                        if ('${entry.account.id}::${entry.list.id}' ==
-                            selectedKey) {
-                          selectedTitle = entry.list.title;
-                          break;
-                        }
-                      }
-                    }
-                    widget.appState.setDefaultFeedList(
-                      selectedKey,
-                      selectedTitle,
-                    );
-                    _anchor.resetForTopOfFeed();
-                    setState(() {
-                      _timelineKind = TimelineKind.home;
-                      _selectedListKey = selectedKey;
-                      _selectedListTitle = selectedTitle;
-                    });
-                    unawaited(_clearSavedViewportAnchor());
-                    _loadFeed(reset: true);
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem<String>(
-                      key: const Key('timeline_list_option_default'),
-                      value: '',
+                  child: InkWell(
+                    key: const Key('timeline_lists_button'),
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _openListsBottomSheet(
+                      palette: palette,
+                      l10n: l10n,
+                      showRibbons: showRibbons,
+                    ),
+                    child: Container(
+                      height: 40,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isListActive ? 10 : 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isListActive
+                            ? palette.accent.withValues(alpha: 0.16)
+                            : palette.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isListActive ? palette.accent : palette.border,
+                        ),
+                      ),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.home_rounded,
-                            size: 18,
-                            color: _selectedListKey.isEmpty
+                            Icons.list_alt_rounded,
+                            size: 19,
+                            color: isListActive
                                 ? palette.accent
                                 : palette.textSecondary,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              l10n.timelineHome,
-                              style: TextStyle(
-                                fontWeight: _selectedListKey.isEmpty
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                          if (_selectedListKey.isEmpty)
-                            Icon(
-                              Icons.check_rounded,
-                              size: 18,
-                              color: palette.accent,
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (_availableLists.isNotEmpty) const PopupMenuDivider(),
-                    for (final entry in _availableLists)
-                      PopupMenuItem<String>(
-                        key: Key('timeline_list_option_${entry.list.id}'),
-                        value: '${entry.account.id}::${entry.list.id}',
-                        child: Row(
-                          children: [
-                            if (showRibbons) ...[
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: Color(entry.account.ribbonColorValue),
-                                  shape: BoxShape.circle,
+                          if (isListActive) ...[
+                            const SizedBox(width: 5),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 96),
+                              child: Text(
+                                activeListLabel,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.accent,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                            ] else ...[
-                              Icon(
-                                Icons.list_alt_rounded,
-                                size: 18,
-                                color:
-                                    _selectedListKey ==
-                                        '${entry.account.id}::${entry.list.id}'
-                                    ? palette.accent
-                                    : palette.textSecondary,
-                              ),
-                              const SizedBox(width: 10),
-                            ],
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    entry.list.title,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontWeight:
-                                          _selectedListKey ==
-                                              '${entry.account.id}::${entry.list.id}'
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
-                                  ),
-                                  if (showRibbons)
-                                    Text(
-                                      entry.account.fullHandle,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: palette.textSecondary,
-                                      ),
-                                    ),
-                                ],
-                              ),
                             ),
-                            if (_selectedListKey ==
-                                '${entry.account.id}::${entry.list.id}')
-                              Icon(
-                                Icons.check_rounded,
-                                size: 18,
-                                color: palette.accent,
-                              ),
                           ],
-                        ),
-                      ),
-                  ],
-                  child: Container(
-                    height: 40,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isListActive ? 10 : 9,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isListActive
-                          ? palette.accent.withValues(alpha: 0.16)
-                          : palette.surface,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isListActive ? palette.accent : palette.border,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.list_alt_rounded,
-                          size: 19,
-                          color: isListActive
-                              ? palette.accent
-                              : palette.textSecondary,
-                        ),
-                        if (isListActive) ...[
-                          const SizedBox(width: 5),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 96),
-                            child: Text(
-                              activeListLabel,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: palette.accent,
-                              ),
-                            ),
+                          Icon(
+                            Icons.arrow_drop_down_rounded,
+                            size: 18,
+                            color: isListActive
+                                ? palette.accent
+                                : palette.textSecondary,
                           ),
                         ],
-                        Icon(
-                          Icons.arrow_drop_down_rounded,
-                          size: 18,
-                          color: isListActive
-                              ? palette.accent
-                              : palette.textSecondary,
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -1840,6 +1979,7 @@ class TimelineScreenState extends State<TimelineScreen>
                   key: const Key('timeline_toggle_replies'),
                   borderRadius: BorderRadius.circular(20),
                   onTap: () {
+                    MammothHaptics.selection();
                     _setStatePreservingViewport(() {
                       widget.appState.setShowRepliesInFeed(!showReplies);
                     });
@@ -1897,164 +2037,183 @@ class TimelineScreenState extends State<TimelineScreen>
           ),
         Expanded(
           key: _listViewportKey,
-          child: Stack(
-            children: [
-              RefreshIndicator(
-                onRefresh: () => _loadFeed(reset: false),
-                child: displayEntries.isEmpty && !_loading
-                    ? ListView(
-                        children: [
-                          const SizedBox(height: 80),
-                          Center(
-                            child: Text(
-                              l10n.noPostsYet,
-                              style: const TextStyle(
-                                color: MammothColors.textSecondary,
+          child: GestureDetector(
+            key: const Key('timeline_horizontal_swipe'),
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0.0;
+              if (velocity < -600) {
+                _switchTimelineBySwipe(1, hasWritableAccount);
+              } else if (velocity > 600) {
+                _switchTimelineBySwipe(-1, hasWritableAccount);
+              }
+            },
+            child: Stack(
+              children: [
+                RefreshIndicator(
+                  onRefresh: () {
+                    MammothHaptics.selection();
+                    return _loadFeed(reset: false);
+                  },
+                  child: displayEntries.isEmpty && !_loading
+                      ? ListView(
+                          children: [
+                            const SizedBox(height: 80),
+                            Center(
+                              child: Text(
+                                l10n.noPostsYet,
+                                style: const TextStyle(
+                                  color: MammothColors.textSecondary,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      )
-                    : NotificationListener<ScrollNotification>(
-                        onNotification: (notification) {
-                          if (notification is ScrollStartNotification) {
-                            if (notification.dragDetails != null) {
-                              _anchor.isUserDragging = true;
-                              _anchor.userScrollGeneration++;
-                            }
-                          } else if (notification is ScrollUpdateNotification) {
-                            if (notification.dragDetails != null) {
-                              _anchor.isUserDragging = true;
-                              _anchor.userScrollGeneration++;
-                            }
-                          } else if (notification is UserScrollNotification) {
-                            if (notification.direction !=
-                                ScrollDirection.idle) {
-                              _anchor.userScrollGeneration++;
-                            }
-                          } else if (notification is ScrollEndNotification) {
-                            _anchor.isUserDragging = false;
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (!mounted || !_scrollController.hasClients) {
-                                return;
+                          ],
+                        )
+                      : NotificationListener<ScrollNotification>(
+                          onNotification: (notification) {
+                            if (notification is ScrollStartNotification) {
+                              if (notification.dragDetails != null) {
+                                _anchor.isUserDragging = true;
+                                _anchor.userScrollGeneration++;
                               }
-                              if (_scrollController
-                                  .position
-                                  .isScrollingNotifier
-                                  .value) {
-                                return;
+                            } else if (notification
+                                is ScrollUpdateNotification) {
+                              if (notification.dragDetails != null) {
+                                _anchor.isUserDragging = true;
+                                _anchor.userScrollGeneration++;
                               }
-                              _markVisibleGroupsRead();
-                              _commitCurrentViewportAnchor();
-                            });
-                          }
-                          return false;
-                        },
-                        child: CustomScrollView(
-                          controller: _scrollController,
-                          center: _centerSliverKey,
-                          slivers: [
-                            if (anchorIndex > 0)
+                            } else if (notification is UserScrollNotification) {
+                              if (notification.direction !=
+                                  ScrollDirection.idle) {
+                                _anchor.userScrollGeneration++;
+                              }
+                            } else if (notification is ScrollEndNotification) {
+                              _anchor.isUserDragging = false;
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (!mounted || !_scrollController.hasClients) {
+                                  return;
+                                }
+                                if (_scrollController
+                                    .position
+                                    .isScrollingNotifier
+                                    .value) {
+                                  return;
+                                }
+                                _markVisibleGroupsRead();
+                                _commitCurrentViewportAnchor();
+                              });
+                            }
+                            return false;
+                          },
+                          child: CustomScrollView(
+                            controller: _scrollController,
+                            center: _centerSliverKey,
+                            slivers: [
+                              if (anchorIndex > 0)
+                                SliverList(
+                                  delegate: SliverChildBuilderDelegate(
+                                    (context, index) {
+                                      // Slivers before `center` grow upward from
+                                      // scroll offset 0, so index 0 is immediately
+                                      // above the anchored entry.
+                                      final entry =
+                                          displayEntries[anchorIndex -
+                                              1 -
+                                              index];
+                                      return buildDisplayEntry(entry);
+                                    },
+                                    childCount: anchorIndex,
+                                    findChildIndexCallback: (Key key) {
+                                      if (key is! ValueKey<String>) return null;
+                                      final entryIdx =
+                                          entryKeyToIndex[key.value];
+                                      if (entryIdx == null ||
+                                          entryIdx >= anchorIndex) {
+                                        return null;
+                                      }
+                                      return anchorIndex - 1 - entryIdx;
+                                    },
+                                  ),
+                                ),
                               SliverList(
+                                key: _centerSliverKey,
                                 delegate: SliverChildBuilderDelegate(
                                   (context, index) {
-                                    // Slivers before `center` grow upward from
-                                    // scroll offset 0, so index 0 is immediately
-                                    // above the anchored entry.
-                                    final entry =
-                                        displayEntries[anchorIndex - 1 - index];
-                                    return buildDisplayEntry(entry);
+                                    final actualIndex = anchorIndex + index;
+                                    if (actualIndex == displayEntries.length) {
+                                      return SizedBox(
+                                        height: 56,
+                                        child: Center(
+                                          child: _loadingMore
+                                              ? const SizedBox(
+                                                  width: 22,
+                                                  height: 22,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                )
+                                              : TextButton(
+                                                  onPressed: _loadMore,
+                                                  child: Text(
+                                                    l10n.loadOlderPosts,
+                                                  ),
+                                                ),
+                                        ),
+                                      );
+                                    }
+                                    return buildDisplayEntry(
+                                      displayEntries[actualIndex],
+                                    );
                                   },
-                                  childCount: anchorIndex,
+                                  childCount:
+                                      (displayEntries.length - anchorIndex) +
+                                      (hasMoreAny || _loadingMore ? 1 : 0),
                                   findChildIndexCallback: (Key key) {
                                     if (key is! ValueKey<String>) return null;
                                     final entryIdx = entryKeyToIndex[key.value];
                                     if (entryIdx == null ||
-                                        entryIdx >= anchorIndex) {
+                                        entryIdx < anchorIndex) {
                                       return null;
                                     }
-                                    return anchorIndex - 1 - entryIdx;
+                                    return entryIdx - anchorIndex;
                                   },
                                 ),
                               ),
-                            SliverList(
-                              key: _centerSliverKey,
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  final actualIndex = anchorIndex + index;
-                                  if (actualIndex == displayEntries.length) {
-                                    return SizedBox(
-                                      height: 56,
-                                      child: Center(
-                                        child: _loadingMore
-                                            ? const SizedBox(
-                                                width: 22,
-                                                height: 22,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                    ),
-                                              )
-                                            : TextButton(
-                                                onPressed: _loadMore,
-                                                child: Text(
-                                                  l10n.loadOlderPosts,
-                                                ),
-                                              ),
-                                      ),
-                                    );
-                                  }
-                                  return buildDisplayEntry(
-                                    displayEntries[actualIndex],
-                                  );
-                                },
-                                childCount:
-                                    (displayEntries.length - anchorIndex) +
-                                    (hasMoreAny || _loadingMore ? 1 : 0),
-                                findChildIndexCallback: (Key key) {
-                                  if (key is! ValueKey<String>) return null;
-                                  final entryIdx = entryKeyToIndex[key.value];
-                                  if (entryIdx == null ||
-                                      entryIdx < anchorIndex) {
-                                    return null;
-                                  }
-                                  return entryIdx - anchorIndex;
-                                },
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-              ),
-              if (_loading || _resolvingThreads)
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: LinearProgressIndicator(minHeight: 2),
                 ),
-              if (_newPostsAboveCount > 0)
-                Positioned(
-                  top: 10,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: FilledButton.icon(
-                      key: const Key('timeline_new_posts_pill'),
-                      onPressed: _scrollToNewestPosts,
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
+                if (_loading || _resolvingThreads)
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: LinearProgressIndicator(minHeight: 2),
+                  ),
+                if (_newPostsAboveCount > 0)
+                  Positioned(
+                    top: 10,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: FilledButton.icon(
+                        key: const Key('timeline_new_posts_pill'),
+                        onPressed: _scrollToNewestPosts,
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                         ),
+                        icon: const Icon(Icons.arrow_upward_rounded, size: 16),
+                        label: Text(l10n.newPostsPill(_newPostsAboveCount)),
                       ),
-                      icon: const Icon(Icons.arrow_upward_rounded, size: 16),
-                      label: Text(l10n.newPostsPill(_newPostsAboveCount)),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

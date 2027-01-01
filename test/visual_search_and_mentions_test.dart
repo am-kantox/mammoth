@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:mammoth/l10n/app_localizations.dart';
 import 'package:mammoth/models/account.dart';
 import 'package:mammoth/models/status.dart';
 import 'package:mammoth/screens/compose_screen.dart';
@@ -202,6 +203,55 @@ void main() {
         'elixir from:@mudasobwa@mastodon.social has:media',
       );
       expect(find.textContaining('Elixir photo post'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'VisualSearchView uses icon-only controls with localized tooltips and reset',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      await tester.pumpWidget(
+        AppLocalizationsScope(
+          localizations: const AppLocalizations(Locale('ru')),
+          child: MaterialApp(
+            theme: buildMammothTheme(brightness: Brightness.dark),
+            home: SearchScreen(appState: appState),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Icon-only scope buttons including comment_outlined for statuses.
+      expect(find.byIcon(Icons.apps_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.comment_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.people_outline_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.tag_rounded), findsOneWidget);
+
+      // No hardcoded English filter captions remain.
+      expect(find.text('Easy Search Filters'), findsNothing);
+      expect(find.text('Posted by'), findsNothing);
+      expect(find.text('Must include'), findsNothing);
+      expect(find.text('Search Mastodon'), findsNothing);
+
+      // Localized Russian tooltips & tip are present.
+      expect(find.byTooltip('Посты'), findsOneWidget);
+      expect(find.byTooltip('Опрос'), findsOneWidget);
+      expect(find.textContaining('Поиск по словам'), findsOneWidget);
+
+      // Toggling a filter reveals the reset button and clears it on tap.
+      expect(find.byKey(const Key('search_clear_filters')), findsNothing);
+      await tester.tap(find.byKey(const Key('search_filter_poll')));
+      await tester.pumpAndSettle();
+      expect(find.text('has:poll'), findsOneWidget);
+      expect(find.byKey(const Key('search_clear_filters')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('search_clear_filters')));
+      await tester.pumpAndSettle();
+      expect(find.text('has:poll'), findsNothing);
+      expect(find.byKey(const Key('search_clear_filters')), findsNothing);
     },
   );
 

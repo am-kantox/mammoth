@@ -5,6 +5,7 @@ import '../core/media_type_resolver.dart';
 import '../l10n/app_localizations.dart';
 import '../models/status.dart';
 import 'media_player_view.dart';
+import 'mobile_gestures.dart';
 import 'post_body.dart';
 
 /// Opens a full-screen lightbox for one or more [MediaAttachment]s, rendering
@@ -53,6 +54,8 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
   late final PageController _pageController;
   late int _currentIndex;
   bool _showAlt = true;
+  bool _isZoomed = false;
+  double _dragOffsetY = 0.0;
 
   @override
   void initState() {
@@ -99,33 +102,80 @@ class _ImageViewerDialogState extends State<_ImageViewerDialog> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          backgroundColor: Colors.transparent,
+          backgroundColor: Colors.black.withValues(
+            alpha: (1.0 - (_dragOffsetY.abs() / 360.0)).clamp(0.25, 1.0) * 0.4,
+          ),
           body: SafeArea(
             child: Stack(
               children: [
-                PageView.builder(
-                  controller: _pageController,
-                  itemCount: count,
-                  onPageChanged: (index) =>
-                      setState(() => _currentIndex = index),
-                  itemBuilder: (context, index) {
-                    final item = widget.attachments[index];
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.of(context).pop(),
-                      child: Center(
-                        child: GestureDetector(
-                          // Prevent tapping the media itself from closing.
-                          onTap: () {},
-                          child: _MediaViewerPage(
-                            attachment: item,
-                            mediaResolver: widget.mediaResolver,
-                            controllerFactory: widget.controllerFactory,
-                          ),
-                        ),
-                      ),
-                    );
+                GestureDetector(
+                  key: const Key('image_viewer_swipe_dismiss'),
+                  onVerticalDragUpdate: _isZoomed
+                      ? null
+                      : (details) {
+                          setState(() {
+                            _dragOffsetY += details.delta.dy;
+                          });
+                        },
+                  onVerticalDragEnd: _isZoomed
+                      ? null
+                      : (details) {
+                          final velocity =
+                              details.primaryVelocity?.abs() ?? 0.0;
+                          if (_dragOffsetY.abs() > 110 || velocity > 750) {
+                            MammothHaptics.light();
+                            Navigator.of(context).pop();
+                          } else {
+                            setState(() => _dragOffsetY = 0.0);
+                          }
+                        },
+                  onVerticalDragCancel: () {
+                    if (_dragOffsetY != 0.0) {
+                      setState(() => _dragOffsetY = 0.0);
+                    }
                   },
+                  child: AnimatedContainer(
+                    duration: _dragOffsetY == 0.0
+                        ? const Duration(milliseconds: 180)
+                        : Duration.zero,
+                    curve: Curves.easeOutCubic,
+                    transform: Matrix4.translationValues(0, _dragOffsetY, 0),
+                    child: PageView.builder(
+                      controller: _pageController,
+                      physics: _isZoomed
+                          ? const NeverScrollableScrollPhysics()
+                          : const PageScrollPhysics(),
+                      itemCount: count,
+                      onPageChanged: (index) => setState(() {
+                        _currentIndex = index;
+                        _isZoomed = false;
+                        _dragOffsetY = 0.0;
+                      }),
+                      itemBuilder: (context, index) {
+                        final item = widget.attachments[index];
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => Navigator.of(context).pop(),
+                          child: Center(
+                            child: GestureDetector(
+                              // Prevent tapping the media itself from closing.
+                              onTap: () {},
+                              child: _MediaViewerPage(
+                                attachment: item,
+                                mediaResolver: widget.mediaResolver,
+                                controllerFactory: widget.controllerFactory,
+                                onZoomChanged: (zoomed) {
+                                  if (_isZoomed != zoomed) {
+                                    setState(() => _isZoomed = zoomed);
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
                 // Top bar: page indicator + ALT toggle + Close button.
                 Positioned(
@@ -288,25 +338,79 @@ class _MediaViewerPage extends StatefulWidget {
     required this.attachment,
     required this.mediaResolver,
     this.controllerFactory,
+    this.onZoomChanged,
   });
 
   final MediaAttachment attachment;
   final MediaTypeResolver mediaResolver;
   final MediaControllerFactory? controllerFactory;
+  final ValueChanged<bool>? onZoomChanged;
 
   @override
   State<_MediaViewerPage> createState() => _MediaViewerPageState();
 }
 
-class _MediaViewerPageState extends State<_MediaViewerPage> {
+class _MediaViewerPageState extends State<_MediaViewerPage>
+    with SingleTickerProviderStateMixin {
   late MediaKind _kind;
   bool _probing = false;
   bool _probedAfterError = false;
+  final TransformationController _transformController =
+      TransformationController();
+  late final AnimationController _zoomAnimController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  );
+  Animation<Matrix4>? _zoomAnimation;
+  Offset _doubleTapPosition = Offset.zero;
 
   @override
   void initState() {
     super.initState();
     _initKind();
+    _transformController.addListener(_onTransformChanged);
+    _zoomAnimController.addListener(() {
+      if (_zoomAnimation != null) {
+        _transformController.value = _zoomAnimation!.value;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _transformController.removeListener(_onTransformChanged);
+    _transformController.dispose();
+    _zoomAnimController.dispose();
+    super.dispose();
+  }
+
+  void _onTransformChanged() {
+    final scale = _transformController.value.getMaxScaleOnAxis();
+    widget.onZoomChanged?.call(scale > 1.05);
+  }
+
+  void _handleDoubleTap() {
+    MammothHaptics.selection();
+    final currentScale = _transformController.value.getMaxScaleOnAxis();
+    final Matrix4 endMatrix;
+    if (currentScale > 1.05) {
+      endMatrix = Matrix4.identity();
+    } else {
+      const targetScale = 2.5;
+      final dx = -_doubleTapPosition.dx * (targetScale - 1.0);
+      final dy = -_doubleTapPosition.dy * (targetScale - 1.0);
+      endMatrix = Matrix4.identity()
+        ..translateByDouble(dx, dy, 0.0, 1.0)
+        ..scaleByDouble(targetScale, targetScale, 1.0, 1.0);
+    }
+    _zoomAnimation =
+        Matrix4Tween(begin: _transformController.value, end: endMatrix).animate(
+          CurvedAnimation(
+            parent: _zoomAnimController,
+            curve: Curves.easeOutCubic,
+          ),
+        );
+    _zoomAnimController.forward(from: 0);
   }
 
   @override
@@ -369,23 +473,29 @@ class _MediaViewerPageState extends State<_MediaViewerPage> {
       );
     }
 
-    return InteractiveViewer(
-      minScale: 1.0,
-      maxScale: 4.5,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-        ),
-        child: NetworkImageWithPlaceholder(
-          url: fullUrl,
-          fit: BoxFit.contain,
-          onError: () {
-            if (!_probedAfterError && item.url.trim().isNotEmpty) {
-              _probedAfterError = true;
-              _probeMime(forceProbe: true);
-            }
-          },
+    return GestureDetector(
+      key: const Key('image_viewer_double_tap_zoom'),
+      onDoubleTapDown: (details) => _doubleTapPosition = details.localPosition,
+      onDoubleTap: _handleDoubleTap,
+      child: InteractiveViewer(
+        transformationController: _transformController,
+        minScale: 1.0,
+        maxScale: 4.5,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+          ),
+          child: NetworkImageWithPlaceholder(
+            url: fullUrl,
+            fit: BoxFit.contain,
+            onError: () {
+              if (!_probedAfterError && item.url.trim().isNotEmpty) {
+                _probedAfterError = true;
+                _probeMime(forceProbe: true);
+              }
+            },
+          ),
         ),
       ),
     );

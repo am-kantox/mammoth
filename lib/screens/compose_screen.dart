@@ -18,6 +18,7 @@ import '../services/lemmy_client.dart';
 import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 
 /// Represents an active `@mention` token at the cursor when at least 2
@@ -1028,55 +1029,123 @@ class _ComposeScreenState extends State<ComposeScreen> {
                         ),
                       ],
                     )
-                  : DropdownButtonFormField<String>(
+                  : InkWell(
                       key: const Key('compose_account_dropdown'),
-                      initialValue: account.id,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: _isQuoting
-                            ? 'Quoting as'
-                            : (widget.replyTo != null
-                                  ? 'Replying as'
-                                  : 'Posting as'),
-                        isDense: true,
-                      ),
-                      items: [
-                        for (final acct in _selectableAccounts)
-                          DropdownMenuItem<String>(
-                            key: Key('compose_account_option_${acct.id}'),
-                            value: acct.id,
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  margin: const EdgeInsets.only(right: 8),
-                                  decoration: BoxDecoration(
-                                    color: Color(acct.ribbonColorValue),
-                                    shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: _selectableAccounts.length < 2
+                          ? null
+                          : () {
+                              MammothHaptics.selection();
+                              final l10n = AppLocalizations.of(context);
+                              final palette = MammothPalette.of(context);
+                              showMammothBottomSheet<Account>(
+                                context: context,
+                                builder: (sheetCtx) => SafeArea(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            16,
+                                            0,
+                                            16,
+                                            8,
+                                          ),
+                                          child: Text(
+                                            l10n.chooseAccount,
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        for (final acct in _selectableAccounts)
+                                          ListTile(
+                                            key: Key(
+                                              'compose_account_option_${acct.id}',
+                                            ),
+                                            leading: Container(
+                                              width: 10,
+                                              height: 10,
+                                              decoration: BoxDecoration(
+                                                color: Color(
+                                                  acct.ribbonColorValue,
+                                                ),
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            title: Text(
+                                              acct.fullHandle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight:
+                                                    acct.id == account.id
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                              ),
+                                            ),
+                                            trailing: acct.id == account.id
+                                                ? Icon(
+                                                    Icons.check_rounded,
+                                                    size: 18,
+                                                    color: palette.accent,
+                                                  )
+                                                : null,
+                                            onTap: () =>
+                                                Navigator.of(sheetCtx)
+                                                    .pop(acct),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                                Expanded(
-                                  child: Text(
-                                    acct.fullHandle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 13.5),
-                                  ),
-                                ),
-                              ],
+                              ).then((picked) {
+                                if (picked != null && mounted) {
+                                  MammothHaptics.selection();
+                                  _onSelectAccount(picked);
+                                }
+                              });
+                            },
+                      child: InputDecorator(
+                        decoration: InputDecoration(
+                          labelText: _isQuoting
+                              ? 'Quoting as'
+                              : (widget.replyTo != null
+                                    ? 'Replying as'
+                                    : 'Posting as'),
+                          isDense: true,
+                          suffixIcon: _selectableAccounts.length > 1
+                              ? const Icon(Icons.keyboard_arrow_down_rounded)
+                              : null,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              margin: const EdgeInsets.only(right: 8),
+                              decoration: BoxDecoration(
+                                color: Color(account.ribbonColorValue),
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                      ],
-                      onChanged: (selectedId) {
-                        if (selectedId == null) return;
-                        for (final acct in _selectableAccounts) {
-                          if (acct.id == selectedId) {
-                            _onSelectAccount(acct);
-                            break;
-                          }
-                        }
-                      },
+                            Expanded(
+                              child: Text(
+                                account.fullHandle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
             ),
           if (_error != null) ...[

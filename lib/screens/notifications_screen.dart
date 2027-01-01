@@ -9,6 +9,7 @@ import '../models/status.dart';
 import '../state/app_state.dart';
 import '../state/notification_store.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 import 'profile_screen.dart';
 import 'thread_screen.dart';
@@ -124,8 +125,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                       ],
                       selected: {_unreadOnly},
-                      onSelectionChanged: (set) =>
-                          setState(() => _unreadOnly = set.first),
+                      onSelectionChanged: (set) {
+                        MammothHaptics.selection();
+                        setState(() => _unreadOnly = set.first);
+                      },
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -162,7 +165,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: widget.store.refresh,
+                onRefresh: () {
+                  MammothHaptics.selection();
+                  return widget.store.refresh();
+                },
                 child: items.isEmpty && !widget.store.loading
                     ? ListView(
                         children: [
@@ -183,7 +189,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         itemBuilder: (context, index) {
                           final item = items[index];
                           final unread = widget.store.isUnread(item);
-                          return _NotificationTile(
+                          final tile = _NotificationTile(
                             item: item,
                             unread: unread,
                             showAccountRibbon:
@@ -196,6 +202,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             onOpenUrl: _openUrl,
                             onOpenProfile: () =>
                                 _openProfile(item.ownerAccount, item.account),
+                          );
+                          if (!unread) return tile;
+                          return SwipeActionTile(
+                            itemKey: ValueKey(
+                              'notif_swipe_${item.ownerAccount?.id ?? ''}_${item.id}',
+                            ),
+                            borderRadius: 0,
+                            startAction: SwipeActionConfig(
+                              icon: Icons.done_rounded,
+                              color: palette.accent,
+                              label: l10n.markRead,
+                            ),
+                            onStartAction: () => widget.store.markReadUpTo(
+                              item.id,
+                              accountId: item.ownerAccount?.id,
+                            ),
+                            child: tile,
                           );
                         },
                       ),

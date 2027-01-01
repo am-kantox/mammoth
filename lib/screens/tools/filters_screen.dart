@@ -7,6 +7,7 @@ import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
 import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
+import '../../widgets/mobile_gestures.dart';
 
 /// Manage server-side Mastodon Filters v2 (stop-words / keyword filters)
 /// across all connected Mastodon accounts.
@@ -280,93 +281,102 @@ class _FiltersScreenState extends State<FiltersScreen>
                                 const SizedBox(height: 8),
                             itemBuilder: (context, index) {
                               final filter = _filters[index];
-                              return Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            filter.isHide
-                                                ? Icons.visibility_off_rounded
-                                                : Icons.warning_amber_rounded,
-                                            size: 18,
-                                            color: filter.isHide
-                                                ? Colors.redAccent
-                                                : palette.star,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              filter.title,
-                                              style: const TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                          IconButton(
-                                            key: Key(
-                                              'filter_edit_${filter.id}',
-                                            ),
-                                            tooltip: l10n.editFilter,
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: const Icon(
-                                              Icons.edit_outlined,
+                              return SwipeActionTile(
+                                itemKey: ValueKey('filter_${filter.id}'),
+                                endAction: SwipeActionConfig(
+                                  icon: Icons.delete_outline_rounded,
+                                  color: Colors.redAccent,
+                                  label: l10n.delete,
+                                ),
+                                onEndAction: () => _deleteFilter(filter),
+                                child: Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              filter.isHide
+                                                  ? Icons.visibility_off_rounded
+                                                  : Icons.warning_amber_rounded,
                                               size: 18,
+                                              color: filter.isHide
+                                                  ? Colors.redAccent
+                                                  : palette.star,
                                             ),
-                                            onPressed: () =>
-                                                _openEditor(existing: filter),
-                                          ),
-                                          IconButton(
-                                            key: Key(
-                                              'filter_delete_${filter.id}',
-                                            ),
-                                            tooltip: l10n.delete,
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: const Icon(
-                                              Icons.delete_outline_rounded,
-                                              size: 18,
-                                            ),
-                                            onPressed: () =>
-                                                _deleteFilter(filter),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 4,
-                                        children: [
-                                          for (final kw in filter.keywords)
-                                            Chip(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              label: Text(
-                                                kw.wholeWord
-                                                    ? kw.keyword
-                                                    : '*${kw.keyword}*',
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                filter.title,
                                                 style: const TextStyle(
-                                                  fontSize: 12,
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w700,
                                                 ),
                                               ),
                                             ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        '${filter.isHide ? "Hide" : "Warn"} · ${filter.context.join(", ")}${filter.expiresAt != null ? " · expires ${filter.expiresAt!.toLocal().toString().substring(0, 16)}" : ""}',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: palette.textSecondary,
+                                            IconButton(
+                                              key: Key(
+                                                'filter_edit_${filter.id}',
+                                              ),
+                                              tooltip: l10n.editFilter,
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.edit_outlined,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  _openEditor(existing: filter),
+                                            ),
+                                            IconButton(
+                                              key: Key(
+                                                'filter_delete_${filter.id}',
+                                              ),
+                                              tooltip: l10n.delete,
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  _deleteFilter(filter),
+                                            ),
+                                          ],
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(height: 6),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            for (final kw in filter.keywords)
+                                              Chip(
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                label: Text(
+                                                  kw.wholeWord
+                                                      ? kw.keyword
+                                                      : '*${kw.keyword}*',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          '${filter.isHide ? "Hide" : "Warn"} · ${filter.context.join(", ")}${filter.expiresAt != null ? " · expires ${filter.expiresAt!.toLocal().toString().substring(0, 16)}" : ""}',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: palette.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               );

@@ -7,6 +7,7 @@ import '../models/status.dart';
 import '../models/thread_node.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
+import 'mobile_gestures.dart';
 import 'post_body.dart';
 import 'thread_post_tile.dart';
 
@@ -24,13 +25,18 @@ class FeedThreadCard extends StatefulWidget {
     this.showAccountRibbon = false,
     this.mainAccountId,
     this.onReply,
+    this.onReplyLongPress,
     this.onBoost,
+    this.onBoostLongPress,
     this.onQuote,
     this.onFavourite,
+    this.onFavouriteLongPress,
     this.onBookmark,
+    this.onBookmarkLongPress,
     this.canEdit,
     this.onEdit,
     this.onShare,
+    this.onLongPressStatus,
     this.onTranslate,
     this.onTranslatePickLanguage,
     this.translationService,
@@ -46,13 +52,18 @@ class FeedThreadCard extends StatefulWidget {
   final String? mainAccountId;
   final void Function(Status status) onOpenThread;
   final void Function(Status status)? onReply;
+  final void Function(Status status)? onReplyLongPress;
   final void Function(Status status)? onBoost;
+  final void Function(Status status)? onBoostLongPress;
   final void Function(Status status)? onQuote;
   final void Function(Status status)? onFavourite;
+  final void Function(Status status)? onFavouriteLongPress;
   final void Function(Status status)? onBookmark;
+  final void Function(Status status)? onBookmarkLongPress;
   final bool Function(Status status)? canEdit;
   final void Function(Status status)? onEdit;
   final void Function(Status status)? onShare;
+  final void Function(Status status)? onLongPressStatus;
   final void Function(Status status)? onTranslate;
   final void Function(Status status)? onTranslatePickLanguage;
   final TranslationService? translationService;
@@ -75,6 +86,7 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
   }
 
   void _collapseAllExtra() {
+    MammothHaptics.selection();
     setState(() => _expandedIds.clear());
   }
 
@@ -147,21 +159,62 @@ class _FeedThreadCardState extends State<FeedThreadCard> {
               ),
               sanitizeLinks: widget.sanitizeLinks,
               onTap: () => widget.onOpenThread(visible.node.status),
+              onLongPress: () {
+                if (widget.onLongPressStatus != null) {
+                  widget.onLongPressStatus!(visible.node.status);
+                } else {
+                  showPostActionsSheet(
+                    context: context,
+                    status: visible.node.status,
+                    onOpenThread: () =>
+                        widget.onOpenThread(visible.node.status),
+                    onOpenProfile: widget.onOpenProfile == null
+                        ? null
+                        : () => widget.onOpenProfile!(
+                            visible.node.status.account,
+                          ),
+                    onQuote: widget.onQuote == null
+                        ? null
+                        : () => widget.onQuote!(visible.node.status),
+                    onTranslate: widget.onTranslate == null
+                        ? null
+                        : () => widget.onTranslate!(visible.node.status),
+                    onEdit:
+                        widget.onEdit != null &&
+                            (widget.canEdit?.call(visible.node.status) ?? true)
+                        ? () => widget.onEdit!(visible.node.status)
+                        : null,
+                    onOpenUrl: widget.onOpenUrl,
+                  );
+                }
+              },
               onReply: widget.onReply == null
                   ? null
                   : () => widget.onReply!(visible.node.status),
+              onReplyLongPress: widget.onReplyLongPress == null
+                  ? null
+                  : () => widget.onReplyLongPress!(visible.node.status),
               onBoost: widget.onBoost == null
                   ? null
                   : () => widget.onBoost!(visible.node.status),
+              onBoostLongPress: widget.onBoostLongPress == null
+                  ? null
+                  : () => widget.onBoostLongPress!(visible.node.status),
               onQuote: widget.onQuote == null
                   ? null
                   : () => widget.onQuote!(visible.node.status),
               onFavourite: widget.onFavourite == null
                   ? null
                   : () => widget.onFavourite!(visible.node.status),
+              onFavouriteLongPress: widget.onFavouriteLongPress == null
+                  ? null
+                  : () => widget.onFavouriteLongPress!(visible.node.status),
               onBookmark: widget.onBookmark == null
                   ? null
                   : () => widget.onBookmark!(visible.node.status),
+              onBookmarkLongPress: widget.onBookmarkLongPress == null
+                  ? null
+                  : () => widget.onBookmarkLongPress!(visible.node.status),
               onEdit:
                   widget.onEdit != null &&
                       (widget.canEdit?.call(visible.node.status) ?? true)
@@ -332,11 +385,16 @@ class _FeedNodeRow extends StatelessWidget {
     required this.isFromFeed,
     required this.sanitizeLinks,
     required this.onTap,
+    this.onLongPress,
     this.onReply,
+    this.onReplyLongPress,
     this.onBoost,
+    this.onBoostLongPress,
     this.onQuote,
     this.onFavourite,
+    this.onFavouriteLongPress,
     this.onBookmark,
+    this.onBookmarkLongPress,
     this.onEdit,
     this.onShare,
     this.onTranslate,
@@ -352,11 +410,16 @@ class _FeedNodeRow extends StatelessWidget {
   final bool isFromFeed;
   final bool sanitizeLinks;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback? onReply;
+  final VoidCallback? onReplyLongPress;
   final VoidCallback? onBoost;
+  final VoidCallback? onBoostLongPress;
   final VoidCallback? onQuote;
   final VoidCallback? onFavourite;
+  final VoidCallback? onFavouriteLongPress;
   final VoidCallback? onBookmark;
+  final VoidCallback? onBookmarkLongPress;
   final VoidCallback? onEdit;
   final VoidCallback? onShare;
   final VoidCallback? onTranslate;
@@ -375,8 +438,15 @@ class _FeedNodeRow extends StatelessWidget {
         (previousVisibleNode == null ||
             previousVisibleNode!.status.id != node.parent!.status.id);
 
-    final content = InkWell(
+    final l10n = AppLocalizations.of(context);
+    final rawContent = InkWell(
       onTap: onTap,
+      onLongPress: onLongPress == null
+          ? null
+          : () {
+              MammothHaptics.medium();
+              onLongPress!();
+            },
       child: Container(
         color: isFromFeed
             ? Colors.transparent
@@ -524,21 +594,28 @@ class _FeedNodeRow extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            PostBody(
-              status: status,
-              sanitizeLinks: sanitizeLinks,
-              onOpenUrl: onOpenUrl,
-              translationService: translationService,
-              onPickTranslationLanguage: onTranslatePickLanguage,
+            DoubleTapHeartOverlay(
+              onDoubleTap: onFavourite,
+              child: PostBody(
+                status: status,
+                sanitizeLinks: sanitizeLinks,
+                onOpenUrl: onOpenUrl,
+                translationService: translationService,
+                onPickTranslationLanguage: onTranslatePickLanguage,
+              ),
             ),
             const SizedBox(height: 6),
             PostActionBar(
               status: status,
               onReply: onReply,
+              onReplyLongPress: onReplyLongPress,
               onBoost: onBoost,
+              onBoostLongPress: onBoostLongPress,
               onQuote: onQuote,
               onFavourite: onFavourite,
+              onFavouriteLongPress: onFavouriteLongPress,
               onBookmark: onBookmark,
+              onBookmarkLongPress: onBookmarkLongPress,
               onEdit: onEdit,
               onTranslate: onTranslate,
               onTranslatePickLanguage: onTranslatePickLanguage,
@@ -549,6 +626,30 @@ class _FeedNodeRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+
+    final content = SwipeActionTile(
+      itemKey: ValueKey('feed_post_${status.id}'),
+      borderRadius: 0,
+      startAction: onReply == null
+          ? null
+          : SwipeActionConfig(
+              icon: Icons.reply_rounded,
+              color: palette.accent,
+              label: l10n.reply,
+            ),
+      onStartAction: onReply == null ? null : () async => onReply!(),
+      endAction: onBookmark == null
+          ? null
+          : SwipeActionConfig(
+              icon: status.bookmarked
+                  ? Icons.bookmark_remove_outlined
+                  : Icons.bookmark_add_outlined,
+              color: palette.bookmark,
+              label: l10n.bookmark,
+            ),
+      onEndAction: onBookmark == null ? null : () async => onBookmark!(),
+      child: rawContent,
     );
 
     if (!showDepthRails) {

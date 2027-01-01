@@ -6,6 +6,7 @@ import '../models/status.dart';
 import '../models/thread_node.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
+import 'mobile_gestures.dart';
 import 'post_body.dart';
 
 /// Renders a single reply node inside a nested thread, matching the reference
@@ -25,11 +26,16 @@ class ThreadPostTile extends StatelessWidget {
     required this.sanitizeLinks,
     required this.onToggleCollapse,
     this.onTapStatus,
+    this.onLongPressStatus,
     this.onReply,
+    this.onReplyLongPress,
     this.onBoost,
+    this.onBoostLongPress,
     this.onQuote,
     this.onFavourite,
+    this.onFavouriteLongPress,
     this.onBookmark,
+    this.onBookmarkLongPress,
     this.onEdit,
     this.onShare,
     this.onTranslate,
@@ -45,11 +51,16 @@ class ThreadPostTile extends StatelessWidget {
   final bool sanitizeLinks;
   final VoidCallback onToggleCollapse;
   final VoidCallback? onTapStatus;
+  final VoidCallback? onLongPressStatus;
   final VoidCallback? onReply;
+  final VoidCallback? onReplyLongPress;
   final VoidCallback? onBoost;
+  final VoidCallback? onBoostLongPress;
   final VoidCallback? onQuote;
   final VoidCallback? onFavourite;
+  final VoidCallback? onFavouriteLongPress;
   final VoidCallback? onBookmark;
+  final VoidCallback? onBookmarkLongPress;
   final VoidCallback? onEdit;
   final VoidCallback? onShare;
   final VoidCallback? onTranslate;
@@ -63,6 +74,7 @@ class ThreadPostTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final palette = MammothPalette.of(context);
     final visualDepth = node.depth.clamp(0, maxVisualDepth);
     final status = node.status;
@@ -70,12 +82,21 @@ class ThreadPostTile extends StatelessWidget {
     final railsWidth = (visualDepth + 1) * MammothColors.threadRailStep;
     final railAreaWidth = MammothColors.threadRailLeftInset + railsWidth;
 
-    return Stack(
+    final effectiveLongPress =
+        onLongPressStatus ?? (node.hasChildren ? onToggleCollapse : null);
+
+    final tile = Stack(
       children: [
         Padding(
           padding: EdgeInsets.only(left: railAreaWidth),
           child: InkWell(
             onTap: onTapStatus,
+            onLongPress: effectiveLongPress == null
+                ? null
+                : () {
+                    MammothHaptics.medium();
+                    effectiveLongPress();
+                  },
             child: Container(
               padding: const EdgeInsets.fromLTRB(8, 10, 12, 6),
               decoration: BoxDecoration(
@@ -103,21 +124,28 @@ class ThreadPostTile extends StatelessWidget {
                     onOpenProfile: onOpenProfile,
                   ),
                   const SizedBox(height: 6),
-                  PostBody(
-                    status: status,
-                    sanitizeLinks: sanitizeLinks,
-                    onOpenUrl: onOpenUrl,
-                    translationService: translationService,
-                    onPickTranslationLanguage: onTranslatePickLanguage,
+                  DoubleTapHeartOverlay(
+                    onDoubleTap: onFavourite,
+                    child: PostBody(
+                      status: status,
+                      sanitizeLinks: sanitizeLinks,
+                      onOpenUrl: onOpenUrl,
+                      translationService: translationService,
+                      onPickTranslationLanguage: onTranslatePickLanguage,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   PostActionBar(
                     status: status,
                     onReply: onReply,
+                    onReplyLongPress: onReplyLongPress,
                     onBoost: onBoost,
+                    onBoostLongPress: onBoostLongPress,
                     onQuote: onQuote,
                     onFavourite: onFavourite,
+                    onFavouriteLongPress: onFavouriteLongPress,
                     onBookmark: onBookmark,
+                    onBookmarkLongPress: onBookmarkLongPress,
                     onEdit: onEdit,
                     onTranslate: onTranslate,
                     onTranslatePickLanguage: onTranslatePickLanguage,
@@ -167,6 +195,30 @@ class ThreadPostTile extends StatelessWidget {
           ),
         ),
       ],
+    );
+
+    return SwipeActionTile(
+      itemKey: ValueKey('thread_tile_${status.id}'),
+      borderRadius: 0,
+      startAction: onReply == null
+          ? null
+          : SwipeActionConfig(
+              icon: Icons.reply_rounded,
+              color: palette.accent,
+              label: l10n.reply,
+            ),
+      onStartAction: onReply == null ? null : () async => onReply!(),
+      endAction: onBookmark == null
+          ? null
+          : SwipeActionConfig(
+              icon: status.bookmarked
+                  ? Icons.bookmark_remove_outlined
+                  : Icons.bookmark_add_outlined,
+              color: palette.bookmark,
+              label: l10n.bookmark,
+            ),
+      onEndAction: onBookmark == null ? null : () async => onBookmark!(),
+      child: tile,
     );
   }
 }
@@ -412,10 +464,14 @@ class PostActionBar extends StatelessWidget {
     super.key,
     required this.status,
     this.onReply,
+    this.onReplyLongPress,
     this.onBoost,
+    this.onBoostLongPress,
     this.onQuote,
     this.onFavourite,
+    this.onFavouriteLongPress,
     this.onBookmark,
+    this.onBookmarkLongPress,
     this.onEdit,
     this.onTranslate,
     this.onTranslatePickLanguage,
@@ -425,10 +481,14 @@ class PostActionBar extends StatelessWidget {
 
   final Status status;
   final VoidCallback? onReply;
+  final VoidCallback? onReplyLongPress;
   final VoidCallback? onBoost;
+  final VoidCallback? onBoostLongPress;
   final VoidCallback? onQuote;
   final VoidCallback? onFavourite;
+  final VoidCallback? onFavouriteLongPress;
   final VoidCallback? onBookmark;
+  final VoidCallback? onBookmarkLongPress;
   final VoidCallback? onEdit;
   final VoidCallback? onTranslate;
   final VoidCallback? onTranslatePickLanguage;
@@ -438,6 +498,8 @@ class PostActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = MammothPalette.of(context);
+    final effectiveBoostLongPress =
+        onBoostLongPress ?? (status.canQuote ? onQuote : null);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -446,6 +508,12 @@ class PostActionBar extends StatelessWidget {
           count: status.repliesCount,
           color: palette.textSecondary,
           onTap: onReply,
+          onLongPress: onReplyLongPress != null
+              ? () {
+                  MammothHaptics.medium();
+                  onReplyLongPress!();
+                }
+              : null,
         ),
         _ActionIconButton(
           icon: status.canBoost
@@ -455,7 +523,18 @@ class PostActionBar extends StatelessWidget {
           color: !status.canBoost
               ? palette.textSecondary.withValues(alpha: 0.35)
               : (status.reblogged ? palette.accent : palette.textSecondary),
-          onTap: status.canBoost ? onBoost : null,
+          onTap: status.canBoost && onBoost != null
+              ? () {
+                  MammothHaptics.light();
+                  onBoost!();
+                }
+              : null,
+          onLongPress: effectiveBoostLongPress != null
+              ? () {
+                  MammothHaptics.medium();
+                  effectiveBoostLongPress();
+                }
+              : null,
         ),
         if (onQuote != null && status.canQuote)
           Tooltip(
@@ -473,14 +552,36 @@ class PostActionBar extends StatelessWidget {
               : Icons.favorite_outline_rounded,
           count: status.favouritesCount,
           color: status.favourited ? palette.star : palette.textSecondary,
-          onTap: onFavourite,
+          onTap: onFavourite != null
+              ? () {
+                  MammothHaptics.light();
+                  onFavourite!();
+                }
+              : null,
+          onLongPress: onFavouriteLongPress != null
+              ? () {
+                  MammothHaptics.medium();
+                  onFavouriteLongPress!();
+                }
+              : null,
         ),
         _ActionIconButton(
           icon: status.bookmarked
               ? Icons.bookmark_rounded
               : Icons.bookmark_outline_rounded,
           color: status.bookmarked ? palette.bookmark : palette.textSecondary,
-          onTap: onBookmark,
+          onTap: onBookmark != null
+              ? () {
+                  MammothHaptics.light();
+                  onBookmark!();
+                }
+              : null,
+          onLongPress: onBookmarkLongPress != null
+              ? () {
+                  MammothHaptics.medium();
+                  onBookmarkLongPress!();
+                }
+              : null,
         ),
         if (onEdit != null)
           Tooltip(
@@ -500,7 +601,12 @@ class PostActionBar extends StatelessWidget {
               icon: Icons.translate_rounded,
               color: isTranslated ? palette.accent : palette.textSecondary,
               onTap: onTranslate ?? onTranslatePickLanguage,
-              onLongPress: onTranslatePickLanguage,
+              onLongPress: onTranslatePickLanguage != null
+                  ? () {
+                      MammothHaptics.medium();
+                      onTranslatePickLanguage!();
+                    }
+                  : null,
             ),
           ),
         _ActionIconButton(

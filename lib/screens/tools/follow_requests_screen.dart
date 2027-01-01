@@ -7,6 +7,7 @@ import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
 import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
+import '../../widgets/mobile_gestures.dart';
 import '../../widgets/post_body.dart';
 import '../profile_screen.dart';
 
@@ -194,55 +195,75 @@ class _FollowRequestsScreenState extends State<FollowRequestsScreen>
                             itemBuilder: (context, index) {
                               final entry = _requests[index];
                               final req = entry.requester;
-                              return ListTile(
-                                leading: AccountAvatar(
-                                  name: req.effectiveName,
-                                  imageUrl: req.avatarUrl,
-                                  radius: 18,
+                              return SwipeActionTile(
+                                itemKey: ValueKey(
+                                  'follow_req_${entry.account.id}_${req.id}',
                                 ),
-                                title: Text(
-                                  req.effectiveName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                                borderRadius: 0,
+                                startAction: SwipeActionConfig(
+                                  icon: Icons.check_rounded,
+                                  color: palette.accent,
+                                  label: l10n.accept,
+                                ),
+                                onStartAction: () =>
+                                    _respond(entry, accept: true),
+                                endAction: SwipeActionConfig(
+                                  icon: Icons.close_rounded,
+                                  color: Colors.redAccent,
+                                  label: l10n.reject,
+                                ),
+                                onEndAction: () =>
+                                    _respond(entry, accept: false),
+                                child: ListTile(
+                                  leading: AccountAvatar(
+                                    name: req.effectiveName,
+                                    imageUrl: req.avatarUrl,
+                                    radius: 18,
                                   ),
-                                ),
-                                subtitle: Text(
-                                  accounts.length > 1
-                                      ? '${req.handle} → ${entry.account.host}'
-                                      : req.handle,
-                                ),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => ProfileScreen(
-                                      appState: widget.appState,
-                                      viewerAccount: entry.account,
-                                      initialAccount: req,
-                                      clientFactory: widget.clientFactory,
+                                  title: Text(
+                                    req.effectiveName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Reject',
-                                      icon: const Icon(
-                                        Icons.close_rounded,
-                                        color: Colors.redAccent,
+                                  subtitle: Text(
+                                    accounts.length > 1
+                                        ? '${req.handle} → ${entry.account.host}'
+                                        : req.handle,
+                                  ),
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => ProfileScreen(
+                                        appState: widget.appState,
+                                        viewerAccount: entry.account,
+                                        initialAccount: req,
+                                        clientFactory: widget.clientFactory,
                                       ),
-                                      onPressed: () =>
-                                          _respond(entry, accept: false),
                                     ),
-                                    IconButton(
-                                      tooltip: 'Accept',
-                                      icon: Icon(
-                                        Icons.check_rounded,
-                                        color: palette.accent,
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: l10n.reject,
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          color: Colors.redAccent,
+                                        ),
+                                        onPressed: () =>
+                                            _respond(entry, accept: false),
                                       ),
-                                      onPressed: () =>
-                                          _respond(entry, accept: true),
-                                    ),
-                                  ],
+                                      IconButton(
+                                        tooltip: l10n.accept,
+                                        icon: Icon(
+                                          Icons.check_rounded,
+                                          color: palette.accent,
+                                        ),
+                                        onPressed: () =>
+                                            _respond(entry, accept: true),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               );
                             },

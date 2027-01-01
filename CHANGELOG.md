@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+### Added
+- **Mobile-native touch gestures, haptics & bottom sheets** (`mobile_gestures.dart`, `docs/GESTURES.md`):
+  - **Swipe actions**: vertical swipe-to-dismiss in the full-screen media viewer; bounce-back swipe right (Reply) and swipe left (Bookmark) on feed and thread post cards; horizontal swipe across Timeline to switch Home ↔ Local ↔ Federated; swipe right to mark unread notifications read; swipe right/left to accept/reject Follow Requests; swipe left to remove/unfollow/unmute/unblock/cancel/delete across Bookmarks (with Undo), Hashtags, Moderation, Filters, Lists, Scheduled Posts, and Direct Messages.
+  - **Long-press shortcuts**: quick-cycle accounts on AppBar avatar; Quick Compose sheet on Compose FAB; force-refresh from top on Bottom Nav Home icon; Post Actions bottom sheet on post cards; multi-account action picker on Reply / Boost (with Quote) / Favourite / Bookmark; collapse/expand reply branch on thread nodes; copy sanitized URL on Link Preview cards.
+  - **Double-tap gestures**: smooth `1.0× ↔ 2.5×` zoom centered on tap point in the media viewer, and zero-latency double-tap to Favourite with animated heart burst on post bodies.
+  - **Thumb-friendly bottom sheets & haptics**: drag-handle modal bottom sheets for Account Switcher, Timeline Lists, Search Language, Compose Account Selector, User Notes editor, ALT text viewer, Post Actions, and Quick Compose; centralized `MammothHaptics` (`light`, `medium`, `selection`) across interactions.
+  - **Gesture reference documentation**: added `docs/GESTURES.md` with dual indexes (**Control → Gestures** and **Gesture → Actions**), haptic feedback map, and desktop/keyboard equivalents.
+
+### Changed
+- **Icon-only Search screen & full localization** (`SearchScreen` / `VisualSearchView`, `AppLocalizations`): replaced verbose English button captions and filter headers with compact icon-only segmented pill bars and circular/pill icon toggles (`Icons.comment_outlined` for posts, `Icons.tune_rounded` with active count badge, `Icons.translate_rounded` language bottom sheet, and compact custom date pills), with complete localized tooltips and hints across all 5 locales (`en`, `ru`, `de`, `es`, `ca`).
+
 ## [0.6.4] - 2026-12-31
 
 ### Added

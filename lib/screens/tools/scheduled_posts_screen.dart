@@ -7,6 +7,7 @@ import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
 import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
+import '../../widgets/mobile_gestures.dart';
 
 class _ScheduledEntry {
   const _ScheduledEntry({required this.account, required this.status});
@@ -235,77 +236,89 @@ class _ScheduledPostsScreenState extends State<ScheduledPostsScreen>
                                   .toLocal()
                                   .toString()
                                   .substring(0, 16);
-                              return Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.schedule_rounded,
-                                            size: 16,
-                                            color: palette.accent,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Expanded(
-                                            child: Text(
-                                              '$when · ${entry.account.host} · ${s.visibility}',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: palette.textSecondary,
+                              return SwipeActionTile(
+                                itemKey: ValueKey(
+                                  'scheduled_${entry.account.id}_${s.id}',
+                                ),
+                                endAction: SwipeActionConfig(
+                                  icon: Icons.delete_outline_rounded,
+                                  color: Colors.redAccent,
+                                  label: l10n.cancel,
+                                ),
+                                onEndAction: () => _cancel(entry),
+                                child: Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              Icons.schedule_rounded,
+                                              size: 16,
+                                              color: palette.accent,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                '$when · ${entry.account.host} · ${s.visibility}',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: palette.textSecondary,
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                          IconButton(
-                                            tooltip: 'Reschedule',
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: const Icon(
-                                              Icons.edit_calendar_outlined,
-                                              size: 18,
+                                            IconButton(
+                                              tooltip: 'Reschedule',
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.edit_calendar_outlined,
+                                                size: 18,
+                                              ),
+                                              onPressed: () =>
+                                                  _reschedule(entry),
                                             ),
-                                            onPressed: () => _reschedule(entry),
-                                          ),
-                                          IconButton(
-                                            tooltip: l10n.cancel,
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: const Icon(
-                                              Icons.delete_outline_rounded,
-                                              size: 18,
+                                            IconButton(
+                                              tooltip: l10n.cancel,
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 18,
+                                              ),
+                                              onPressed: () => _cancel(entry),
                                             ),
-                                            onPressed: () => _cancel(entry),
+                                          ],
+                                        ),
+                                        if (s.spoilerText.isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'CW: ${s.spoilerText}',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: palette.star,
+                                            ),
                                           ),
                                         ],
-                                      ),
-                                      if (s.spoilerText.isNotEmpty) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'CW: ${s.spoilerText}',
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: palette.star,
-                                          ),
-                                        ),
-                                      ],
-                                      const SizedBox(height: 6),
-                                      Text(s.text),
-                                      if (s.mediaCount > 0) ...[
                                         const SizedBox(height: 6),
-                                        Text(
-                                          '${s.mediaCount} attachment(s)',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            color: palette.textSecondary,
+                                        Text(s.text),
+                                        if (s.mediaCount > 0) ...[
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            '${s.mediaCount} attachment(s)',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: palette.textSecondary,
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                       ],
-                                    ],
+                                    ),
                                   ),
                                 ),
                               );

@@ -7,6 +7,7 @@ import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
 import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
+import '../../widgets/mobile_gestures.dart';
 import '../../widgets/post_body.dart';
 import '../profile_screen.dart';
 
@@ -333,21 +334,31 @@ class _ModerationScreenState extends State<ModerationScreen>
               separatorBuilder: (_, _) => const Divider(),
               itemBuilder: (context, index) {
                 final acct = items[index];
-                return ListTile(
-                  leading: AccountAvatar(
-                    name: acct.effectiveName,
-                    imageUrl: acct.avatarUrl,
-                    radius: 18,
+                return SwipeActionTile(
+                  itemKey: ValueKey('mod_${actionLabel}_${acct.id}'),
+                  borderRadius: 0,
+                  endAction: SwipeActionConfig(
+                    icon: Icons.undo_rounded,
+                    color: palette.accent,
+                    label: actionLabel,
                   ),
-                  title: Text(
-                    acct.effectiveName,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(acct.handle),
-                  onTap: () => _openProfile(acct),
-                  trailing: OutlinedButton(
-                    onPressed: () => onAction(acct),
-                    child: Text(actionLabel),
+                  onEndAction: () async => onAction(acct),
+                  child: ListTile(
+                    leading: AccountAvatar(
+                      name: acct.effectiveName,
+                      imageUrl: acct.avatarUrl,
+                      radius: 18,
+                    ),
+                    title: Text(
+                      acct.effectiveName,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(acct.handle),
+                    onTap: () => _openProfile(acct),
+                    trailing: OutlinedButton(
+                      onPressed: () => onAction(acct),
+                      child: Text(actionLabel),
+                    ),
                   ),
                 );
               },
@@ -403,12 +414,23 @@ class _ModerationScreenState extends State<ModerationScreen>
                     separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, index) {
                       final domain = _domains[index];
-                      return ListTile(
-                        leading: const Icon(Icons.block_rounded, size: 18),
-                        title: Text(domain),
-                        trailing: TextButton(
-                          onPressed: () => _unblockDomain(domain),
-                          child: const Text('Unblock'),
+                      final l10n = AppLocalizations.of(context);
+                      return SwipeActionTile(
+                        itemKey: ValueKey('mod_domain_$domain'),
+                        borderRadius: 0,
+                        endAction: SwipeActionConfig(
+                          icon: Icons.undo_rounded,
+                          color: palette.accent,
+                          label: l10n.unblock,
+                        ),
+                        onEndAction: () => _unblockDomain(domain),
+                        child: ListTile(
+                          leading: const Icon(Icons.block_rounded, size: 18),
+                          title: Text(domain),
+                          trailing: TextButton(
+                            onPressed: () => _unblockDomain(domain),
+                            child: Text(l10n.unblock),
+                          ),
                         ),
                       );
                     },

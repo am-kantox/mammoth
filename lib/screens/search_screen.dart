@@ -11,6 +11,7 @@ import '../services/mastodon_client.dart';
 import '../services/translation_service.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 import 'profile_screen.dart';
 import 'thread_screen.dart';
@@ -470,6 +471,154 @@ class _VisualSearchViewState extends State<VisualSearchView> {
     );
   }
 
+  Widget _buildSegmentedBar<T>({
+    required MammothPalette palette,
+    required T selected,
+    required List<({Key key, T value, IconData icon, String tooltip})> segments,
+    required ValueChanged<T> onSelected,
+  }) {
+    return Container(
+      height: 38,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: palette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (var i = 0; i < segments.length; i++) ...[
+            if (i > 0) Container(width: 1, color: palette.border),
+            Expanded(
+              child: Tooltip(
+                message: segments[i].tooltip,
+                child: InkWell(
+                  key: segments[i].key,
+                  onTap: () {
+                    MammothHaptics.selection();
+                    onSelected(segments[i].value);
+                  },
+                  child: Container(
+                    color: selected == segments[i].value
+                        ? palette.accent.withValues(alpha: 0.16)
+                        : Colors.transparent,
+                    alignment: Alignment.center,
+                    child: Icon(
+                      segments[i].icon,
+                      size: 19,
+                      color: selected == segments[i].value
+                          ? palette.accent
+                          : palette.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIconToggle({
+    required Key key,
+    required MammothPalette palette,
+    required IconData icon,
+    required String tooltip,
+    required bool selected,
+    required VoidCallback onTap,
+    int badgeCount = 0,
+  }) {
+    final iconWidget = Icon(
+      icon,
+      size: 19,
+      color: selected ? palette.accent : palette.textSecondary,
+    );
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(19),
+        onTap: () {
+          MammothHaptics.selection();
+          onTap();
+        },
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: selected
+                ? palette.accent.withValues(alpha: 0.16)
+                : palette.surface,
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(
+              color: selected ? palette.accent : palette.border,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: badgeCount > 0
+              ? Badge(label: Text('$badgeCount'), child: iconWidget)
+              : iconWidget,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCustomDateButton({
+    required Key key,
+    required MammothPalette palette,
+    required IconData icon,
+    required String tooltip,
+    required DateTime? value,
+    required VoidCallback onTap,
+  }) {
+    final active = value != null;
+    final label = active ? MastodonSearchFilters.formatIsoDate(value) : null;
+    return Tooltip(
+      message: active ? '$tooltip: $label' : tooltip,
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(19),
+        onTap: () {
+          MammothHaptics.selection();
+          onTap();
+        },
+        child: Container(
+          height: 36,
+          padding: EdgeInsets.symmetric(horizontal: active ? 10 : 12),
+          decoration: BoxDecoration(
+            color: active
+                ? palette.accent.withValues(alpha: 0.16)
+                : palette.surface,
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(color: active ? palette.accent : palette.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: active ? palette.accent : palette.textSecondary,
+              ),
+              if (label != null) ...[
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: palette.accent,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = MammothPalette.of(context);
@@ -479,11 +628,12 @@ class _VisualSearchViewState extends State<VisualSearchView> {
         .buildQuery();
     final activeCount = _filters.activeFilterCount;
     final res = _searchResult;
+    final hasLanguage = _filters.languageCode.isNotEmpty;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
       children: [
-        // 1. Primary keyword input + Search button
+        // 1. Primary keyword input + icon-only Submit / Filters / Open URL actions
         Row(
           children: [
             Expanded(
@@ -494,11 +644,10 @@ class _VisualSearchViewState extends State<VisualSearchView> {
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _runSearch(),
                 decoration: InputDecoration(
-                  hintText: 'Words, #hashtags, or @people…',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  hintText: l10n.searchHint,
                   suffixIcon: _keywordsController.text.isNotEmpty
                       ? IconButton(
-                          tooltip: 'Clear',
+                          tooltip: l10n.clear,
                           icon: const Icon(Icons.close_rounded, size: 18),
                           onPressed: () {
                             _keywordsController.clear();
@@ -511,162 +660,275 @@ class _VisualSearchViewState extends State<VisualSearchView> {
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton(
-              key: const Key('tools_search_submit'),
-              onPressed: _searching ? null : () => _runSearch(),
-              child: Text(l10n.go),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-
-        // 2. Scope selector + Filters expand/collapse toggle
-        Row(
-          children: [
-            Expanded(
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final entry in const [
-                    ('all', 'Everything'),
-                    ('statuses', 'Posts'),
-                    ('accounts', 'People'),
-                    ('hashtags', 'Hashtags'),
-                  ])
-                    ChoiceChip(
-                      label: Text(
-                        entry.$2,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      selected: _searchScope == entry.$1,
-                      showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      onSelected: (_) {
-                        setState(() => _searchScope = entry.$1);
-                        if (_lastExecutedQuery.isNotEmpty) {
-                          _runSearch();
-                        }
-                      },
-                    ),
-                ],
+            Tooltip(
+              message: l10n.search,
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: FilledButton(
+                  key: const Key('tools_search_submit'),
+                  style: FilledButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    shape: const CircleBorder(),
+                  ),
+                  onPressed: _searching ? null : () => _runSearch(),
+                  child: const Icon(Icons.search_rounded, size: 20),
+                ),
               ),
             ),
-            TextButton.icon(
+            const SizedBox(width: 6),
+            _buildIconToggle(
               key: const Key('search_toggle_filters'),
-              onPressed: () =>
-                  setState(() => _filtersExpanded = !_filtersExpanded),
-              icon: Icon(
-                _filtersExpanded
-                    ? Icons.expand_less_rounded
-                    : Icons.tune_rounded,
-                size: 18,
-              ),
-              label: Text(
-                activeCount > 0 ? 'Filters ($activeCount)' : 'Filters',
-                style: const TextStyle(fontSize: 12.5),
-              ),
+              palette: palette,
+              icon: Icons.tune_rounded,
+              tooltip: l10n.toolFilters,
+              selected: _filtersExpanded || activeCount > 0,
+              badgeCount: activeCount,
+              onTap: () => setState(() => _filtersExpanded = !_filtersExpanded),
             ),
+            if (widget.onOpenByUrl != null) ...[
+              const SizedBox(width: 6),
+              _buildIconToggle(
+                key: const Key('search_open_url'),
+                palette: palette,
+                icon: Icons.link_rounded,
+                tooltip: l10n.openThreadByUrl,
+                selected: false,
+                onTap: widget.onOpenByUrl!,
+              ),
+            ],
           ],
         ),
+        const SizedBox(height: 8),
 
-        // 3. Visual, plain-English filter builder
+        // 2. Scope selector (icon-only segmented pill bar)
+        _buildSegmentedBar<String>(
+          palette: palette,
+          selected: _searchScope,
+          segments: [
+            (
+              key: const Key('search_scope_all'),
+              value: 'all',
+              icon: Icons.apps_rounded,
+              tooltip: l10n.searchScopeAll,
+            ),
+            (
+              key: const Key('search_scope_statuses'),
+              value: 'statuses',
+              icon: Icons.comment_outlined,
+              tooltip: l10n.posts,
+            ),
+            (
+              key: const Key('search_scope_accounts'),
+              value: 'accounts',
+              icon: Icons.people_outline_rounded,
+              tooltip: l10n.users,
+            ),
+            (
+              key: const Key('search_scope_hashtags'),
+              value: 'hashtags',
+              icon: Icons.tag_rounded,
+              tooltip: l10n.hashtags,
+            ),
+          ],
+          onSelected: (scope) {
+            setState(() => _searchScope = scope);
+            if (_lastExecutedQuery.isNotEmpty) {
+              _runSearch();
+            }
+          },
+        ),
+
+        // 3. Compact, icon-only filter builder
         if (_filtersExpanded) ...[
           const SizedBox(height: 8),
           Card(
             key: const Key('search_filters_card'),
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Row A: Author (from:) + Language (language:) + Reset
                   Row(
                     children: [
-                      const Text(
-                        'Easy Search Filters',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: _buildSegmentedBar<SearchAuthorMode>(
+                          palette: palette,
+                          selected: _filters.authorMode,
+                          segments: [
+                            (
+                              key: const Key('search_author_any'),
+                              value: SearchAuthorMode.any,
+                              icon: Icons.groups_outlined,
+                              tooltip: l10n.searchAuthorAny,
+                            ),
+                            (
+                              key: const Key('search_author_me'),
+                              value: SearchAuthorMode.me,
+                              icon: Icons.person_rounded,
+                              tooltip: l10n.searchAuthorMe,
+                            ),
+                            (
+                              key: const Key('search_author_specific'),
+                              value: SearchAuthorMode.specificUser,
+                              icon: Icons.person_search_rounded,
+                              tooltip: l10n.searchAuthorSpecific,
+                            ),
+                          ],
+                          onSelected: (mode) {
+                            if (mode == SearchAuthorMode.any) {
+                              _authorController.clear();
+                              setState(() {
+                                _filters = _filters.copyWith(
+                                  authorMode: SearchAuthorMode.any,
+                                  authorHandle: '',
+                                );
+                                _authorSuggestions = const [];
+                              });
+                            } else if (mode == SearchAuthorMode.me) {
+                              setState(() {
+                                _filters = _filters.copyWith(
+                                  authorMode: SearchAuthorMode.me,
+                                );
+                                _authorSuggestions = const [];
+                              });
+                            } else {
+                              setState(() {
+                                _filters = _filters.copyWith(
+                                  authorMode: SearchAuthorMode.specificUser,
+                                );
+                              });
+                            }
+                          },
                         ),
                       ),
-                      const Spacer(),
-                      if (_filters.hasAnyFilter)
-                        TextButton(
-                          key: const Key('search_clear_filters'),
-                          onPressed: _clearAllFilters,
-                          child: const Text(
-                            'Reset',
-                            style: TextStyle(fontSize: 12),
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: hasLanguage
+                            ? _filters.languageCode.toUpperCase()
+                            : l10n.searchLanguageAny,
+                        child: InkWell(
+                          key: const Key('search_language_dropdown'),
+                          borderRadius: BorderRadius.circular(19),
+                          onTap: () {
+                            MammothHaptics.selection();
+                            showMammothBottomSheet<String>(
+                              context: context,
+                              builder: (sheetCtx) => SafeArea(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ListTile(
+                                        title: Text(l10n.searchLanguageAny),
+                                        trailing: !hasLanguage
+                                            ? Icon(
+                                                Icons.check_rounded,
+                                                size: 18,
+                                                color: palette.accent,
+                                              )
+                                            : null,
+                                        onTap: () =>
+                                            Navigator.of(sheetCtx).pop(''),
+                                      ),
+                                      const Divider(height: 1),
+                                      Flexible(
+                                        child: ListView(
+                                          shrinkWrap: true,
+                                          children: [
+                                            for (final lang
+                                                in kTranslationLanguages)
+                                              ListTile(
+                                                title: Text(lang.displayLabel),
+                                                trailing:
+                                                    _filters.languageCode ==
+                                                        lang.code
+                                                    ? Icon(
+                                                        Icons.check_rounded,
+                                                        size: 18,
+                                                        color: palette.accent,
+                                                      )
+                                                    : null,
+                                                onTap: () =>
+                                                    Navigator.of(sheetCtx)
+                                                        .pop(lang.code),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ).then((picked) {
+                              if (picked != null && mounted) {
+                                MammothHaptics.selection();
+                                setState(
+                                  () => _filters = _filters.copyWith(
+                                    languageCode: picked,
+                                  ),
+                                );
+                              }
+                            });
+                          },
+                          child: Container(
+                            height: 38,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: hasLanguage ? 9 : 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: hasLanguage
+                                  ? palette.accent.withValues(alpha: 0.16)
+                                  : palette.surface,
+                              borderRadius: BorderRadius.circular(19),
+                              border: Border.all(
+                                color: hasLanguage
+                                    ? palette.accent
+                                    : palette.border,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.translate_rounded,
+                                  size: 18,
+                                  color: hasLanguage
+                                      ? palette.accent
+                                      : palette.textSecondary,
+                                ),
+                                if (hasLanguage) ...[
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _filters.languageCode.toUpperCase(),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.accent,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
+                      ),
+                      if (_filters.hasAnyFilter) ...[
+                        const SizedBox(width: 6),
+                        _buildIconToggle(
+                          key: const Key('search_clear_filters'),
+                          palette: palette,
+                          icon: Icons.restart_alt_rounded,
+                          tooltip: l10n.searchResetFilters,
+                          selected: false,
+                          onTap: _clearAllFilters,
+                        ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 8),
 
-                  // Posted by (from:)
-                  Text(
-                    'Posted by',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      ChoiceChip(
-                        key: const Key('search_author_any'),
-                        label: const Text('Anyone'),
-                        selected: _filters.authorMode == SearchAuthorMode.any,
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) {
-                          _authorController.clear();
-                          setState(() {
-                            _filters = _filters.copyWith(
-                              authorMode: SearchAuthorMode.any,
-                              authorHandle: '',
-                            );
-                            _authorSuggestions = const [];
-                          });
-                        },
-                      ),
-                      ChoiceChip(
-                        key: const Key('search_author_me'),
-                        label: const Text('Only me'),
-                        selected: _filters.authorMode == SearchAuthorMode.me,
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) {
-                          setState(() {
-                            _filters = _filters.copyWith(
-                              authorMode: SearchAuthorMode.me,
-                            );
-                            _authorSuggestions = const [];
-                          });
-                        },
-                      ),
-                      ChoiceChip(
-                        key: const Key('search_author_specific'),
-                        label: const Text('Specific person…'),
-                        selected:
-                            _filters.authorMode ==
-                            SearchAuthorMode.specificUser,
-                        showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) {
-                          setState(() {
-                            _filters = _filters.copyWith(
-                              authorMode: SearchAuthorMode.specificUser,
-                            );
-                          });
-                        },
-                      ),
-                    ],
-                  ),
                   if (_filters.authorMode == SearchAuthorMode.specificUser) ...[
                     const SizedBox(height: 8),
                     TextField(
@@ -674,7 +936,7 @@ class _VisualSearchViewState extends State<VisualSearchView> {
                       controller: _authorController,
                       onChanged: _onAuthorTextChanged,
                       decoration: InputDecoration(
-                        labelText: 'Type a name or @username (2+ letters)',
+                        hintText: l10n.searchAuthorInputHint,
                         prefixIcon: const Icon(
                           Icons.person_search_rounded,
                           size: 19,
@@ -742,220 +1004,179 @@ class _VisualSearchViewState extends State<VisualSearchView> {
                       ),
                   ],
 
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
 
-                  // Must include (has:, is:, in:, exact phrase)
-                  Text(
-                    'Must include',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
+                  // Row B: Content filters (has:, is:, in:, exact phrase)
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      FilterChip(
+                      _buildIconToggle(
                         key: const Key('search_filter_media'),
-                        avatar: const Icon(
-                          Icons.photo_library_outlined,
-                          size: 16,
-                        ),
-                        label: const Text('Photos / Videos'),
+                        palette: palette,
+                        icon: Icons.photo_library_outlined,
+                        tooltip: l10n.media,
                         selected: _filters.hasMedia,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (v) => setState(
-                          () => _filters = _filters.copyWith(hasMedia: v),
-                        ),
-                      ),
-                      FilterChip(
-                        key: const Key('search_filter_poll'),
-                        avatar: const Icon(Icons.poll_outlined, size: 16),
-                        label: const Text('Poll'),
-                        selected: _filters.hasPoll,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (v) => setState(
-                          () => _filters = _filters.copyWith(hasPoll: v),
-                        ),
-                      ),
-                      FilterChip(
-                        key: const Key('search_filter_embed'),
-                        avatar: const Icon(Icons.link_rounded, size: 16),
-                        label: const Text('Link / Embed'),
-                        selected: _filters.hasEmbed,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (v) => setState(
-                          () => _filters = _filters.copyWith(hasEmbed: v),
-                        ),
-                      ),
-                      FilterChip(
-                        key: const Key('search_filter_reply'),
-                        avatar: const Icon(Icons.reply_rounded, size: 16),
-                        label: const Text('Replies'),
-                        selected: _filters.isReply,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (v) => setState(
-                          () => _filters = _filters.copyWith(isReply: v),
-                        ),
-                      ),
-                      FilterChip(
-                        key: const Key('search_filter_sensitive'),
-                        avatar: const Icon(
-                          Icons.warning_amber_rounded,
-                          size: 16,
-                        ),
-                        label: const Text('Content warning'),
-                        selected: _filters.isSensitive,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (v) => setState(
-                          () => _filters = _filters.copyWith(isSensitive: v),
-                        ),
-                      ),
-                      FilterChip(
-                        key: const Key('search_filter_library'),
-                        avatar: const Icon(Icons.bookmarks_outlined, size: 16),
-                        label: const Text('My library'),
-                        selected: _filters.inLibraryOnly,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (v) => setState(
-                          () => _filters = _filters.copyWith(inLibraryOnly: v),
-                        ),
-                      ),
-                      FilterChip(
-                        key: const Key('search_filter_exact'),
-                        avatar: const Icon(
-                          Icons.format_quote_rounded,
-                          size: 16,
-                        ),
-                        label: const Text('Exact phrase'),
-                        selected: _filters.exactPhrase,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (v) => setState(
-                          () => _filters = _filters.copyWith(exactPhrase: v),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Date filter (after:, before:, during:)
-                  Text(
-                    'When',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final preset in const [
-                        (SearchDatePreset.any, 'Any time'),
-                        (SearchDatePreset.today, 'Today'),
-                        (SearchDatePreset.pastWeek, 'Past 7 days'),
-                        (SearchDatePreset.pastMonth, 'Past 30 days'),
-                        (SearchDatePreset.custom, 'Pick dates…'),
-                      ])
-                        ChoiceChip(
-                          key: Key('search_date_${preset.$1.name}'),
-                          label: Text(preset.$2),
-                          selected: _filters.datePreset == preset.$1,
-                          showCheckmark: false,
-                          visualDensity: VisualDensity.compact,
-                          onSelected: (_) => setState(
-                            () => _filters = _filters.copyWith(
-                              datePreset: preset.$1,
-                            ),
+                        onTap: () => setState(
+                          () => _filters = _filters.copyWith(
+                            hasMedia: !_filters.hasMedia,
                           ),
                         ),
+                      ),
+                      _buildIconToggle(
+                        key: const Key('search_filter_poll'),
+                        palette: palette,
+                        icon: Icons.poll_outlined,
+                        tooltip: l10n.searchFilterPoll,
+                        selected: _filters.hasPoll,
+                        onTap: () => setState(
+                          () => _filters = _filters.copyWith(
+                            hasPoll: !_filters.hasPoll,
+                          ),
+                        ),
+                      ),
+                      _buildIconToggle(
+                        key: const Key('search_filter_embed'),
+                        palette: palette,
+                        icon: Icons.link_rounded,
+                        tooltip: l10n.searchFilterEmbed,
+                        selected: _filters.hasEmbed,
+                        onTap: () => setState(
+                          () => _filters = _filters.copyWith(
+                            hasEmbed: !_filters.hasEmbed,
+                          ),
+                        ),
+                      ),
+                      _buildIconToggle(
+                        key: const Key('search_filter_reply'),
+                        palette: palette,
+                        icon: Icons.reply_rounded,
+                        tooltip: l10n.replies,
+                        selected: _filters.isReply,
+                        onTap: () => setState(
+                          () => _filters = _filters.copyWith(
+                            isReply: !_filters.isReply,
+                          ),
+                        ),
+                      ),
+                      _buildIconToggle(
+                        key: const Key('search_filter_sensitive'),
+                        palette: palette,
+                        icon: Icons.warning_amber_rounded,
+                        tooltip: l10n.searchFilterSensitive,
+                        selected: _filters.isSensitive,
+                        onTap: () => setState(
+                          () => _filters = _filters.copyWith(
+                            isSensitive: !_filters.isSensitive,
+                          ),
+                        ),
+                      ),
+                      _buildIconToggle(
+                        key: const Key('search_filter_library'),
+                        palette: palette,
+                        icon: Icons.bookmarks_outlined,
+                        tooltip: l10n.searchFilterLibrary,
+                        selected: _filters.inLibraryOnly,
+                        onTap: () => setState(
+                          () => _filters = _filters.copyWith(
+                            inLibraryOnly: !_filters.inLibraryOnly,
+                          ),
+                        ),
+                      ),
+                      _buildIconToggle(
+                        key: const Key('search_filter_exact'),
+                        palette: palette,
+                        icon: Icons.format_quote_rounded,
+                        tooltip: l10n.searchFilterExact,
+                        selected: _filters.exactPhrase,
+                        onTap: () => setState(
+                          () => _filters = _filters.copyWith(
+                            exactPhrase: !_filters.exactPhrase,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
+
+                  const SizedBox(height: 8),
+
+                  // Row C: Date filter (after:, before:, during:)
+                  _buildSegmentedBar<SearchDatePreset>(
+                    palette: palette,
+                    selected: _filters.datePreset,
+                    segments: [
+                      (
+                        key: const Key('search_date_any'),
+                        value: SearchDatePreset.any,
+                        icon: Icons.all_inclusive_rounded,
+                        tooltip: l10n.searchDateAny,
+                      ),
+                      (
+                        key: const Key('search_date_today'),
+                        value: SearchDatePreset.today,
+                        icon: Icons.today_rounded,
+                        tooltip: l10n.searchDateToday,
+                      ),
+                      (
+                        key: const Key('search_date_pastWeek'),
+                        value: SearchDatePreset.pastWeek,
+                        icon: Icons.date_range_rounded,
+                        tooltip: l10n.searchDatePastWeek,
+                      ),
+                      (
+                        key: const Key('search_date_pastMonth'),
+                        value: SearchDatePreset.pastMonth,
+                        icon: Icons.calendar_month_outlined,
+                        tooltip: l10n.searchDatePastMonth,
+                      ),
+                      (
+                        key: const Key('search_date_custom'),
+                        value: SearchDatePreset.custom,
+                        icon: Icons.edit_calendar_outlined,
+                        tooltip: l10n.searchDateCustom,
+                      ),
+                    ],
+                    onSelected: (preset) => setState(
+                      () => _filters = _filters.copyWith(datePreset: preset),
+                    ),
+                  ),
+
                   if (_filters.datePreset == SearchDatePreset.custom) ...[
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
                       children: [
-                        OutlinedButton.icon(
-                          onPressed: () => _pickDate(field: 'after'),
-                          icon: const Icon(
-                            Icons.calendar_today_outlined,
-                            size: 15,
-                          ),
-                          label: Text(
-                            _filters.afterDate != null
-                                ? 'After ${MastodonSearchFilters.formatIsoDate(_filters.afterDate!)}'
-                                : 'After date',
-                            style: const TextStyle(fontSize: 12),
-                          ),
+                        _buildCustomDateButton(
+                          key: const Key('search_date_after'),
+                          palette: palette,
+                          icon: Icons.first_page_rounded,
+                          tooltip: l10n.searchDateAfter,
+                          value: _filters.afterDate,
+                          onTap: () => _pickDate(field: 'after'),
                         ),
-                        OutlinedButton.icon(
-                          onPressed: () => _pickDate(field: 'before'),
-                          icon: const Icon(
-                            Icons.calendar_today_outlined,
-                            size: 15,
-                          ),
-                          label: Text(
-                            _filters.beforeDate != null
-                                ? 'Before ${MastodonSearchFilters.formatIsoDate(_filters.beforeDate!)}'
-                                : 'Before date',
-                            style: const TextStyle(fontSize: 12),
-                          ),
+                        _buildCustomDateButton(
+                          key: const Key('search_date_before'),
+                          palette: palette,
+                          icon: Icons.last_page_rounded,
+                          tooltip: l10n.searchDateBefore,
+                          value: _filters.beforeDate,
+                          onTap: () => _pickDate(field: 'before'),
                         ),
-                        OutlinedButton.icon(
-                          onPressed: () => _pickDate(field: 'during'),
-                          icon: const Icon(Icons.event_outlined, size: 15),
-                          label: Text(
-                            _filters.duringDate != null
-                                ? 'On ${MastodonSearchFilters.formatIsoDate(_filters.duringDate!)}'
-                                : 'Exact day',
-                            style: const TextStyle(fontSize: 12),
-                          ),
+                        _buildCustomDateButton(
+                          key: const Key('search_date_during'),
+                          palette: palette,
+                          icon: Icons.event_outlined,
+                          tooltip: l10n.searchDateExact,
+                          value: _filters.duringDate,
+                          onTap: () => _pickDate(field: 'during'),
                         ),
                       ],
                     ),
                   ],
 
-                  const SizedBox(height: 12),
-
-                  // Language dropdown (language:)
-                  DropdownButtonFormField<String>(
-                    key: const Key('search_language_dropdown'),
-                    initialValue: _filters.languageCode,
-                    decoration: const InputDecoration(
-                      labelText: 'Language',
-                      prefixIcon: Icon(Icons.translate_rounded, size: 18),
-                      isDense: true,
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text('Any language'),
-                      ),
-                      for (final lang in kTranslationLanguages)
-                        DropdownMenuItem(
-                          value: lang.code,
-                          child: Text(lang.displayLabel),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) {
-                        setState(
-                          () => _filters = _filters.copyWith(languageCode: v),
-                        );
-                      }
-                    },
-                  ),
-
                   if (liveQuery.isNotEmpty) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Container(
                       key: const Key('search_query_preview'),
                       width: double.infinity,
@@ -990,30 +1211,6 @@ class _VisualSearchViewState extends State<VisualSearchView> {
                       ),
                     ),
                   ],
-
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          key: const Key('search_apply_button'),
-                          onPressed: _searching || liveQuery.isEmpty
-                              ? null
-                              : () => _runSearch(),
-                          icon: const Icon(Icons.search_rounded, size: 18),
-                          label: const Text('Search Mastodon'),
-                        ),
-                      ),
-                      if (widget.onOpenByUrl != null) ...[
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: widget.onOpenByUrl,
-                          icon: const Icon(Icons.link_rounded, size: 16),
-                          label: const Text('Open URL'),
-                        ),
-                      ],
-                    ],
-                  ),
                 ],
               ),
             ),
@@ -1029,7 +1226,7 @@ class _VisualSearchViewState extends State<VisualSearchView> {
           Text(_searchError!, style: const TextStyle(color: Colors.redAccent)),
         ],
 
-        // 4. Search results or helpful plain-English tip
+        // 4. Search results or helpful localized tip
         if (res == null && !_searching) ...[
           const SizedBox(height: 12),
           Container(
@@ -1050,7 +1247,7 @@ class _VisualSearchViewState extends State<VisualSearchView> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Tip: On Mastodon, keyword search finds posts from people who opted into search, while #hashtags find any public post your server knows about.',
+                    l10n.searchTip,
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.35,
@@ -1073,7 +1270,7 @@ class _VisualSearchViewState extends State<VisualSearchView> {
           if (res.hashtags.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
-              'Hashtags',
+              l10n.hashtags,
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -1096,7 +1293,7 @@ class _VisualSearchViewState extends State<VisualSearchView> {
           if (res.accounts.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text(
-              'People',
+              l10n.users,
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -1122,7 +1319,7 @@ class _VisualSearchViewState extends State<VisualSearchView> {
                 ),
                 onTap: () => _openProfile(_searchAccount, acct),
                 trailing: IconButton(
-                  tooltip: 'Search posts by ${acct.handle}',
+                  tooltip: l10n.searchPostsBy(acct.handle),
                   icon: const Icon(Icons.manage_search_rounded, size: 20),
                   onPressed: () {
                     _authorController.text = acct.handle;
@@ -1141,7 +1338,7 @@ class _VisualSearchViewState extends State<VisualSearchView> {
           if (res.statuses.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text(
-              'Posts',
+              l10n.posts,
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,

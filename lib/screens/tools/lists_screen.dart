@@ -10,6 +10,7 @@ import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
 import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
+import '../../widgets/mobile_gestures.dart';
 import '../../widgets/post_body.dart';
 import '../profile_screen.dart';
 import '../thread_screen.dart';
@@ -288,54 +289,64 @@ class _ListsScreenState extends State<ListsScreen>
                             separatorBuilder: (_, _) => const Divider(),
                             itemBuilder: (context, index) {
                               final list = _lists[index];
-                              return ListTile(
-                                leading: Icon(
-                                  Icons.list_alt_rounded,
-                                  color: palette.accent,
+                              return SwipeActionTile(
+                                itemKey: ValueKey('list_${list.id}'),
+                                borderRadius: 0,
+                                endAction: SwipeActionConfig(
+                                  icon: Icons.delete_outline_rounded,
+                                  color: Colors.redAccent,
+                                  label: l10n.delete,
                                 ),
-                                title: Text(
-                                  list.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                                onEndAction: () => _deleteList(list),
+                                child: ListTile(
+                                  leading: Icon(
+                                    Icons.list_alt_rounded,
+                                    color: palette.accent,
                                   ),
-                                ),
-                                subtitle: Text(
-                                  'Replies: ${list.repliesPolicy}${list.exclusive ? " · Exclusive" : ""}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: palette.textSecondary,
+                                  title: Text(
+                                    list.title,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                ),
-                                onTap: () => _openListTimeline(list),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Members',
-                                      icon: const Icon(
-                                        Icons.group_outlined,
-                                        size: 20,
-                                      ),
-                                      onPressed: () => _openMembers(list),
+                                  subtitle: Text(
+                                    'Replies: ${list.repliesPolicy}${list.exclusive ? " · Exclusive" : ""}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: palette.textSecondary,
                                     ),
-                                    IconButton(
-                                      tooltip: 'Edit',
-                                      icon: const Icon(
-                                        Icons.edit_outlined,
-                                        size: 19,
+                                  ),
+                                  onTap: () => _openListTimeline(list),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Members',
+                                        icon: const Icon(
+                                          Icons.group_outlined,
+                                          size: 20,
+                                        ),
+                                        onPressed: () => _openMembers(list),
                                       ),
-                                      onPressed: () =>
-                                          _openEditor(existing: list),
-                                    ),
-                                    IconButton(
-                                      tooltip: l10n.delete,
-                                      icon: const Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 19,
+                                      IconButton(
+                                        tooltip: 'Edit',
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 19,
+                                        ),
+                                        onPressed: () =>
+                                            _openEditor(existing: list),
                                       ),
-                                      onPressed: () => _deleteList(list),
-                                    ),
-                                  ],
+                                      IconButton(
+                                        tooltip: l10n.delete,
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 19,
+                                        ),
+                                        onPressed: () => _deleteList(list),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               );
                             },

@@ -11,6 +11,7 @@ import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
 import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
+import '../../widgets/mobile_gestures.dart';
 import '../../widgets/post_body.dart';
 import '../compose_screen.dart';
 import '../thread_screen.dart';
@@ -327,82 +328,93 @@ class _ConversationsScreenState extends State<ConversationsScreen>
                                   .map((a) => a.effectiveName)
                                   .join(', ');
                               final last = conv.lastStatus;
-                              return InkWell(
-                                onTap: () => _openConversation(conv),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          if (conv.unread)
-                                            Container(
-                                              width: 8,
-                                              height: 8,
-                                              margin: const EdgeInsets.only(
-                                                right: 6,
+                              return SwipeActionTile(
+                                itemKey: ValueKey('conv_${conv.id}'),
+                                borderRadius: 0,
+                                endAction: SwipeActionConfig(
+                                  icon: Icons.delete_outline_rounded,
+                                  color: Colors.redAccent,
+                                  label: l10n.delete,
+                                ),
+                                onEndAction: () => _deleteConversation(conv),
+                                child: InkWell(
+                                  onTap: () => _openConversation(conv),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            if (conv.unread)
+                                              Container(
+                                                width: 8,
+                                                height: 8,
+                                                margin: const EdgeInsets.only(
+                                                  right: 6,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: palette.accent,
+                                                  shape: BoxShape.circle,
+                                                ),
                                               ),
-                                              decoration: BoxDecoration(
-                                                color: palette.accent,
-                                                shape: BoxShape.circle,
+                                            Expanded(
+                                              child: Text(
+                                                names.isNotEmpty
+                                                    ? names
+                                                    : 'Direct message',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontWeight: conv.unread
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w600,
+                                                  fontSize: 14,
+                                                ),
                                               ),
                                             ),
-                                          Expanded(
-                                            child: Text(
-                                              names.isNotEmpty
-                                                  ? names
-                                                  : 'Direct message',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontWeight: conv.unread
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w600,
-                                                fontSize: 14,
+                                            if (last != null)
+                                              Text(
+                                                formatRelativeTime(
+                                                  last.createdAt,
+                                                ),
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  color: palette.textSecondary,
+                                                ),
                                               ),
-                                            ),
-                                          ),
-                                          if (last != null)
-                                            Text(
-                                              formatRelativeTime(
-                                                last.createdAt,
+                                            IconButton(
+                                              tooltip: l10n.delete,
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 18,
                                               ),
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                color: palette.textSecondary,
-                                              ),
+                                              onPressed: () =>
+                                                  _deleteConversation(conv),
                                             ),
-                                          IconButton(
-                                            tooltip: l10n.delete,
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: const Icon(
-                                              Icons.delete_outline_rounded,
-                                              size: 18,
-                                            ),
-                                            onPressed: () =>
-                                                _deleteConversation(conv),
+                                          ],
+                                        ),
+                                        if (last != null) ...[
+                                          const SizedBox(height: 6),
+                                          PostBody(
+                                            status: last,
+                                            sanitizeLinks: widget
+                                                .appState
+                                                .settings
+                                                .sanitizeLinks,
+                                            onOpenUrl: _openUrl,
+                                            fontSize: 13.5,
+                                            e2eeKeyStore:
+                                                widget.appState.e2eeKeyStore,
+                                            viewerAccountId:
+                                                _selectedAccount?.id,
                                           ),
                                         ],
-                                      ),
-                                      if (last != null) ...[
-                                        const SizedBox(height: 6),
-                                        PostBody(
-                                          status: last,
-                                          sanitizeLinks: widget
-                                              .appState
-                                              .settings
-                                              .sanitizeLinks,
-                                          onOpenUrl: _openUrl,
-                                          fontSize: 13.5,
-                                          e2eeKeyStore:
-                                              widget.appState.e2eeKeyStore,
-                                          viewerAccountId: _selectedAccount?.id,
-                                        ),
                                       ],
-                                    ],
+                                    ),
                                   ),
                                 ),
                               );

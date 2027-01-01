@@ -8,6 +8,7 @@ import '../models/status.dart';
 import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 import 'profile_screen.dart';
 import 'search_screen.dart';
@@ -140,10 +141,15 @@ class _ToolsScreenState extends State<ToolsScreen>
   }
 
   Future<void> _removeBookmark(_BookmarkEntry entry) async {
+    final l10n = AppLocalizations.of(context);
     final client = _clientFor(entry.account);
     try {
       await client.toggleBookmark(entry.status.copyWith(bookmarked: true));
       if (!mounted) return;
+      final removedIndex = _bookmarks.indexWhere(
+        (b) =>
+            b.account.id == entry.account.id && b.status.id == entry.status.id,
+      );
       setState(() {
         _bookmarks = _bookmarks
             .where(
@@ -153,6 +159,33 @@ class _ToolsScreenState extends State<ToolsScreen>
             )
             .toList(growable: false);
       });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(l10n.removed),
+            action: SnackBarAction(
+              label: l10n.undo,
+              onPressed: () async {
+                final undoClient = _clientFor(entry.account);
+                try {
+                  await undoClient.toggleBookmark(
+                    entry.status.copyWith(bookmarked: false),
+                  );
+                  if (!mounted) return;
+                  setState(() {
+                    final next = List<_BookmarkEntry>.from(_bookmarks);
+                    final idx = removedIndex.clamp(0, next.length);
+                    next.insert(idx, entry);
+                    _bookmarks = next;
+                  });
+                } finally {
+                  undoClient.close();
+                }
+              },
+            ),
+          ),
+        );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -554,28 +587,43 @@ class _ToolsScreenState extends State<ToolsScreen>
                         ),
                       );
 
-                      if (!hasRibbon) return tile;
-                      return Stack(
-                        children: [
-                          tile,
-                          Positioned(
-                            top: 0,
-                            right: 0,
-                            child: Tooltip(
-                              message: entry.account.fullHandle,
-                              child: SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CustomPaint(
-                                  painter: _ToolsCornerRibbonPainter(
-                                    color: Color(entry.account.ribbonColorValue)
-                                        .withValues(alpha: 0.78),
+                      final card = !hasRibbon
+                          ? tile
+                          : Stack(
+                              children: [
+                                tile,
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: Tooltip(
+                                    message: entry.account.fullHandle,
+                                    child: SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CustomPaint(
+                                        painter: _ToolsCornerRibbonPainter(
+                                          color: Color(
+                                            entry.account.ribbonColorValue,
+                                          ).withValues(alpha: 0.78),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          ),
-                        ],
+                              ],
+                            );
+                      return SwipeActionTile(
+                        itemKey: ValueKey(
+                          'bookmark_${entry.account.id}_${status.id}',
+                        ),
+                        borderRadius: 0,
+                        endAction: SwipeActionConfig(
+                          icon: Icons.bookmark_remove_outlined,
+                          color: Colors.redAccent,
+                          label: l10n.removeBookmark,
+                        ),
+                        onEndAction: () => _removeBookmark(entry),
+                        child: card,
                       );
                     },
                   ),

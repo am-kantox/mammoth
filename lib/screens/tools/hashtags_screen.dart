@@ -10,6 +10,7 @@ import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
 import '../../state/async_screen_state.dart';
 import '../../theme/mammoth_theme.dart';
+import '../../widgets/mobile_gestures.dart';
 import '../../widgets/post_body.dart';
 import '../profile_screen.dart';
 import '../thread_screen.dart';
@@ -288,21 +289,31 @@ class _HashtagsScreenState extends State<HashtagsScreen>
                             separatorBuilder: (_, _) => const Divider(),
                             itemBuilder: (context, index) {
                               final tag = _tags[index];
-                              return ListTile(
-                                leading: Icon(
-                                  Icons.tag_rounded,
-                                  color: palette.accent,
+                              return SwipeActionTile(
+                                itemKey: ValueKey('hashtag_${tag.name}'),
+                                borderRadius: 0,
+                                endAction: SwipeActionConfig(
+                                  icon: Icons.close_rounded,
+                                  color: Colors.redAccent,
+                                  label: l10n.unfollow,
                                 ),
-                                title: Text(
-                                  '#${tag.name}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                                onEndAction: () => _unfollowTag(tag),
+                                child: ListTile(
+                                  leading: Icon(
+                                    Icons.tag_rounded,
+                                    color: palette.accent,
                                   ),
-                                ),
-                                onTap: () => _openTagTimeline(tag.name),
-                                trailing: TextButton(
-                                  onPressed: () => _unfollowTag(tag),
-                                  child: const Text('Unfollow'),
+                                  title: Text(
+                                    '#${tag.name}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  onTap: () => _openTagTimeline(tag.name),
+                                  trailing: TextButton(
+                                    onPressed: () => _unfollowTag(tag),
+                                    child: Text(l10n.unfollow),
+                                  ),
                                 ),
                               );
                             },

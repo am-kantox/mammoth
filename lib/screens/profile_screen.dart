@@ -16,6 +16,7 @@ import '../services/translation_service.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/image_viewer_dialog.dart';
+import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 import '../widgets/thread_post_tile.dart';
 import '../widgets/translation_panel.dart';
@@ -561,15 +562,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       for (final a in eligible) a.id: _notesByAccountId[a.id]?.note ?? '',
     };
 
-    final result = await showDialog<({Account account, String note})>(
-      context: context,
-      builder: (_) => _NoteEditorDialog(
-        handle: _canonicalDisplayHandle,
-        accounts: eligible,
-        initialAccount: selectedAccount,
-        existingNotes: existingNotes,
-      ),
-    );
+    final result =
+        await showMammothBottomSheet<({Account account, String note})>(
+          context: context,
+          builder: (_) => _NoteEditorDialog(
+            handle: _canonicalDisplayHandle,
+            accounts: eligible,
+            initialAccount: selectedAccount,
+            existingNotes: existingNotes,
+          ),
+        );
 
     if (result == null || !mounted) return;
     try {
@@ -965,7 +967,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadAll,
+        onRefresh: () {
+          MammothHaptics.selection();
+          return _loadAll();
+        },
         child: CustomScrollView(
           controller: _scrollController,
           slivers: [
@@ -1020,6 +1025,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ],
                   selected: {_filter},
                   onSelectionChanged: (set) {
+                    MammothHaptics.selection();
                     setState(() => _filter = set.first);
                     _reloadStatuses();
                   },
@@ -2088,118 +2094,137 @@ class _NoteEditorDialogState extends State<_NoteEditorDialog> {
     final palette = MammothPalette.of(context);
     final existingNote = widget.existingNotes[_selectedAccount.id] ?? '';
 
-    return AlertDialog(
-      title: Text(l10n.noteForUser(widget.handle)),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.accounts.length > 1) ...[
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 16,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                l10n.server,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textSecondary,
+                l10n.noteForUser(widget.handle),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final acc in widget.accounts)
-                    ChoiceChip(
-                      key: Key('note_server_chip_${acc.id}'),
-                      selected: acc.id == _selectedAccount.id,
-                      showCheckmark: false,
-                      avatar: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: Color(acc.ribbonColorValue),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      label: Text(
-                        acc.kind == ServerKind.amic
-                            ? 'Amic (${acc.host})'
-                            : acc.host,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onSelected: (_) {
-                        _drafts[_selectedAccount.id] = _controller.text;
-                        setState(() {
-                          _selectedAccount = acc;
-                          _controller.text = _drafts[acc.id] ?? '';
-                          _controller.selection = TextSelection.collapsed(
-                            offset: _controller.text.length,
-                          );
-                        });
-                      },
-                    ),
-                ],
-              ),
               const SizedBox(height: 12),
-            ] else ...[
-              Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: Color(_selectedAccount.ribbonColorValue),
-                      shape: BoxShape.circle,
-                    ),
+              if (widget.accounts.length > 1) ...[
+                Text(
+                  l10n.server,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textSecondary,
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    _selectedAccount.kind == ServerKind.amic
-                        ? 'Amic · ${_selectedAccount.host}'
-                        : _selectedAccount.fullHandle,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: palette.textSecondary,
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final acc in widget.accounts)
+                      ChoiceChip(
+                        key: Key('note_server_chip_${acc.id}'),
+                        selected: acc.id == _selectedAccount.id,
+                        showCheckmark: false,
+                        avatar: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: Color(acc.ribbonColorValue),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        label: Text(
+                          acc.kind == ServerKind.amic
+                              ? 'Amic (${acc.host})'
+                              : acc.host,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onSelected: (_) {
+                          _drafts[_selectedAccount.id] = _controller.text;
+                          setState(() {
+                            _selectedAccount = acc;
+                            _controller.text = _drafts[acc.id] ?? '';
+                            _controller.selection = TextSelection.collapsed(
+                              offset: _controller.text.length,
+                            );
+                          });
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ] else ...[
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: Color(_selectedAccount.ribbonColorValue),
+                        shape: BoxShape.circle,
+                      ),
                     ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _selectedAccount.kind == ServerKind.amic
+                          ? 'Amic · ${_selectedAccount.host}'
+                          : _selectedAccount.fullHandle,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              TextField(
+                key: const Key('profile_note_input'),
+                controller: _controller,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 5,
+                decoration: InputDecoration(hintText: l10n.noteHint),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(l10n.cancel),
+                  ),
+                  if (existingNote.isNotEmpty)
+                    TextButton(
+                      key: const Key('profile_note_clear_button'),
+                      onPressed: () =>
+                          Navigator.of(context)
+                              .pop((account: _selectedAccount, note: '')),
+                      child: Text(l10n.clear),
+                    ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    key: const Key('profile_note_save_button'),
+                    onPressed: () => Navigator.of(
+                      context,
+                    ).pop((account: _selectedAccount, note: _controller.text)),
+                    child: Text(l10n.save),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
             ],
-            TextField(
-              key: const Key('profile_note_input'),
-              controller: _controller,
-              autofocus: true,
-              minLines: 2,
-              maxLines: 5,
-              decoration: InputDecoration(hintText: l10n.noteHint),
-            ),
-          ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        if (existingNote.isNotEmpty)
-          TextButton(
-            key: const Key('profile_note_clear_button'),
-            onPressed: () =>
-                Navigator.of(context)
-                    .pop((account: _selectedAccount, note: '')),
-            child: Text(l10n.clear),
-          ),
-        FilledButton(
-          key: const Key('profile_note_save_button'),
-          onPressed: () =>
-              Navigator.of(context)
-                  .pop((account: _selectedAccount, note: _controller.text)),
-          child: Text(l10n.save),
-        ),
-      ],
     );
   }
 }

@@ -6,6 +6,7 @@ import '../models/status.dart';
 import '../models/thread_node.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
+import 'mobile_gestures.dart';
 import 'post_body.dart';
 import 'thread_post_tile.dart';
 
@@ -22,13 +23,18 @@ class ThreadTreeView extends StatefulWidget {
     this.currentUserName = '',
     this.currentUserAvatar = '',
     this.onReply,
+    this.onReplyLongPress,
     this.onBoost,
+    this.onBoostLongPress,
     this.onQuote,
     this.onFavourite,
+    this.onFavouriteLongPress,
     this.onBookmark,
+    this.onBookmarkLongPress,
     this.canEdit,
     this.onEdit,
     this.onShare,
+    this.onLongPressStatus,
     this.onTranslate,
     this.onTranslatePickLanguage,
     this.translationService,
@@ -43,13 +49,18 @@ class ThreadTreeView extends StatefulWidget {
   final String currentUserName;
   final String currentUserAvatar;
   final void Function(Status status)? onReply;
+  final void Function(Status status)? onReplyLongPress;
   final void Function(Status status)? onBoost;
+  final void Function(Status status)? onBoostLongPress;
   final void Function(Status status)? onQuote;
   final void Function(Status status)? onFavourite;
+  final void Function(Status status)? onFavouriteLongPress;
   final void Function(Status status)? onBookmark;
+  final void Function(Status status)? onBookmarkLongPress;
   final bool Function(Status status)? canEdit;
   final void Function(Status status)? onEdit;
   final void Function(Status status)? onShare;
+  final void Function(Status status)? onLongPressStatus;
   final void Function(Status status)? onTranslate;
   final void Function(Status status)? onTranslatePickLanguage;
   final TranslationService? translationService;
@@ -184,25 +195,69 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
                 replyTargetAuthor: parentAuthor,
                 isCollapsed: _collapsedIds.contains(node.status.id),
                 sanitizeLinks: widget.sanitizeLinks,
-                onToggleCollapse: () => toggleCollapse(node.status.id),
+                onToggleCollapse: () {
+                  MammothHaptics.medium();
+                  toggleCollapse(node.status.id);
+                },
                 onTapStatus: widget.onSelectStatus == null
                     ? null
                     : () => widget.onSelectStatus!(node.status),
+                onLongPressStatus: node.hasChildren
+                    ? () => toggleCollapse(node.status.id)
+                    : () {
+                        if (widget.onLongPressStatus != null) {
+                          widget.onLongPressStatus!(node.status);
+                        } else {
+                          showPostActionsSheet(
+                            context: context,
+                            status: node.status,
+                            onOpenProfile: widget.onOpenProfile == null
+                                ? null
+                                : () => widget.onOpenProfile!(
+                                    node.status.account,
+                                  ),
+                            onQuote: widget.onQuote == null
+                                ? null
+                                : () => widget.onQuote!(node.status),
+                            onTranslate: widget.onTranslate == null
+                                ? null
+                                : () => widget.onTranslate!(node.status),
+                            onEdit:
+                                widget.onEdit != null &&
+                                    (widget.canEdit?.call(node.status) ?? true)
+                                ? () => widget.onEdit!(node.status)
+                                : null,
+                            onOpenUrl: widget.onOpenUrl,
+                          );
+                        }
+                      },
                 onReply: widget.onReply == null
                     ? null
                     : () => widget.onReply!(node.status),
+                onReplyLongPress: widget.onReplyLongPress == null
+                    ? null
+                    : () => widget.onReplyLongPress!(node.status),
                 onBoost: widget.onBoost == null
                     ? null
                     : () => widget.onBoost!(node.status),
+                onBoostLongPress: widget.onBoostLongPress == null
+                    ? null
+                    : () => widget.onBoostLongPress!(node.status),
                 onQuote: widget.onQuote == null
                     ? null
                     : () => widget.onQuote!(node.status),
                 onFavourite: widget.onFavourite == null
                     ? null
                     : () => widget.onFavourite!(node.status),
+                onFavouriteLongPress: widget.onFavouriteLongPress == null
+                    ? null
+                    : () => widget.onFavouriteLongPress!(node.status),
                 onBookmark: widget.onBookmark == null
                     ? null
                     : () => widget.onBookmark!(node.status),
+                onBookmarkLongPress: widget.onBookmarkLongPress == null
+                    ? null
+                    : () => widget.onBookmarkLongPress!(node.status),
                 onEdit:
                     widget.onEdit != null &&
                         (widget.canEdit?.call(node.status) ?? true)
@@ -232,7 +287,10 @@ class ThreadTreeViewState extends State<ThreadTreeView> {
         Expanded(
           child: widget.onRefresh != null
               ? RefreshIndicator(
-                  onRefresh: widget.onRefresh!,
+                  onRefresh: () {
+                    MammothHaptics.selection();
+                    return widget.onRefresh!();
+                  },
                   child: scrollView,
                 )
               : scrollView,

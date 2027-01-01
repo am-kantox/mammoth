@@ -11,6 +11,7 @@ import '../services/e2ee_key_store.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
 import 'image_viewer_dialog.dart';
+import 'mobile_gestures.dart';
 import 'translation_panel.dart';
 
 /// Renders ActivityPub HTML body text, optional CW/spoiler toggle, E2EE
@@ -516,45 +517,65 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
   }
 }
 
-/// Displays an accessible dialog containing an image's full ALT description.
+/// Displays an accessible bottom sheet containing an image's full ALT description.
 Future<void> showAltTextDialog(BuildContext context, String description) {
   final l10n = AppLocalizations.of(context);
   final palette = MammothPalette.of(context);
-  return showDialog<void>(
+  return showMammothBottomSheet<void>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(l10n.imageDescriptionAlt),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 360),
-        child: SingleChildScrollView(
-          child: SelectableText(
-            description,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.45,
-              color: palette.textPrimary,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.imageDescriptionAlt,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
-          ),
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  description,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.45,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton.icon(
+                  onPressed: () async {
+                    MammothHaptics.light();
+                    await Clipboard.setData(ClipboardData(text: description));
+                    if (sheetContext.mounted) {
+                      Navigator.of(sheetContext).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(l10n.altTextCopied)),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.copy_outlined, size: 16),
+                  label: Text(l10n.copy),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  child: Text(l10n.close),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton.icon(
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: description));
-            if (dialogContext.mounted) {
-              Navigator.of(dialogContext).pop();
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(content: Text(l10n.altTextCopied)));
-            }
-          },
-          icon: const Icon(Icons.copy_outlined, size: 16),
-          label: Text(l10n.copy),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text(l10n.close),
-        ),
-      ],
     ),
   );
 }
@@ -1193,6 +1214,21 @@ class _PreviewCardView extends StatelessWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
+      onLongPress: targetUrl.isEmpty
+          ? null
+          : () async {
+              MammothHaptics.medium();
+              await Clipboard.setData(ClipboardData(text: targetUrl));
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppLocalizations.of(context).copiedToClipboard,
+                    ),
+                  ),
+                );
+              }
+            },
       onTap: isDirectPlayable
           ? () => showImageViewer(
               context,
