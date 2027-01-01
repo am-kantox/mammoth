@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mammoth/l10n/app_localizations.dart';
+import 'package:mammoth/models/account.dart';
 import 'package:mammoth/models/settings.dart';
 import 'package:mammoth/screens/search_screen.dart';
+import 'package:mammoth/screens/thread_screen.dart';
 import 'package:mammoth/screens/tools/help_screen.dart';
 import 'package:mammoth/screens/tools_screen.dart';
 import 'package:mammoth/state/app_state.dart';
@@ -12,7 +14,7 @@ import 'package:mammoth/theme/mammoth_theme.dart';
 
 void main() {
   testWidgets(
-    'ToolsScreen opens InteractiveHelpScreen and ❤ toggles settings live',
+    'ToolsScreen opens InteractiveHelpScreen and ♻ toggles settings live',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final appState = AppState();
@@ -34,14 +36,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(InteractiveHelpScreen), findsOneWidget);
+      expect(find.text('♻'), findsWidgets);
+      expect(find.text('❤'), findsNothing);
 
-      // Toggle Show Replies via ❤ button.
+      // Toggle Show Replies via ♻ button.
       expect(appState.settings.showRepliesInFeed, isTrue);
       await tester.tap(find.byKey(const Key('help_toggle_replies')));
       await tester.pumpAndSettle();
       expect(appState.settings.showRepliesInFeed, isFalse);
 
-      // Cycle Thread Lines via ❤ button.
+      // Cycle Thread Lines via ♻ button.
       expect(appState.settings.threadLineStyle, ThreadLineStyle.monochrome);
       await tester.drag(find.byType(ListView), const Offset(0, -250));
       await tester.pumpAndSettle();
@@ -119,6 +123,41 @@ void main() {
       await tester.tap(find.byKey(const Key('help_demo_search')));
       await tester.pumpAndSettle();
       expect(find.byType(SearchScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'InteractiveHelpScreen sample thread demo uses isSample: true without hitting network (no 404)',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+      await appState.addOrUpdateAccount(
+        const Account(
+          id: 'mastodon:me@mastodon.social',
+          kind: ServerKind.mastodon,
+          instanceUrl: 'https://mastodon.social',
+          username: 'me',
+          acct: 'me@mastodon.social',
+          displayName: 'Me',
+          accessToken: 'tok',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: InteractiveHelpScreen(appState: appState),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('help_demo_replies')));
+      await tester.pumpAndSettle();
+
+      final thread = tester.widget<ThreadScreen>(find.byType(ThreadScreen));
+      expect(thread.isSample, isTrue);
+      expect(find.textContaining('MastodonApiException'), findsNothing);
     },
   );
 }

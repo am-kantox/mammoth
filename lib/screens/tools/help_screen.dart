@@ -18,7 +18,7 @@ import 'conversations_screen.dart';
 /// Interactive, plain-language Help screen under Tools.
 ///
 /// Each feature card describes a capability in plain language and provides:
-/// - `❤`: toggles or cycles the respective live setting immediately, and
+/// - `♻`: toggles or cycles the respective live setting immediately, and
 /// - `❓`: opens the respective screen or a live interactive demonstration.
 class InteractiveHelpScreen extends StatelessWidget {
   const InteractiveHelpScreen({
@@ -301,6 +301,7 @@ class InteractiveHelpScreen extends StatelessWidget {
         appState: appState,
         focalStatus: sample.focal,
         initialContext: sample.context,
+        isSample: true,
       ),
       demoTip: l10n.helpDemoThreadTip,
     );
@@ -707,11 +708,11 @@ class _HelpFeatureCard extends StatelessWidget {
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          '❤',
+                          '♻',
                           style: TextStyle(
                             fontSize: 16,
                             color: item.isActive
-                                ? palette.star
+                                ? palette.accent
                                 : palette.textSecondary,
                           ),
                         ),

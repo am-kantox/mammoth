@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2027-01-01
+
+### Changed
+- **Interactive Help toggle icon**: replaced `❤` with `♻` across `InteractiveHelpScreen` and all 5 locales (`en`, `ru`, `de`, `es`, `ca`).
+
+### Fixed
+- **Interactive Help sample thread demo 404**: passed `isSample: true` when opening `ThreadScreen` from Interactive Help so the sample thread opens and interacts locally in memory without issuing a failing `fetchStatusContext` (`MastodonApiException 404`) against the connected server.
+
 ## [0.7.1] - 2027-01-01
 
 ### Added
