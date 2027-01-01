@@ -19,6 +19,7 @@ import 'tools/favourites_screen.dart';
 import 'tools/filters_screen.dart';
 import 'tools/follow_requests_screen.dart';
 import 'tools/hashtags_screen.dart';
+import 'tools/help_screen.dart';
 import 'tools/lists_screen.dart';
 import 'tools/moderation_screen.dart';
 import 'tools/scheduled_posts_screen.dart';
@@ -278,6 +279,18 @@ class _ToolsScreenState extends State<ToolsScreen>
     }
 
     final items = [
+      (
+        key: const Key('tool_card_help'),
+        icon: Icons.help_outline_rounded,
+        title: l10n.toolHelp,
+        subtitle: l10n.toolHelpSubtitle,
+        onTap: () => push(
+          InteractiveHelpScreen(
+            appState: widget.appState,
+            clientFactory: widget.clientFactory,
+          ),
+        ),
+      ),
       (
         key: const Key('tool_card_direct_messages'),
         icon: Icons.lock_outline_rounded,

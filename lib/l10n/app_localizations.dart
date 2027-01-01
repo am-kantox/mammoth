@@ -295,6 +295,44 @@ class AppLocalizations {
   String get favourite => _t('favourite');
   String get share => _t('share');
 
+  // Interactive Help
+  String get toolHelp => _t('toolHelp');
+  String get toolHelpSubtitle => _t('toolHelpSubtitle');
+  String get helpIntro => _t('helpIntro');
+  String get helpToggleTooltip => _t('helpToggleTooltip');
+  String get helpDemoTooltip => _t('helpDemoTooltip');
+  String get helpStateOn => _t('helpStateOn');
+  String get helpStateOff => _t('helpStateOff');
+  String get helpGesturesTitle => _t('helpGesturesTitle');
+  String get helpGesturesDesc => _t('helpGesturesDesc');
+  String get helpGesturesSandboxHint => _t('helpGesturesSandboxHint');
+  String get helpRepliesTitle => _t('helpRepliesTitle');
+  String get helpRepliesDesc => _t('helpRepliesDesc');
+  String get helpThreadLinesTitle => _t('helpThreadLinesTitle');
+  String get helpThreadLinesDesc => _t('helpThreadLinesDesc');
+  String get helpSearchTitle => _t('helpSearchTitle');
+  String get helpSearchDesc => _t('helpSearchDesc');
+  String get helpSanitizeTitle => _t('helpSanitizeTitle');
+  String get helpSanitizeDesc => _t('helpSanitizeDesc');
+  String get helpExifTitle => _t('helpExifTitle');
+  String get helpExifDesc => _t('helpExifDesc');
+  String get helpTranslateTitle => _t('helpTranslateTitle');
+  String get helpTranslateDesc => _t('helpTranslateDesc');
+  String get helpThemeTitle => _t('helpThemeTitle');
+  String get helpThemeDesc => _t('helpThemeDesc');
+  String get helpComposeTitle => _t('helpComposeTitle');
+  String get helpComposeDesc => _t('helpComposeDesc');
+  String get helpDmTitle => _t('helpDmTitle');
+  String get helpDmDesc => _t('helpDmDesc');
+  String get helpDemoThreadTip => _t('helpDemoThreadTip');
+  String get helpDemoSearchTip => _t('helpDemoSearchTip');
+  String get helpDemoComposeTip => _t('helpDemoComposeTip');
+  String get helpDemoSettingsTip => _t('helpDemoSettingsTip');
+  String get helpDemoDmTip => _t('helpDemoDmTip');
+  String get helpBefore => _t('helpBefore');
+  String get helpAfter => _t('helpAfter');
+  String get helpOpenSettings => _t('helpOpenSettings');
+
   // Profile
   String get openInBrowser => _t('openInBrowser');
   String get replies => _t('replies');
@@ -598,6 +636,43 @@ const Map<String, Map<String, String>> _strings = {
     'boost': 'Boost',
     'favourite': 'Favourite',
     'share': 'Share',
+    'toolHelp': 'Interactive Help',
+    'toolHelpSubtitle':
+        'Plain-language guide with live toggles (❤) & demos (❓)',
+    'helpIntro': 'Tap ❤ on any card to toggle or cycle that setting live. Tap ❓ to open the screen with a quick demonstration.',
+    'helpToggleTooltip': 'Toggle or cycle this setting',
+    'helpDemoTooltip': 'Open screen & quick demo',
+    'helpStateOn': 'ON',
+    'helpStateOff': 'OFF',
+    'helpGesturesTitle': 'Mobile Gestures & Shortcuts',
+    'helpGesturesDesc': 'Swipe posts right to reply or left to bookmark, double-tap to favourite, long-press for actions or branch collapse, and swipe down in the media viewer to close.',
+    'helpGesturesSandboxHint': 'Try swiping right/left, double-tapping, or long-pressing this sample post!',
+    'helpRepliesTitle': 'Threaded Feed & Replies',
+    'helpRepliesDesc': 'Conversations are grouped into collapsible trees so you can follow discussions without losing your place. Show or hide inline replies in the main feed anytime.',
+    'helpThreadLinesTitle': 'Thread Nesting Lines',
+    'helpThreadLinesDesc': 'Switch vertical reply rails between clean monochrome, depth-colored rails, or pure indentation.',
+    'helpSearchTitle': 'Visual Icon Search',
+    'helpSearchDesc': 'Filter Mastodon posts, people, and hashtags by author, media, polls, links, dates, and language using compact icon toggles instead of memorizing search operators.',
+    'helpSanitizeTitle': 'Link Sanitization',
+    'helpSanitizeDesc': 'Automatically strips tracking parameters (utm_*, fbclid, gclid, si, ref…) from links you open, share, or post.',
+    'helpExifTitle': 'EXIF Photo Stripping',
+    'helpExifDesc': 'Losslessly removes hidden GPS coordinates, camera model, and EXIF/XMP metadata from photos before uploading.',
+    'helpTranslateTitle': 'Inline Translation',
+    'helpTranslateDesc': 'Translate posts right inside your feed using a local LibreTranslate/Ollama server first or your Mastodon instance. Long-press 🌐 to pick another language.',
+    'helpThemeTitle': 'Theme & Appearance',
+    'helpThemeDesc': 'Switch smoothly between Dark, Light, and System themes, and customize your main accent color and interface language.',
+    'helpComposeTitle': 'Multi-Account Compose & Visibility',
+    'helpComposeDesc': 'Switch posting accounts on the fly, use @mention autocomplete after 2 letters, watch the live server character limit, and set your default post visibility.',
+    'helpDmTitle': 'E2EE Direct Messages & Tools',
+    'helpDmDesc': 'Send end-to-end encrypted direct messages (FEP-e2ee-dm) and manage lists, filters, hashtags, scheduled posts, and moderation with swipe actions.',
+    'helpDemoThreadTip': 'Demo: tap the left rails or long-press a reply with children to collapse its branch; double-tap to favourite.',
+    'helpDemoSearchTip': 'Demo: tap scope icons below the search bar and toggle filter icons to watch the live query build.',
+    'helpDemoComposeTip': 'Demo: tap "Posting as" to switch accounts, or type @ followed by 2+ letters for autocomplete.',
+    'helpDemoSettingsTip': 'Demo: adjust privacy, appearance, translation, and polling preferences here.',
+    'helpDemoDmTip': 'Demo: swipe left on any conversation to delete it, or tap the lock icon to manage E2EE keys.',
+    'helpBefore': 'Before',
+    'helpAfter': 'After',
+    'helpOpenSettings': 'Open Settings',
     'openInBrowser': 'Open in browser',
     'replies': 'Replies',
     'media': 'Media',
@@ -858,6 +933,42 @@ const Map<String, Map<String, String>> _strings = {
     'boost': 'Репост',
     'favourite': 'Нравится',
     'share': 'Поделиться',
+    'toolHelp': 'Интерактивная справка',
+    'toolHelpSubtitle': 'Понятный гид с переключателями (❤) и демо (❓)',
+    'helpIntro': 'Нажмите ❤ на карточке, чтобы сразу переключить настройку. Нажмите ❓, чтобы открыть экран с быстрой демонстрацией.',
+    'helpToggleTooltip': 'Переключить настройку',
+    'helpDemoTooltip': 'Открыть экран и демо',
+    'helpStateOn': 'ВКЛ',
+    'helpStateOff': 'ВЫКЛ',
+    'helpGesturesTitle': 'Мобильные жесты и быстрые действия',
+    'helpGesturesDesc': 'Свайп вправо по посту — ответ, влево — закладка, двойной тап — лайк, долгое нажатие — меню действий или сворачивание ветки, свайп вниз в просмотре медиа — закрыть.',
+    'helpGesturesSandboxHint': 'Попробуйте свайп вправо/влево, двойной тап или долгое нажатие на этом тестовом посте!',
+    'helpRepliesTitle': 'Ветки обсуждений и ответы',
+    'helpRepliesDesc': 'Обсуждения группируются в сворачиваемые деревья, чтобы вы не теряли нить разговора. Показ ответов в основной ленте можно переключать в любой момент.',
+    'helpThreadLinesTitle': 'Линии вложенности веток',
+    'helpThreadLinesDesc': 'Переключайте вертикальные линии ответов: монохромные, цветные по глубине или без линий.',
+    'helpSearchTitle': 'Визуальный поиск с иконками',
+    'helpSearchDesc': 'Ищите посты, людей и хэштеги с фильтрами по автору, медиа, опросам, ссылкам, датам и языку с помощью компактных иконок вместо сложных операторов.',
+    'helpSanitizeTitle': 'Очистка ссылок от трекеров',
+    'helpSanitizeDesc': 'Автоматически удаляет следящие параметры (utm_*, fbclid, gclid, si, ref…) из ссылок при открытии, копировании и публикации.',
+    'helpExifTitle': 'Удаление EXIF из фото',
+    'helpExifDesc': 'Без потери качества очищает скрытые GPS-координаты, модель камеры и EXIF/XMP-метаданные перед загрузкой фото.',
+    'helpTranslateTitle': 'Встроенный перевод',
+    'helpTranslateDesc': 'Переводите посты прямо в ленте через локальный LibreTranslate/Ollama или сервер Mastodon. Удерживайте 🌐 для выбора языка.',
+    'helpThemeTitle': 'Тема и оформление',
+    'helpThemeDesc': 'Переключайтесь между тёмной, светлой и системной темой, а также настраивайте акцентный цвет и язык интерфейса.',
+    'helpComposeTitle': 'Мультиаккаунт и видимость постов',
+    'helpComposeDesc': 'Меняйте аккаунт прямо при написании, используйте автодополнение @ников после 2 букв, следите за лимитом символов сервера и задавайте видимость по умолчанию.',
+    'helpDmTitle': 'E2EE-сообщения и инструменты',
+    'helpDmDesc': 'Отправляйте зашифрованные личные сообщения (FEP-e2ee-dm) и управляйте списками, фильтрами, хэштегами и модерацией с помощью свайпов.',
+    'helpDemoThreadTip': 'Демо: нажмите на левые линии или удерживайте ответ с комментариями, чтобы свернуть ветку; двойной тап — лайк.',
+    'helpDemoSearchTip': 'Демо: нажимайте на иконки области поиска и фильтров, чтобы увидеть готовый запрос в реальном времени.',
+    'helpDemoComposeTip': 'Демо: нажмите на поле аккаунта для переключения или введите @ и 2+ буквы для автодополнения.',
+    'helpDemoSettingsTip': 'Демо: здесь настраиваются приватность, тема, перевод и интервал проверки уведомлений.',
+    'helpDemoDmTip': 'Демо: свайпните влево по диалогу для удаления или нажмите на замок для управления E2EE-ключами.',
+    'helpBefore': 'До',
+    'helpAfter': 'После',
+    'helpOpenSettings': 'Открыть настройки',
     'openInBrowser': 'Открыть в браузере',
     'replies': 'Ответы',
     'media': 'Медиа',
@@ -1123,6 +1234,43 @@ const Map<String, Map<String, String>> _strings = {
     'boost': 'Boosten',
     'favourite': 'Favorit',
     'share': 'Teilen',
+    'toolHelp': 'Interaktive Hilfe',
+    'toolHelpSubtitle':
+        'Verständliche Anleitung mit Live-Schaltern (❤) & Demos (❓)',
+    'helpIntro': 'Tippe auf ❤, um eine Einstellung direkt umzuschalten. Tippe auf ❓, um den Bereich mit einer kurzen Demo zu öffnen.',
+    'helpToggleTooltip': 'Einstellung umschalten',
+    'helpDemoTooltip': 'Bereich & Demo öffnen',
+    'helpStateOn': 'AN',
+    'helpStateOff': 'AUS',
+    'helpGesturesTitle': 'Mobile Gesten & Kurzbefehle',
+    'helpGesturesDesc': 'Wische Beiträge nach rechts zum Antworten oder links für Lesezeichen, doppeltippe für Favoriten, halte gedrückt für Aktionen oder Zweige und wische im Medienviewer nach unten.',
+    'helpGesturesSandboxHint': 'Probiere Wischen (rechts/links), Doppeltippen oder Gedrückthalten an diesem Beispielbeitrag aus!',
+    'helpRepliesTitle': 'Thread-Feed & Antworten',
+    'helpRepliesDesc': 'Gespräche werden als einklappbare Bäume gruppiert. Blende Antworten im Haupt-Feed jederzeit ein oder aus.',
+    'helpThreadLinesTitle': 'Thread-Linien',
+    'helpThreadLinesDesc': 'Wechsle vertikale Antwortlinien zwischen Monochrom, Farbig nach Tiefe oder ohne Linien.',
+    'helpSearchTitle': 'Visuelle Icon-Suche',
+    'helpSearchDesc': 'Filtere Beiträge, Nutzer und Hashtags nach Autor, Medien, Umfragen, Links, Datum und Sprache über kompakte Symbole.',
+    'helpSanitizeTitle': 'Link-Bereinigung',
+    'helpSanitizeDesc': 'Entfernt automatisch Tracking-Parameter (utm_*, fbclid, gclid, si, ref…) beim Öffnen, Teilen und Veröffentlichen.',
+    'helpExifTitle': 'EXIF-Metadaten entfernen',
+    'helpExifDesc': 'Entfernt verlustfrei versteckte GPS-Daten, Kameramodelle und EXIF/XMP-Metadaten vor dem Hochladen von Fotos.',
+    'helpTranslateTitle': 'Inline-Übersetzung',
+    'helpTranslateDesc': 'Übersetze Beiträge direkt im Feed per lokalem LibreTranslate/Ollama oder über deine Instanz. Halte 🌐 gedrückt für die Sprachwahl.',
+    'helpThemeTitle': 'Design & Erscheinungsbild',
+    'helpThemeDesc': 'Wechsle zwischen Dunkel, Hell und System und passe Akzentfarbe sowie Oberflächensprache an.',
+    'helpComposeTitle': 'Multi-Konto & Sichtbarkeit',
+    'helpComposeDesc': 'Wechsle beim Schreiben das Konto, nutze @Erwähnung-Autovervollständigung ab 2 Zeichen, sieh das Server-Zeichenlimit und wähle die Standard-Sichtbarkeit.',
+    'helpDmTitle': 'E2EE-Direktnachrichten & Werkzeuge',
+    'helpDmDesc': 'Sende Ende-zu-Ende-verschlüsselte Direktnachrichten (FEP-e2ee-dm) und verwalte Listen, Filter, Hashtags und Moderation per Wischgeste.',
+    'helpDemoThreadTip': 'Demo: Tippe auf die linken Linien oder halte eine Antwort gedrückt, um den Zweig einzuklappen; Doppeltipp favorisiert.',
+    'helpDemoSearchTip': 'Demo: Tippe auf Bereichs- und Filtersymbole, um die Suchabfrage live aufzubauen.',
+    'helpDemoComposeTip': 'Demo: Tippe auf das Konto-Feld zum Wechseln oder gib @ plus 2+ Buchstaben ein.',
+    'helpDemoSettingsTip': 'Demo: Passe hier Datenschutz, Design, Übersetzung und Abrufintervall an.',
+    'helpDemoDmTip': 'Demo: Wische eine Unterhaltung nach links zum Löschen oder tippe auf das Schloss für E2EE-Schlüssel.',
+    'helpBefore': 'Vorher',
+    'helpAfter': 'Nachher',
+    'helpOpenSettings': 'Einstellungen öffnen',
     'openInBrowser': 'Im Browser öffnen',
     'replies': 'Antworten',
     'media': 'Medien',
@@ -1383,6 +1531,42 @@ const Map<String, Map<String, String>> _strings = {
     'boost': 'Impulsar',
     'favourite': 'Favorito',
     'share': 'Compartir',
+    'toolHelp': 'Ayuda interactiva',
+    'toolHelpSubtitle': 'Guía sencilla con ajustes en vivo (❤) y demos (❓)',
+    'helpIntro': 'Toca ❤ en cualquier tarjeta para cambiar ese ajuste al instante. Toca ❓ para abrir la pantalla con una demostración rápida.',
+    'helpToggleTooltip': 'Cambiar este ajuste',
+    'helpDemoTooltip': 'Abrir pantalla y demo',
+    'helpStateOn': 'SÍ',
+    'helpStateOff': 'NO',
+    'helpGesturesTitle': 'Gestos móviles y atajos',
+    'helpGesturesDesc': 'Desliza publicaciones a la derecha para responder o a la izquierda para marcador, doble toque para favorito, pulsación larga para acciones o plegar ramas y desliza abajo en fotos para cerrar.',
+    'helpGesturesSandboxHint': '¡Prueba a deslizar (derecha/izquierda), hacer doble toque o mantener pulsada esta publicación de ejemplo!',
+    'helpRepliesTitle': 'Hilos y respuestas en el feed',
+    'helpRepliesDesc': 'Las conversaciones se agrupan en árboles plegables. Muestra u oculta las respuestas en el feed principal cuando quieras.',
+    'helpThreadLinesTitle': 'Líneas de hilo',
+    'helpThreadLinesDesc': 'Alterna las líneas verticales de respuesta entre monocromo, colores por nivel o sin líneas.',
+    'helpSearchTitle': 'Búsqueda visual con iconos',
+    'helpSearchDesc': 'Filtra publicaciones, personas y etiquetas por autor, multimedia, encuestas, enlaces, fechas e idioma con botones de iconos compactos.',
+    'helpSanitizeTitle': 'Limpieza de enlaces',
+    'helpSanitizeDesc': 'Elimina automáticamente parámetros de rastreo (utm_*, fbclid, gclid, si, ref…) al abrir, compartir o publicar enlaces.',
+    'helpExifTitle': 'Eliminación de EXIF en fotos',
+    'helpExifDesc': 'Elimina sin pérdida de calidad coordenadas GPS, modelo de cámara y metadatos EXIF/XMP antes de subir fotos.',
+    'helpTranslateTitle': 'Traducción integrada',
+    'helpTranslateDesc': 'Traduce publicaciones en el feed usando LibreTranslate/Ollama local o tu instancia. Mantén pulsado 🌐 para elegir idioma.',
+    'helpThemeTitle': 'Tema y apariencia',
+    'helpThemeDesc': 'Cambia entre tema oscuro, claro y del sistema, y personaliza el color de acento y el idioma de la interfaz.',
+    'helpComposeTitle': 'Redacción multicuenta y visibilidad',
+    'helpComposeDesc': 'Cambia de cuenta al escribir, usa autocompletado de @menciones tras 2 letras, consulta el límite real de caracteres del servidor y elige tu visibilidad predeterminada.',
+    'helpDmTitle': 'Mensajes directos E2EE y herramientas',
+    'helpDmDesc': 'Envía mensajes directos cifrados de extremo a extremo (FEP-e2ee-dm) y gestiona listas, filtros, etiquetas y moderación con gestos.',
+    'helpDemoThreadTip': 'Demo: toca las líneas izquierdas o mantén pulsada una respuesta para plegar su rama; doble toque para favorito.',
+    'helpDemoSearchTip': 'Demo: toca los iconos de alcance y filtros para ver cómo se construye la consulta al instante.',
+    'helpDemoComposeTip': 'Demo: toca el selector de cuenta para cambiarla o escribe @ seguido de 2+ letras.',
+    'helpDemoSettingsTip': 'Demo: ajusta aquí privacidad, apariencia, traducción e intervalo de notificaciones.',
+    'helpDemoDmTip': 'Demo: desliza a la izquierda una conversación para borrarla o toca el candado para claves E2EE.',
+    'helpBefore': 'Antes',
+    'helpAfter': 'Después',
+    'helpOpenSettings': 'Abrir ajustes',
     'openInBrowser': 'Abrir en el navegador',
     'replies': 'Respuestas',
     'media': 'Multimedia',
@@ -1643,6 +1827,42 @@ const Map<String, Map<String, String>> _strings = {
     'boost': 'Impulsa',
     'favourite': 'Favorit',
     'share': 'Comparteix',
+    'toolHelp': 'Ajuda interactiva',
+    'toolHelpSubtitle': 'Guia senzilla amb ajustos en directe (❤) i demos (❓)',
+    'helpIntro': 'Toca ❤ a qualsevol targeta per canviar l’ajust al moment. Toca ❓ per obrir la pantalla amb una demostració ràpida.',
+    'helpToggleTooltip': 'Canvia aquest ajust',
+    'helpDemoTooltip': 'Obre pantalla i demo',
+    'helpStateOn': 'SÍ',
+    'helpStateOff': 'NO',
+    'helpGesturesTitle': 'Gestos mòbils i dreceres',
+    'helpGesturesDesc': 'Llisca publicacions a la dreta per respondre o a l’esquerra per marcador, doble toc per favorit, pulsació llarga per accions o plegar branques i llisca avall a les fotos per tancar.',
+    'helpGesturesSandboxHint': 'Prova de lliscar (dreta/esquerra), fer doble toc o mantenir premuda aquesta publicació de mostra!',
+    'helpRepliesTitle': 'Fils i respostes al feed',
+    'helpRepliesDesc': 'Les converses s’agrupen en arbres plegables. Mostra o amaga les respostes al feed principal quan vulguis.',
+    'helpThreadLinesTitle': 'Línies de fil',
+    'helpThreadLinesDesc': 'Alterna les línies verticals de resposta entre monocrom, colors per nivell o sense línies.',
+    'helpSearchTitle': 'Cerca visual amb icones',
+    'helpSearchDesc': 'Filtra publicacions, persones i etiquetes per autor, mèdia, enquestes, enllaços, dates i idioma amb botons d’icones compactes.',
+    'helpSanitizeTitle': 'Neteja d’enllaços',
+    'helpSanitizeDesc': 'Elimina automàticament paràmetres de seguiment (utm_*, fbclid, gclid, si, ref…) en obrir, compartir o publicar enllaços.',
+    'helpExifTitle': 'Eliminació d’EXIF a les fotos',
+    'helpExifDesc': 'Elimina sense pèrdua de qualitat coordenades GPS, model de càmera i metadades EXIF/XMP abans de pujar fotos.',
+    'helpTranslateTitle': 'Traducció integrada',
+    'helpTranslateDesc': 'Tradueix publicacions al feed amb LibreTranslate/Ollama local o la teva instància. Mantén premut 🌐 per triar idioma.',
+    'helpThemeTitle': 'Tema i aparença',
+    'helpThemeDesc': 'Canvia entre tema fosc, clar i del sistema, i personalitza el color d’accent i l’idioma de la interfície.',
+    'helpComposeTitle': 'Redacció multicompte i visibilitat',
+    'helpComposeDesc': 'Canvia de compte en escriure, fes servir autocompletat de @mencions després de 2 lletres, mira el límit real de caràcters i defineix la visibilitat per defecte.',
+    'helpDmTitle': 'Missatges directes E2EE i eines',
+    'helpDmDesc': 'Envia missatges directes xifrats d’extrem a extrem (FEP-e2ee-dm) i gestiona llistes, filtres, etiquetes i moderació amb gestos.',
+    'helpDemoThreadTip': 'Demo: toca les línies esquerres o mantén premuda una resposta per plegar la branca; doble toc per favorit.',
+    'helpDemoSearchTip': 'Demo: toca les icones d’abast i filtres per veure com es construeix la consulta en directe.',
+    'helpDemoComposeTip': 'Demo: toca el selector de compte per canviar-lo o escriu @ seguit de 2+ lletres.',
+    'helpDemoSettingsTip': 'Demo: ajusta aquí privacitat, aparença, traducció i interval de notificacions.',
+    'helpDemoDmTip': 'Demo: llisca a l’esquerra una conversa per eliminar-la o toca el cadenat per a claus E2EE.',
+    'helpBefore': 'Abans',
+    'helpAfter': 'Després',
+    'helpOpenSettings': 'Obre la configuració',
     'openInBrowser': 'Obre al navegador',
     'replies': 'Respostes',
     'media': 'Mèdia',

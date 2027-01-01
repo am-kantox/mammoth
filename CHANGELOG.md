@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2027-01-01
+
+### Added
+- **Interactive Help screen** (`Tools → Server tools → Interactive Help`, `InteractiveHelpScreen`): plain-language feature guide translated across all 5 locales (`en`, `ru`, `de`, `es`, `ca`) with live `❤` setting toggles/cyclers (Show Replies, Thread Lines, Link Sanitization, EXIF Stripping, Translation Mode, Theme, Default Post Visibility) and `❓` quick-demo buttons that open the respective screen with a demo tip or launch built-in interactive demos (Gesture Sandbox, Link Sanitizer before/after, and Interactive Sample Thread).
+
 ## [0.7.0] - 2027-01-01
 
 ### Added
