@@ -9,6 +9,7 @@ import '../services/amic_client.dart';
 import '../services/e2ee_key_store.dart';
 import '../services/lemmy_client.dart';
 import '../services/mastodon_client.dart';
+import '../services/media_cache_service.dart';
 import '../services/storage_service.dart';
 import '../services/translation_service.dart';
 
@@ -115,6 +116,10 @@ class AppState extends ChangeNotifier {
       _activeAccountId = _accounts.first.id;
     }
     await e2eeKeyStore.init();
+    MediaCacheService.instance.configure(
+      ttlDays: _settings.mediaCacheTtlDays,
+      maxMb: _settings.mediaCacheMaxMb,
+    );
     _initialized = true;
     notifyListeners();
   }
@@ -210,6 +215,32 @@ class AppState extends ChangeNotifier {
     (s) =>
         s.showRepliesInFeed == value ? s : s.copyWith(showRepliesInFeed: value),
   );
+
+  Future<void> setMediaCacheTtlDays(int days) async {
+    final clamped = days < 0 ? 0 : days;
+    await _updateSettings(
+      (s) => s.mediaCacheTtlDays == clamped
+          ? s
+          : s.copyWith(mediaCacheTtlDays: clamped),
+    );
+    MediaCacheService.instance.configure(
+      ttlDays: _settings.mediaCacheTtlDays,
+      maxMb: _settings.mediaCacheMaxMb,
+    );
+  }
+
+  Future<void> setMediaCacheMaxMb(int maxMb) async {
+    final clamped = maxMb < 10 ? 10 : maxMb;
+    await _updateSettings(
+      (s) => s.mediaCacheMaxMb == clamped
+          ? s
+          : s.copyWith(mediaCacheMaxMb: clamped),
+    );
+    MediaCacheService.instance.configure(
+      ttlDays: _settings.mediaCacheTtlDays,
+      maxMb: _settings.mediaCacheMaxMb,
+    );
+  }
 
   Future<void> setDefaultFeedList(String listKey, String listTitle) {
     final cleanKey = listKey.trim();

@@ -333,6 +333,15 @@ class AppLocalizations {
   String get helpAfter => _t('helpAfter');
   String get helpOpenSettings => _t('helpOpenSettings');
 
+  // Media cache
+  String get mediaCache => _t('mediaCache');
+  String get mediaCacheSubtitle => _t('mediaCacheSubtitle');
+  String get mediaCacheTtl => _t('mediaCacheTtl');
+  String get mediaCacheMaxSize => _t('mediaCacheMaxSize');
+  String mediaCacheUsed(String size) => _fmt('mediaCacheUsed', {'size': size});
+  String get mediaCacheCleared => _t('mediaCacheCleared');
+  String get mediaCacheOff => _t('mediaCacheOff');
+
   // Profile
   String get openInBrowser => _t('openInBrowser');
   String get replies => _t('replies');
@@ -673,6 +682,13 @@ const Map<String, Map<String, String>> _strings = {
     'helpBefore': 'Before',
     'helpAfter': 'After',
     'helpOpenSettings': 'Open Settings',
+    'mediaCache': 'Media cache',
+    'mediaCacheSubtitle': 'Cache images, avatars, and video/GIFV posters on disk (E2EE media is never cached)',
+    'mediaCacheTtl': 'Keep cached files',
+    'mediaCacheMaxSize': 'Maximum size',
+    'mediaCacheUsed': 'Used: {size}',
+    'mediaCacheCleared': 'Media cache cleared',
+    'mediaCacheOff': 'Off',
     'openInBrowser': 'Open in browser',
     'replies': 'Replies',
     'media': 'Media',
@@ -969,6 +985,13 @@ const Map<String, Map<String, String>> _strings = {
     'helpBefore': 'До',
     'helpAfter': 'После',
     'helpOpenSettings': 'Открыть настройки',
+    'mediaCache': 'Кэш медиа',
+    'mediaCacheSubtitle': 'Кэшировать изображения, аватары и превью видео/GIFV на диске (E2EE не кэшируется)',
+    'mediaCacheTtl': 'Срок хранения',
+    'mediaCacheMaxSize': 'Макс. размер',
+    'mediaCacheUsed': 'Занято: {size}',
+    'mediaCacheCleared': 'Кэш медиа очищен',
+    'mediaCacheOff': 'Выкл',
     'openInBrowser': 'Открыть в браузере',
     'replies': 'Ответы',
     'media': 'Медиа',
@@ -1271,6 +1294,13 @@ const Map<String, Map<String, String>> _strings = {
     'helpBefore': 'Vorher',
     'helpAfter': 'Nachher',
     'helpOpenSettings': 'Einstellungen öffnen',
+    'mediaCache': 'Medien-Cache',
+    'mediaCacheSubtitle': 'Bilder, Avatare und Video-/GIFV-Vorschaubilder lokal speichern (E2EE wird nie zwischengespeichert)',
+    'mediaCacheTtl': 'Aufbewahrung',
+    'mediaCacheMaxSize': 'Max. Größe',
+    'mediaCacheUsed': 'Belegt: {size}',
+    'mediaCacheCleared': 'Medien-Cache geleert',
+    'mediaCacheOff': 'Aus',
     'openInBrowser': 'Im Browser öffnen',
     'replies': 'Antworten',
     'media': 'Medien',
@@ -1567,6 +1597,13 @@ const Map<String, Map<String, String>> _strings = {
     'helpBefore': 'Antes',
     'helpAfter': 'Después',
     'helpOpenSettings': 'Abrir ajustes',
+    'mediaCache': 'Caché de medios',
+    'mediaCacheSubtitle': 'Guardar imágenes, avatares y portadas de vídeo/GIFV en disco (E2EE nunca se guarda)',
+    'mediaCacheTtl': 'Retención',
+    'mediaCacheMaxSize': 'Tamaño máximo',
+    'mediaCacheUsed': 'Usado: {size}',
+    'mediaCacheCleared': 'Caché de medios borrada',
+    'mediaCacheOff': 'No',
     'openInBrowser': 'Abrir en el navegador',
     'replies': 'Respuestas',
     'media': 'Multimedia',
@@ -1863,6 +1900,13 @@ const Map<String, Map<String, String>> _strings = {
     'helpBefore': 'Abans',
     'helpAfter': 'Després',
     'helpOpenSettings': 'Obre la configuració',
+    'mediaCache': 'Memòria cau de mèdia',
+    'mediaCacheSubtitle': 'Desa imatges, avatars i miniatures de vídeo/GIFV al disc (E2EE mai no es desa)',
+    'mediaCacheTtl': 'Retenció',
+    'mediaCacheMaxSize': 'Mida màxima',
+    'mediaCacheUsed': 'Ocupat: {size}',
+    'mediaCacheCleared': 'Memòria cau buidada',
+    'mediaCacheOff': 'No',
     'openInBrowser': 'Obre al navegador',
     'replies': 'Respostes',
     'media': 'Mèdia',

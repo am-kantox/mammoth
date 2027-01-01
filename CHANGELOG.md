@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2027-01-01
+
+### Added
+- **Configurable disk-backed media cache** (`MediaCacheService`, `CachedNetworkImageProvider`, `SettingsScreen`): caches images, avatars (with `ResizeImage` downscaling), and video/GIFV poster thumbnails on disk under the OS cache directory with 128-bit URL hashing, atomic `.tmp` → rename writes, in-flight request deduplication, LRU eviction, and configurable TTL (default **3 days** for images/posters, at least **7 days** for avatars; `0` = off) and size cap (default **200 MB**). Full videos/GIFVs continue to stream only when opened, and decrypted E2EE media is never written to disk. Added a localized **Media cache** card in Settings with live usage display and one-tap **Clear** across all 5 locales (`en`, `ru`, `de`, `es`, `ca`).
+
 ## [0.7.2] - 2027-01-01
 
 ### Changed

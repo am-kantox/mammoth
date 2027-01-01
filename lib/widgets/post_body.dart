@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +11,7 @@ import '../models/status.dart';
 import '../services/e2ee_key_store.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
+import 'cached_network_image_provider.dart';
 import 'image_viewer_dialog.dart';
 import 'mobile_gestures.dart';
 import 'translation_panel.dart';
@@ -490,8 +492,11 @@ class NetworkImageWithPlaceholder extends StatelessWidget {
     if (url.trim().isEmpty) {
       return _buildLoadingPlaceholder(context);
     }
-    return Image.network(
-      url,
+    final ImageProvider provider = kIsWeb
+        ? NetworkImage(url)
+        : CachedNetworkImageProvider(url);
+    return Image(
+      image: provider,
       fit: fit,
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (wasSynchronouslyLoaded || frame != null) {
@@ -1375,10 +1380,20 @@ class AccountAvatar extends StatelessWidget {
         : '?';
     final bg = _colorForName(trimmed);
 
+    final ImageProvider? avatarImage = imageUrl.isNotEmpty
+        ? ResizeImage.resizeIfNeeded(
+            (radius * 4).round().clamp(48, 256),
+            null,
+            kIsWeb
+                ? NetworkImage(imageUrl)
+                : CachedNetworkImageProvider(imageUrl, isAvatar: true),
+          )
+        : null;
+
     return CircleAvatar(
       radius: radius,
       backgroundColor: bg,
-      foregroundImage: imageUrl.isNotEmpty ? NetworkImage(imageUrl) : null,
+      foregroundImage: avatarImage,
       child: Text(
         initial,
         style: TextStyle(

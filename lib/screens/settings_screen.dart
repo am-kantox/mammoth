@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../models/settings.dart';
 import '../services/desktop_tray_service.dart';
+import '../services/media_cache_service.dart';
 import '../services/translation_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
@@ -26,6 +27,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _endpointController;
   late final TextEditingController _pollMinutesController;
   bool _checkingUpdate = false;
+  int? _cacheSizeBytes;
+  bool _clearingCache = false;
 
   @override
   void initState() {
@@ -37,6 +40,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _pollMinutesController = TextEditingController(
       text: '${widget.appState.settings.notificationPollMinutes}',
     );
+    _refreshCacheSize();
+  }
+
+  Future<void> _refreshCacheSize() async {
+    final bytes = await MediaCacheService.instance.computeSizeBytes();
+    if (mounted) {
+      setState(() => _cacheSizeBytes = bytes);
+    }
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  Future<void> _clearMediaCache() async {
+    if (_clearingCache) return;
+    setState(() => _clearingCache = true);
+    try {
+      await MediaCacheService.instance.clear();
+      await _refreshCacheSize();
+      if (mounted) {
+        final l10n = AppLocalizations.of(context);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(l10n.mediaCacheCleared)));
+      }
+    } finally {
+      if (mounted) setState(() => _clearingCache = false);
+    }
   }
 
   @override
@@ -459,6 +494,129 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             appState.setNotificationPollMinutes(parsed);
                           }
                         },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                key: const Key('setting_media_cache_card'),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n.mediaCache,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (_cacheSizeBytes != null)
+                            Text(
+                              l10n.mediaCacheUsed(
+                                _formatBytes(_cacheSizeBytes!),
+                              ),
+                              key: const Key('setting_cache_used_label'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.mediaCacheSubtitle,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        l10n.mediaCacheTtl,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final days in const [0, 1, 3, 7, 14, 30])
+                            ChoiceChip(
+                              key: Key('setting_cache_ttl_$days'),
+                              selected: settings.mediaCacheTtlDays == days,
+                              showCheckmark: false,
+                              label: Text(
+                                days == 0 ? l10n.mediaCacheOff : '${days}d',
+                              ),
+                              onSelected: (_) async {
+                                await appState.setMediaCacheTtlDays(days);
+                                await _refreshCacheSize();
+                              },
+                            ),
+                        ],
+                      ),
+                      if (settings.mediaCacheTtlDays > 0) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          l10n.mediaCacheMaxSize,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final mb in const [50, 100, 200, 500, 1024])
+                              ChoiceChip(
+                                key: Key('setting_cache_max_$mb'),
+                                selected: settings.mediaCacheMaxMb == mb,
+                                showCheckmark: false,
+                                label: Text(mb >= 1024 ? '1 GB' : '$mb MB'),
+                                onSelected: (_) async {
+                                  await appState.setMediaCacheMaxMb(mb);
+                                  await _refreshCacheSize();
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          key: const Key('setting_cache_clear'),
+                          onPressed: _clearingCache ? null : _clearMediaCache,
+                          icon: _clearingCache
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.delete_sweep_outlined,
+                                  size: 16,
+                                ),
+                          label: Text(l10n.clear),
+                        ),
                       ),
                     ],
                   ),

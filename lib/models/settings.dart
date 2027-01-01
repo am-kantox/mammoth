@@ -76,6 +76,8 @@ class SpartanSettings {
     this.showRepliesInFeed = true,
     this.defaultFeedListKey = '',
     this.defaultFeedListTitle = '',
+    this.mediaCacheTtlDays = 3,
+    this.mediaCacheMaxMb = 200,
   });
 
   /// Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, ...)
@@ -121,6 +123,12 @@ class SpartanSettings {
   /// Cached display title for [defaultFeedListKey].
   final String defaultFeedListTitle;
 
+  /// Disk cache TTL in days for images & thumbnails (`0` = disabled, default `3`).
+  final int mediaCacheTtlDays;
+
+  /// Maximum disk cache size in megabytes (default `200`).
+  final int mediaCacheMaxMb;
+
   SpartanSettings copyWith({
     bool? sanitizeLinks,
     bool? stripExif,
@@ -136,6 +144,8 @@ class SpartanSettings {
     bool? showRepliesInFeed,
     String? defaultFeedListKey,
     String? defaultFeedListTitle,
+    int? mediaCacheTtlDays,
+    int? mediaCacheMaxMb,
   }) {
     return SpartanSettings(
       sanitizeLinks: sanitizeLinks ?? this.sanitizeLinks,
@@ -158,6 +168,12 @@ class SpartanSettings {
       showRepliesInFeed: showRepliesInFeed ?? this.showRepliesInFeed,
       defaultFeedListKey: defaultFeedListKey ?? this.defaultFeedListKey,
       defaultFeedListTitle: defaultFeedListTitle ?? this.defaultFeedListTitle,
+      mediaCacheTtlDays: mediaCacheTtlDays != null
+          ? (mediaCacheTtlDays < 0 ? 0 : mediaCacheTtlDays)
+          : this.mediaCacheTtlDays,
+      mediaCacheMaxMb: mediaCacheMaxMb != null
+          ? (mediaCacheMaxMb < 10 ? 10 : mediaCacheMaxMb)
+          : this.mediaCacheMaxMb,
     );
   }
 
@@ -176,10 +192,14 @@ class SpartanSettings {
     'showRepliesInFeed': showRepliesInFeed,
     'defaultFeedListKey': defaultFeedListKey,
     'defaultFeedListTitle': defaultFeedListTitle,
+    'mediaCacheTtlDays': mediaCacheTtlDays,
+    'mediaCacheMaxMb': mediaCacheMaxMb,
   };
 
   factory SpartanSettings.fromJson(Map<String, dynamic> json) {
     final rawPoll = (json['notificationPollMinutes'] as num?)?.toInt();
+    final rawTtl = (json['mediaCacheTtlDays'] as num?)?.toInt();
+    final rawMaxMb = (json['mediaCacheMaxMb'] as num?)?.toInt();
     return SpartanSettings(
       sanitizeLinks: json['sanitizeLinks'] as bool? ?? true,
       stripExif: json['stripExif'] as bool? ?? true,
@@ -212,6 +232,8 @@ class SpartanSettings {
       showRepliesInFeed: json['showRepliesInFeed'] as bool? ?? true,
       defaultFeedListKey: json['defaultFeedListKey'] as String? ?? '',
       defaultFeedListTitle: json['defaultFeedListTitle'] as String? ?? '',
+      mediaCacheTtlDays: rawTtl == null ? 3 : (rawTtl < 0 ? 0 : rawTtl),
+      mediaCacheMaxMb: rawMaxMb == null ? 200 : (rawMaxMb < 10 ? 10 : rawMaxMb),
     );
   }
 }
