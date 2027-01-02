@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2027-01-02
+
+### Added
+- **Image ALT text entry & editing** (`ComposeScreen`, `MastodonClient.editStatus`, `AppLocalizations`): replaced plain attachment chips in Compose with thumbnail attachment tiles featuring `+ ALT` / `ALT ✓` buttons and a thumb-friendly ALT text editor bottom sheet (with image preview, 1,500-character live counter, Clear/Cancel/Save) localized across all 5 locales (`en`, `ru`, `de`, `es`, `ca`). Newly attached images upload their `description` via `/api/v2/media`, and editing an existing post supports updating attachment ALT text via `media_attributes` on `PUT /api/v1/statuses/:id`.
+
 ## [0.9.0] - 2027-01-02
 
 ### Added
