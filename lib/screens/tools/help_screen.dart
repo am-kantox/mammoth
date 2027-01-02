@@ -9,6 +9,7 @@ import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
 import '../../theme/mammoth_theme.dart';
 import '../../widgets/mobile_gestures.dart';
+import '../../widgets/post_body.dart';
 import '../compose_screen.dart';
 import '../search_screen.dart';
 import '../settings_screen.dart';
@@ -307,6 +308,112 @@ class InteractiveHelpScreen extends StatelessWidget {
     );
   }
 
+  void _openLongPostDemo(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = MammothPalette.of(context);
+    MammothHaptics.selection();
+
+    final sampleStatus = Status(
+      id: 'help_long_post_demo',
+      uri: 'https://mastodon.social/@mammoth/long-post-demo',
+      url: 'https://mastodon.social/@mammoth/long-post-demo',
+      account: const StatusAccount(
+        id: 'u_help',
+        username: 'mammoth',
+        acct: 'mammoth@mastodon.social',
+        displayName: 'Mammoth Demo',
+      ),
+      contentHtml:
+          '<p>Paragraph 1: Mammoth keeps your timeline tidy by folding long '
+          'ActivityPub posts and essays once they pass your configured symbol '
+          'threshold, so a single multi-paragraph post never pushes the rest '
+          'of the conversation off screen.</p>'
+          '<p>Paragraph 2: Formatting such as <strong>bold text</strong>, '
+          '<em>italics</em>, and sanitized links remain fully interactive even '
+          'while the post is collapsed to its opening paragraphs.</p>'
+          '<p>Paragraph 3: When you tap “▸ ${l10n.readMore}”, the remaining '
+          'paragraphs open smoothly in place without leaving the timeline or '
+          'losing your scroll position.</p>'
+          '<p>Paragraph 4: You can tune both the symbol limit (N, or 0 to '
+          'disable collapsing) and the number of preview paragraphs (M) in '
+          'Settings at any time, and every feed updates immediately.</p>'
+          '<p>Paragraph 5: Even long single-paragraph walls of text are '
+          'trimmed cleanly on a word boundary so nothing slips through.</p>',
+      createdAt: DateTime.now(),
+    );
+
+    showMammothBottomSheet<void>(
+      context: context,
+      builder: (sheetCtx) => ListenableBuilder(
+        listenable: appState,
+        builder: (ctx, _) {
+          final s = appState.settings;
+          final effectiveChars = s.longPostCharThreshold > 0
+              ? s.longPostCharThreshold
+              : 300;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.helpLongPostsTitle,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.helpLongPostsDemoHint,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    key: const Key('help_long_posts_demo_card'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceElevated,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: PostBody(
+                      status: sampleStatus,
+                      sanitizeLinks: s.sanitizeLinks,
+                      longPostCharThreshold: effectiveChars,
+                      longPostPreviewParagraphs: s.longPostPreviewParagraphs,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed: () {
+                        Navigator.of(sheetCtx).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => SettingsScreen(appState: appState),
+                          ),
+                        );
+                      },
+                      child: Text(l10n.helpOpenSettings),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _notifySettingChanged(BuildContext context, String title, String value) {
     MammothHaptics.light();
     ScaffoldMessenger.of(context)
@@ -400,6 +507,44 @@ class InteractiveHelpScreen extends StatelessWidget {
               );
             },
             onDemo: () => _openSampleThreadDemo(context),
+          ),
+          _HelpFeatureItem(
+            id: 'long_posts',
+            icon: Icons.unfold_more_rounded,
+            title: l10n.helpLongPostsTitle,
+            description: l10n.helpLongPostsDesc,
+            stateLabel: settings.longPostCharThreshold == 0
+                ? l10n.helpStateOff
+                : '${settings.longPostCharThreshold} · ${settings.longPostPreviewParagraphs}¶',
+            isActive: settings.longPostCharThreshold > 0,
+            onToggleSetting: () {
+              const presets = [
+                (chars: 500, paragraphs: 2),
+                (chars: 300, paragraphs: 1),
+                (chars: 800, paragraphs: 3),
+                (chars: 0, paragraphs: 2),
+              ];
+              final currentIdx = presets.indexWhere(
+                (p) =>
+                    p.chars == settings.longPostCharThreshold &&
+                    (p.chars == 0 ||
+                        p.paragraphs == settings.longPostPreviewParagraphs),
+              );
+              final next = presets[(currentIdx + 1) % presets.length];
+              appState.setLongPostCharThreshold(next.chars);
+              if (next.chars > 0) {
+                appState.setLongPostPreviewParagraphs(next.paragraphs);
+              }
+              final nextLabel = next.chars == 0
+                  ? l10n.helpStateOff
+                  : '${next.chars} · ${next.paragraphs}¶';
+              _notifySettingChanged(
+                context,
+                l10n.helpLongPostsTitle,
+                nextLabel,
+              );
+            },
+            onDemo: () => _openLongPostDemo(context),
           ),
           _HelpFeatureItem(
             id: 'search',

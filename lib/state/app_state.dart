@@ -242,6 +242,24 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<void> setLongPostCharThreshold(int chars) {
+    final clamped = chars < 0 ? 0 : chars;
+    return _updateSettings(
+      (s) => s.longPostCharThreshold == clamped
+          ? s
+          : s.copyWith(longPostCharThreshold: clamped),
+    );
+  }
+
+  Future<void> setLongPostPreviewParagraphs(int paragraphs) {
+    final clamped = paragraphs < 1 ? 1 : paragraphs;
+    return _updateSettings(
+      (s) => s.longPostPreviewParagraphs == clamped
+          ? s
+          : s.copyWith(longPostPreviewParagraphs: clamped),
+    );
+  }
+
   Future<void> setDefaultFeedList(String listKey, String listTitle) {
     final cleanKey = listKey.trim();
     final cleanTitle = cleanKey.isEmpty ? '' : listTitle.trim();

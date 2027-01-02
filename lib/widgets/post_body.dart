@@ -16,6 +16,31 @@ import 'image_viewer_dialog.dart';
 import 'mobile_gestures.dart';
 import 'translation_panel.dart';
 
+/// Propagates live long-post collapse thresholds (N symbols, M paragraphs)
+/// to every [PostBody] in the widget subtree.
+class PostDisplaySettingsScope extends InheritedWidget {
+  const PostDisplaySettingsScope({
+    super.key,
+    required this.longPostCharThreshold,
+    required this.longPostPreviewParagraphs,
+    required super.child,
+  });
+
+  final int longPostCharThreshold;
+  final int longPostPreviewParagraphs;
+
+  static PostDisplaySettingsScope? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<PostDisplaySettingsScope>();
+  }
+
+  @override
+  bool updateShouldNotify(covariant PostDisplaySettingsScope oldWidget) {
+    return oldWidget.longPostCharThreshold != longPostCharThreshold ||
+        oldWidget.longPostPreviewParagraphs != longPostPreviewParagraphs;
+  }
+}
+
 /// Renders ActivityPub HTML body text, optional CW/spoiler toggle, E2EE
 /// decryption (FEP-e2ee-dm), media attachments, and link preview cards.
 class PostBody extends StatefulWidget {
@@ -29,6 +54,9 @@ class PostBody extends StatefulWidget {
     this.onPickTranslationLanguage,
     this.e2eeKeyStore,
     this.viewerAccountId,
+    this.collapseLongPost = true,
+    this.longPostCharThreshold,
+    this.longPostPreviewParagraphs,
   });
 
   final Status status;
@@ -40,6 +68,19 @@ class PostBody extends StatefulWidget {
   final E2eeKeyStore? e2eeKeyStore;
   final String? viewerAccountId;
 
+  /// When true, posts exceeding the configured character threshold are
+  /// initially collapsed to their first paragraphs with an inline
+  /// "▸ read more" toggle.
+  final bool collapseLongPost;
+
+  /// Optional override for the symbol threshold (defaults to
+  /// [PostDisplaySettingsScope] or [kLongPostCharThreshold]).
+  final int? longPostCharThreshold;
+
+  /// Optional override for the preview paragraph count (defaults to
+  /// [PostDisplaySettingsScope] or [kLongPostPreviewParagraphs]).
+  final int? longPostPreviewParagraphs;
+
   @override
   State<PostBody> createState() => _PostBodyState();
 }
@@ -47,6 +88,7 @@ class PostBody extends StatefulWidget {
 class _PostBodyState extends State<PostBody> {
   bool _spoilerRevealed = false;
   bool _filterRevealed = false;
+  bool _longPostExpanded = false;
   E2eeDecryptedMessage? _decrypted;
   bool _decryptAttempted = false;
 
@@ -59,6 +101,9 @@ class _PostBodyState extends State<PostBody> {
   @override
   void didUpdateWidget(covariant PostBody oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.status.id != widget.status.id) {
+      _longPostExpanded = false;
+    }
     if (oldWidget.status.id != widget.status.id ||
         oldWidget.status.contentHtml != widget.status.contentHtml ||
         oldWidget.e2eeKeyStore != widget.e2eeKeyStore) {
@@ -136,6 +181,16 @@ class _PostBodyState extends State<PostBody> {
 
     final hasSpoiler = widget.status.spoilerText.trim().isNotEmpty;
 
+    final scope = PostDisplaySettingsScope.maybeOf(context);
+    final effectiveCharThreshold =
+        widget.longPostCharThreshold ??
+        scope?.longPostCharThreshold ??
+        kLongPostCharThreshold;
+    final effectivePreviewParagraphs =
+        widget.longPostPreviewParagraphs ??
+        scope?.longPostPreviewParagraphs ??
+        kLongPostPreviewParagraphs;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -185,9 +240,19 @@ class _PostBodyState extends State<PostBody> {
           if (E2eeService.containsEnvelope(
             htmlToPlainText(widget.status.contentHtml),
           ))
-            _buildE2eeBody(palette)
+            _buildE2eeBody(
+              palette,
+              l10n,
+              charThreshold: effectiveCharThreshold,
+              previewParagraphs: effectivePreviewParagraphs,
+            )
           else
-            _buildRichHtml(palette),
+            _buildRichHtml(
+              palette,
+              l10n,
+              charThreshold: effectiveCharThreshold,
+              previewParagraphs: effectivePreviewParagraphs,
+            ),
           if (widget.translationService != null)
             ListenableBuilder(
               listenable: widget.translationService!,
@@ -231,7 +296,12 @@ class _PostBodyState extends State<PostBody> {
     );
   }
 
-  Widget _buildE2eeBody(MammothPalette palette) {
+  Widget _buildE2eeBody(
+    MammothPalette palette,
+    AppLocalizations l10n, {
+    required int charThreshold,
+    required int previewParagraphs,
+  }) {
     final decrypted = _decrypted;
     if (decrypted == null) {
       return Container(
@@ -300,15 +370,34 @@ class _PostBodyState extends State<PostBody> {
             ],
           ),
         ),
-        if (decrypted.plaintext.isNotEmpty)
-          SelectableText(
-            decrypted.plaintext,
-            style: TextStyle(
-              color: palette.textPrimary,
-              fontSize: widget.fontSize,
-              height: 1.38,
-            ),
+        if (decrypted.plaintext.isNotEmpty) ...[
+          Builder(
+            builder: (context) {
+              final truncated = (widget.collapseLongPost && !_longPostExpanded)
+                  ? truncatePlainTextForPreview(
+                      text: decrypted.plaintext,
+                      charThreshold: charThreshold,
+                      maxParagraphs: previewParagraphs,
+                    )
+                  : (text: decrypted.plaintext, isTruncated: false);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText(
+                    truncated.text,
+                    style: TextStyle(
+                      color: palette.textPrimary,
+                      fontSize: widget.fontSize,
+                      height: 1.38,
+                    ),
+                  ),
+                  if (truncated.isTruncated)
+                    _buildReadMoreToggle(palette, l10n),
+                ],
+              );
+            },
           ),
+        ],
         if (decrypted.inlineMedia.isNotEmpty) ...[
           const SizedBox(height: 8),
           Wrap(
@@ -359,7 +448,12 @@ class _PostBodyState extends State<PostBody> {
     );
   }
 
-  Widget _buildRichHtml(MammothPalette palette) {
+  Widget _buildRichHtml(
+    MammothPalette palette,
+    AppLocalizations l10n, {
+    required int charThreshold,
+    required int previewParagraphs,
+  }) {
     final baseStyle = TextStyle(
       color: palette.textPrimary,
       fontSize: widget.fontSize,
@@ -371,7 +465,7 @@ class _PostBodyState extends State<PostBody> {
       decorationColor: palette.accent.withValues(alpha: 0.5),
     );
 
-    final spans = parseActivityPubHtml(
+    final fullSpans = parseActivityPubHtml(
       html: widget.status.contentHtml,
       baseStyle: baseStyle,
       linkStyle: linkStyle,
@@ -379,7 +473,57 @@ class _PostBodyState extends State<PostBody> {
       onLinkTap: widget.onOpenUrl,
     );
 
-    return Text.rich(TextSpan(children: spans));
+    if (!widget.collapseLongPost || _longPostExpanded) {
+      return Text.rich(TextSpan(children: fullSpans));
+    }
+
+    final preview = truncateSpansForPreview(
+      spans: fullSpans,
+      baseStyle: baseStyle,
+      charThreshold: charThreshold,
+      maxParagraphs: previewParagraphs,
+    );
+
+    if (!preview.isTruncated) {
+      return Text.rich(TextSpan(children: fullSpans));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(TextSpan(children: preview.spans)),
+        _buildReadMoreToggle(palette, l10n),
+      ],
+    );
+  }
+
+  Widget _buildReadMoreToggle(MammothPalette palette, AppLocalizations l10n) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Semantics(
+        button: true,
+        label: l10n.readMore,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: InkWell(
+            key: Key('post_read_more_${widget.status.id}'),
+            borderRadius: BorderRadius.circular(4),
+            onTap: () => setState(() => _longPostExpanded = true),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+              child: Text(
+                '▸ ${l10n.readMore}',
+                style: TextStyle(
+                  color: palette.accent,
+                  fontSize: widget.fontSize - 0.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

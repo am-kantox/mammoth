@@ -4,6 +4,7 @@ import 'l10n/app_localizations.dart';
 import 'screens/home_shell.dart';
 import 'state/app_state.dart';
 import 'theme/mammoth_theme.dart';
+import 'widgets/post_body.dart';
 
 class MammothApp extends StatelessWidget {
   const MammothApp({super.key, required this.appState});
@@ -23,21 +24,25 @@ class MammothApp extends StatelessWidget {
         );
         return AppLocalizationsScope(
           localizations: AppLocalizations(resolvedLocale),
-          child: MaterialApp(
-            title: 'Mammoth',
-            debugShowCheckedModeBanner: false,
-            themeMode: toFlutterThemeMode(settings.themeMode),
-            theme: buildMammothTheme(
-              brightness: Brightness.light,
-              accentColor: accent,
-              threadLineStyle: settings.threadLineStyle,
+          child: PostDisplaySettingsScope(
+            longPostCharThreshold: settings.longPostCharThreshold,
+            longPostPreviewParagraphs: settings.longPostPreviewParagraphs,
+            child: MaterialApp(
+              title: 'Mammoth',
+              debugShowCheckedModeBanner: false,
+              themeMode: toFlutterThemeMode(settings.themeMode),
+              theme: buildMammothTheme(
+                brightness: Brightness.light,
+                accentColor: accent,
+                threadLineStyle: settings.threadLineStyle,
+              ),
+              darkTheme: buildMammothTheme(
+                brightness: Brightness.dark,
+                accentColor: accent,
+                threadLineStyle: settings.threadLineStyle,
+              ),
+              home: HomeShell(appState: appState),
             ),
-            darkTheme: buildMammothTheme(
-              brightness: Brightness.dark,
-              accentColor: accent,
-              threadLineStyle: settings.threadLineStyle,
-            ),
-            home: HomeShell(appState: appState),
           ),
         );
       },

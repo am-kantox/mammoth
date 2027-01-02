@@ -170,6 +170,7 @@ class AppLocalizations {
   String get unmute => _t('unmute');
   String get showSpoiler => _t('showSpoiler');
   String get hideSpoiler => _t('hideSpoiler');
+  String get readMore => _t('readMore');
   String get imageDescriptionAlt => _t('imageDescriptionAlt');
   String get showAltText => _t('showAltText');
   String get altTextCopied => _t('altTextCopied');
@@ -310,6 +311,9 @@ class AppLocalizations {
   String get helpRepliesDesc => _t('helpRepliesDesc');
   String get helpThreadLinesTitle => _t('helpThreadLinesTitle');
   String get helpThreadLinesDesc => _t('helpThreadLinesDesc');
+  String get helpLongPostsTitle => _t('helpLongPostsTitle');
+  String get helpLongPostsDesc => _t('helpLongPostsDesc');
+  String get helpLongPostsDemoHint => _t('helpLongPostsDemoHint');
   String get helpSearchTitle => _t('helpSearchTitle');
   String get helpSearchDesc => _t('helpSearchDesc');
   String get helpSanitizeTitle => _t('helpSanitizeTitle');
@@ -341,6 +345,13 @@ class AppLocalizations {
   String mediaCacheUsed(String size) => _fmt('mediaCacheUsed', {'size': size});
   String get mediaCacheCleared => _t('mediaCacheCleared');
   String get mediaCacheOff => _t('mediaCacheOff');
+
+  // Long posts
+  String get longPosts => _t('longPosts');
+  String get longPostsSubtitle => _t('longPostsSubtitle');
+  String get longPostCharLimit => _t('longPostCharLimit');
+  String get longPostPreviewParagraphs => _t('longPostPreviewParagraphs');
+  String get longPostOff => _t('longPostOff');
 
   // Profile
   String get openInBrowser => _t('openInBrowser');
@@ -522,6 +533,7 @@ const Map<String, Map<String, String>> _strings = {
     'unmute': 'Unmute',
     'showSpoiler': 'Show',
     'hideSpoiler': 'Hide',
+    'readMore': 'read more',
     'imageDescriptionAlt': 'Image description (ALT)',
     'showAltText': 'Show ALT text',
     'altTextCopied': 'ALT text copied to clipboard',
@@ -660,6 +672,10 @@ const Map<String, Map<String, String>> _strings = {
     'helpRepliesDesc': 'Conversations are grouped into collapsible trees so you can follow discussions without losing your place. Show or hide inline replies in the main feed anytime.',
     'helpThreadLinesTitle': 'Thread Nesting Lines',
     'helpThreadLinesDesc': 'Switch vertical reply rails between clean monochrome, depth-colored rails, or pure indentation.',
+    'helpLongPostsTitle': 'Long Posts (“▸ read more”)',
+    'helpLongPostsDesc': 'Posts longer than N symbols collapse to their first M paragraphs with an inline “▸ read more” toggle. Tap ♻ to cycle presets or configure N and M in Settings.',
+    'helpLongPostsDemoHint':
+        'Tap “▸ read more” below to expand the long post in place.',
     'helpSearchTitle': 'Visual Icon Search',
     'helpSearchDesc': 'Filter Mastodon posts, people, and hashtags by author, media, polls, links, dates, and language using compact icon toggles instead of memorizing search operators.',
     'helpSanitizeTitle': 'Link Sanitization',
@@ -689,6 +705,11 @@ const Map<String, Map<String, String>> _strings = {
     'mediaCacheUsed': 'Used: {size}',
     'mediaCacheCleared': 'Media cache cleared',
     'mediaCacheOff': 'Off',
+    'longPosts': 'Long posts',
+    'longPostsSubtitle': 'Collapse long posts to their first paragraphs with “▸ read more” (0 = off)',
+    'longPostCharLimit': 'Collapse after (symbols, 0 = off)',
+    'longPostPreviewParagraphs': 'Preview paragraphs',
+    'longPostOff': 'Off (0)',
     'openInBrowser': 'Open in browser',
     'replies': 'Replies',
     'media': 'Media',
@@ -827,6 +848,7 @@ const Map<String, Map<String, String>> _strings = {
     'unmute': 'Включить звук',
     'showSpoiler': 'Показать',
     'hideSpoiler': 'Скрыть',
+    'readMore': 'читать далее',
     'imageDescriptionAlt': 'Описание изображения (ALT)',
     'showAltText': 'Показать ALT-текст',
     'altTextCopied': 'ALT-текст скопирован в буфер обмена',
@@ -963,6 +985,9 @@ const Map<String, Map<String, String>> _strings = {
     'helpRepliesDesc': 'Обсуждения группируются в сворачиваемые деревья, чтобы вы не теряли нить разговора. Показ ответов в основной ленте можно переключать в любой момент.',
     'helpThreadLinesTitle': 'Линии вложенности веток',
     'helpThreadLinesDesc': 'Переключайте вертикальные линии ответов: монохромные, цветные по глубине или без линий.',
+    'helpLongPostsTitle': 'Длинные посты («▸ читать далее»)',
+    'helpLongPostsDesc': 'Посты длиннее N символов сворачиваются до первых M абзацев с кнопкой «▸ читать далее» на месте. Нажмите ♻ для смены пресета или настройте N и M в Настройках.',
+    'helpLongPostsDemoHint': 'Нажмите «▸ читать далее» ниже, чтобы развернуть длинный пост на месте.',
     'helpSearchTitle': 'Визуальный поиск с иконками',
     'helpSearchDesc': 'Ищите посты, людей и хэштеги с фильтрами по автору, медиа, опросам, ссылкам, датам и языку с помощью компактных иконок вместо сложных операторов.',
     'helpSanitizeTitle': 'Очистка ссылок от трекеров',
@@ -992,6 +1017,11 @@ const Map<String, Map<String, String>> _strings = {
     'mediaCacheUsed': 'Занято: {size}',
     'mediaCacheCleared': 'Кэш медиа очищен',
     'mediaCacheOff': 'Выкл',
+    'longPosts': 'Длинные посты',
+    'longPostsSubtitle': 'Сворачивать длинные посты до первых абзацев с «▸ читать далее» (0 = выкл.)',
+    'longPostCharLimit': 'Сворачивать после (символов, 0 = выкл.)',
+    'longPostPreviewParagraphs': 'Абзацев в предпросмотре',
+    'longPostOff': 'Выкл. (0)',
     'openInBrowser': 'Открыть в браузере',
     'replies': 'Ответы',
     'media': 'Медиа',
@@ -1130,6 +1160,7 @@ const Map<String, Map<String, String>> _strings = {
     'unmute': 'Ton an',
     'showSpoiler': 'Anzeigen',
     'hideSpoiler': 'Ausblenden',
+    'readMore': 'weiterlesen',
     'imageDescriptionAlt': 'Bildbeschreibung (ALT)',
     'showAltText': 'ALT-Text anzeigen',
     'altTextCopied': 'ALT-Text in die Zwischenablage kopiert',
@@ -1272,6 +1303,9 @@ const Map<String, Map<String, String>> _strings = {
     'helpRepliesDesc': 'Gespräche werden als einklappbare Bäume gruppiert. Blende Antworten im Haupt-Feed jederzeit ein oder aus.',
     'helpThreadLinesTitle': 'Thread-Linien',
     'helpThreadLinesDesc': 'Wechsle vertikale Antwortlinien zwischen Monochrom, Farbig nach Tiefe oder ohne Linien.',
+    'helpLongPostsTitle': 'Lange Beiträge („▸ weiterlesen“)',
+    'helpLongPostsDesc': 'Beiträge mit mehr als N Zeichen werden auf die ersten M Absätze mit „▸ weiterlesen“ gekürzt. Tippe auf ♻ für Voreinstellungen oder passe N und M in den Einstellungen an.',
+    'helpLongPostsDemoHint': 'Tippe unten auf „▸ weiterlesen“, um den langen Beitrag direkt auszuklappen.',
     'helpSearchTitle': 'Visuelle Icon-Suche',
     'helpSearchDesc': 'Filtere Beiträge, Nutzer und Hashtags nach Autor, Medien, Umfragen, Links, Datum und Sprache über kompakte Symbole.',
     'helpSanitizeTitle': 'Link-Bereinigung',
@@ -1301,6 +1335,11 @@ const Map<String, Map<String, String>> _strings = {
     'mediaCacheUsed': 'Belegt: {size}',
     'mediaCacheCleared': 'Medien-Cache geleert',
     'mediaCacheOff': 'Aus',
+    'longPosts': 'Lange Beiträge',
+    'longPostsSubtitle': 'Lange Beiträge auf die ersten Absätze mit „▸ weiterlesen“ kürzen (0 = aus)',
+    'longPostCharLimit': 'Kürzen ab (Zeichen, 0 = aus)',
+    'longPostPreviewParagraphs': 'Absätze in der Vorschau',
+    'longPostOff': 'Aus (0)',
     'openInBrowser': 'Im Browser öffnen',
     'replies': 'Antworten',
     'media': 'Medien',
@@ -1437,6 +1476,7 @@ const Map<String, Map<String, String>> _strings = {
     'unmute': 'Activar sonido',
     'showSpoiler': 'Mostrar',
     'hideSpoiler': 'Ocultar',
+    'readMore': 'leer más',
     'imageDescriptionAlt': 'Descripción de la imagen (ALT)',
     'showAltText': 'Mostrar texto ALT',
     'altTextCopied': 'Texto ALT copiado al portapapeles',
@@ -1575,6 +1615,9 @@ const Map<String, Map<String, String>> _strings = {
     'helpRepliesDesc': 'Las conversaciones se agrupan en árboles plegables. Muestra u oculta las respuestas en el feed principal cuando quieras.',
     'helpThreadLinesTitle': 'Líneas de hilo',
     'helpThreadLinesDesc': 'Alterna las líneas verticales de respuesta entre monocromo, colores por nivel o sin líneas.',
+    'helpLongPostsTitle': 'Publicaciones largas («▸ leer más»)',
+    'helpLongPostsDesc': 'Las publicaciones con más de N símbolos se contraen a los primeros M párrafos con «▸ leer más» en el sitio. Pulsa ♻ para alternar ajustes o configura N y M en Ajustes.',
+    'helpLongPostsDemoHint': 'Pulsa «▸ leer más» abajo para expandir la publicación larga en el sitio.',
     'helpSearchTitle': 'Búsqueda visual con iconos',
     'helpSearchDesc': 'Filtra publicaciones, personas y etiquetas por autor, multimedia, encuestas, enlaces, fechas e idioma con botones de iconos compactos.',
     'helpSanitizeTitle': 'Limpieza de enlaces',
@@ -1604,6 +1647,11 @@ const Map<String, Map<String, String>> _strings = {
     'mediaCacheUsed': 'Usado: {size}',
     'mediaCacheCleared': 'Caché de medios borrada',
     'mediaCacheOff': 'No',
+    'longPosts': 'Publicaciones largas',
+    'longPostsSubtitle': 'Contraer publicaciones largas a sus primeros párrafos con «▸ leer más» (0 = desactivado)',
+    'longPostCharLimit': 'Contraer a partir de (símbolos, 0 = desactivado)',
+    'longPostPreviewParagraphs': 'Párrafos de vista previa',
+    'longPostOff': 'No (0)',
     'openInBrowser': 'Abrir en el navegador',
     'replies': 'Respuestas',
     'media': 'Multimedia',
@@ -1739,6 +1787,7 @@ const Map<String, Map<String, String>> _strings = {
     'unmute': 'Activa el so',
     'showSpoiler': 'Mostra',
     'hideSpoiler': 'Amaga',
+    'readMore': 'llegir més',
     'imageDescriptionAlt': 'Descripció de la imatge (ALT)',
     'showAltText': 'Mostra el text ALT',
     'altTextCopied': 'Text ALT copiat al porta-retalls',
@@ -1878,6 +1927,10 @@ const Map<String, Map<String, String>> _strings = {
     'helpRepliesDesc': 'Les converses s’agrupen en arbres plegables. Mostra o amaga les respostes al feed principal quan vulguis.',
     'helpThreadLinesTitle': 'Línies de fil',
     'helpThreadLinesDesc': 'Alterna les línies verticals de resposta entre monocrom, colors per nivell o sense línies.',
+    'helpLongPostsTitle': 'Publicacions llargues («▸ llegir més»)',
+    'helpLongPostsDesc': 'Les publicacions de més de N símbols es contrauen als primers M paràgrafs amb «▸ llegir més» al lloc. Toca ♻ per alternar preajusts o configura N i M a Configuració.',
+    'helpLongPostsDemoHint':
+        'Toca «▸ llegir més» a sota per expandir la publicació llarga al lloc.',
     'helpSearchTitle': 'Cerca visual amb icones',
     'helpSearchDesc': 'Filtra publicacions, persones i etiquetes per autor, mèdia, enquestes, enllaços, dates i idioma amb botons d’icones compactes.',
     'helpSanitizeTitle': 'Neteja d’enllaços',
@@ -1907,6 +1960,11 @@ const Map<String, Map<String, String>> _strings = {
     'mediaCacheUsed': 'Ocupat: {size}',
     'mediaCacheCleared': 'Memòria cau buidada',
     'mediaCacheOff': 'No',
+    'longPosts': 'Publicacions llargues',
+    'longPostsSubtitle': 'Contreure publicacions llargues als primers paràgrafs amb «▸ llegir més» (0 = desactivat)',
+    'longPostCharLimit': 'Contreure a partir de (símbols, 0 = desactivat)',
+    'longPostPreviewParagraphs': 'Paràgrafs de previsualització',
+    'longPostOff': 'No (0)',
     'openInBrowser': 'Obre al navegador',
     'replies': 'Respostes',
     'media': 'Mèdia',

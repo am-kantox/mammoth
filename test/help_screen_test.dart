@@ -160,4 +160,53 @@ void main() {
       expect(find.textContaining('MastodonApiException'), findsNothing);
     },
   );
+
+  testWidgets(
+    'InteractiveHelpScreen Long Posts card cycles presets via ♻ and demos "▸ read more" via ❓',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: InteractiveHelpScreen(appState: appState),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('help_card_long_posts')),
+        250,
+      );
+      await tester.ensureVisible(find.byKey(const Key('help_card_long_posts')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('500 · 2¶'), findsOneWidget);
+
+      // Cycle preset via ♻ button: (500, 2) -> (300, 1).
+      await tester.tap(find.byKey(const Key('help_toggle_long_posts')));
+      await tester.pumpAndSettle();
+      expect(appState.settings.longPostCharThreshold, 300);
+      expect(appState.settings.longPostPreviewParagraphs, 1);
+      expect(find.text('300 · 1¶'), findsOneWidget);
+
+      // Open live interactive demo via ❓ button.
+      await tester.tap(find.byKey(const Key('help_demo_long_posts')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('help_long_posts_demo_card')),
+        findsOneWidget,
+      );
+      expect(find.text('▸ read more'), findsOneWidget);
+      expect(find.textContaining('Paragraph 3:'), findsNothing);
+
+      // Tap "▸ read more" inside the demo sheet to expand in place.
+      await tester.tap(find.text('▸ read more'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Paragraph 3:'), findsOneWidget);
+      expect(find.text('▸ read more'), findsNothing);
+    },
+  );
 }

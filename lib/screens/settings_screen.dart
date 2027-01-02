@@ -26,6 +26,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final UpdateService _updateService;
   late final TextEditingController _endpointController;
   late final TextEditingController _pollMinutesController;
+  late final TextEditingController _longPostCharsController;
+  late final TextEditingController _longPostParagraphsController;
   bool _checkingUpdate = false;
   int? _cacheSizeBytes;
   bool _clearingCache = false;
@@ -39,6 +41,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     _pollMinutesController = TextEditingController(
       text: '${widget.appState.settings.notificationPollMinutes}',
+    );
+    _longPostCharsController = TextEditingController(
+      text: '${widget.appState.settings.longPostCharThreshold}',
+    );
+    _longPostParagraphsController = TextEditingController(
+      text: '${widget.appState.settings.longPostPreviewParagraphs}',
     );
     _refreshCacheSize();
   }
@@ -78,6 +86,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _endpointController.dispose();
     _pollMinutesController.dispose();
+    _longPostCharsController.dispose();
+    _longPostParagraphsController.dispose();
     super.dispose();
   }
 
@@ -495,6 +505,142 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           }
                         },
                       ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                key: const Key('setting_long_post_card'),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.longPosts,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.longPostsSubtitle,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        l10n.longPostCharLimit,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final chars in const [0, 300, 500, 800, 1200])
+                            ChoiceChip(
+                              key: Key('setting_long_post_chars_$chars'),
+                              selected: settings.longPostCharThreshold == chars,
+                              showCheckmark: false,
+                              label: Text(
+                                chars == 0 ? l10n.longPostOff : '$chars',
+                              ),
+                              onSelected: (_) {
+                                _longPostCharsController.text = '$chars';
+                                appState.setLongPostCharThreshold(chars);
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: const Key('setting_long_post_chars_input'),
+                        controller: _longPostCharsController,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: l10n.longPostCharLimit,
+                          isDense: true,
+                        ),
+                        onSubmitted: (raw) {
+                          final parsed = int.tryParse(raw.trim());
+                          if (parsed != null && parsed >= 0) {
+                            appState.setLongPostCharThreshold(parsed);
+                          } else {
+                            _longPostCharsController.text =
+                                '${settings.longPostCharThreshold}';
+                          }
+                        },
+                        onChanged: (raw) {
+                          final parsed = int.tryParse(raw.trim());
+                          if (parsed != null && parsed >= 0) {
+                            appState.setLongPostCharThreshold(parsed);
+                          }
+                        },
+                      ),
+                      if (settings.longPostCharThreshold > 0) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          l10n.longPostPreviewParagraphs,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final count in const [1, 2, 3, 4, 5])
+                              ChoiceChip(
+                                key: Key('setting_long_post_paragraphs_$count'),
+                                selected:
+                                    settings.longPostPreviewParagraphs == count,
+                                showCheckmark: false,
+                                label: Text('$count'),
+                                onSelected: (_) {
+                                  _longPostParagraphsController.text = '$count';
+                                  appState.setLongPostPreviewParagraphs(count);
+                                },
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          key: const Key('setting_long_post_paragraphs_input'),
+                          controller: _longPostParagraphsController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: l10n.longPostPreviewParagraphs,
+                            isDense: true,
+                          ),
+                          onSubmitted: (raw) {
+                            final parsed = int.tryParse(raw.trim());
+                            if (parsed != null && parsed >= 1) {
+                              appState.setLongPostPreviewParagraphs(parsed);
+                            } else {
+                              _longPostParagraphsController.text =
+                                  '${settings.longPostPreviewParagraphs}';
+                            }
+                          },
+                          onChanged: (raw) {
+                            final parsed = int.tryParse(raw.trim());
+                            if (parsed != null && parsed >= 1) {
+                              appState.setLongPostPreviewParagraphs(parsed);
+                            }
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),

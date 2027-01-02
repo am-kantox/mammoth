@@ -78,6 +78,8 @@ class SpartanSettings {
     this.defaultFeedListTitle = '',
     this.mediaCacheTtlDays = 3,
     this.mediaCacheMaxMb = 200,
+    this.longPostCharThreshold = 500,
+    this.longPostPreviewParagraphs = 2,
   });
 
   /// Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, ...)
@@ -129,6 +131,15 @@ class SpartanSettings {
   /// Maximum disk cache size in megabytes (default `200`).
   final int mediaCacheMaxMb;
 
+  /// Character threshold above which long posts collapse to
+  /// [longPostPreviewParagraphs] with an inline "▸ read more" toggle
+  /// (`0` = disabled, default `500`).
+  final int longPostCharThreshold;
+
+  /// Number of leading paragraphs shown for a collapsed long post
+  /// (minimum `1`, default `2`).
+  final int longPostPreviewParagraphs;
+
   SpartanSettings copyWith({
     bool? sanitizeLinks,
     bool? stripExif,
@@ -146,6 +157,8 @@ class SpartanSettings {
     String? defaultFeedListTitle,
     int? mediaCacheTtlDays,
     int? mediaCacheMaxMb,
+    int? longPostCharThreshold,
+    int? longPostPreviewParagraphs,
   }) {
     return SpartanSettings(
       sanitizeLinks: sanitizeLinks ?? this.sanitizeLinks,
@@ -174,6 +187,12 @@ class SpartanSettings {
       mediaCacheMaxMb: mediaCacheMaxMb != null
           ? (mediaCacheMaxMb < 10 ? 10 : mediaCacheMaxMb)
           : this.mediaCacheMaxMb,
+      longPostCharThreshold: longPostCharThreshold != null
+          ? (longPostCharThreshold < 0 ? 0 : longPostCharThreshold)
+          : this.longPostCharThreshold,
+      longPostPreviewParagraphs: longPostPreviewParagraphs != null
+          ? (longPostPreviewParagraphs < 1 ? 1 : longPostPreviewParagraphs)
+          : this.longPostPreviewParagraphs,
     );
   }
 
@@ -194,12 +213,17 @@ class SpartanSettings {
     'defaultFeedListTitle': defaultFeedListTitle,
     'mediaCacheTtlDays': mediaCacheTtlDays,
     'mediaCacheMaxMb': mediaCacheMaxMb,
+    'longPostCharThreshold': longPostCharThreshold,
+    'longPostPreviewParagraphs': longPostPreviewParagraphs,
   };
 
   factory SpartanSettings.fromJson(Map<String, dynamic> json) {
     final rawPoll = (json['notificationPollMinutes'] as num?)?.toInt();
     final rawTtl = (json['mediaCacheTtlDays'] as num?)?.toInt();
     final rawMaxMb = (json['mediaCacheMaxMb'] as num?)?.toInt();
+    final rawLongPostChars = (json['longPostCharThreshold'] as num?)?.toInt();
+    final rawLongPostParagraphs = (json['longPostPreviewParagraphs'] as num?)
+        ?.toInt();
     return SpartanSettings(
       sanitizeLinks: json['sanitizeLinks'] as bool? ?? true,
       stripExif: json['stripExif'] as bool? ?? true,
@@ -234,6 +258,12 @@ class SpartanSettings {
       defaultFeedListTitle: json['defaultFeedListTitle'] as String? ?? '',
       mediaCacheTtlDays: rawTtl == null ? 3 : (rawTtl < 0 ? 0 : rawTtl),
       mediaCacheMaxMb: rawMaxMb == null ? 200 : (rawMaxMb < 10 ? 10 : rawMaxMb),
+      longPostCharThreshold: rawLongPostChars == null
+          ? 500
+          : (rawLongPostChars < 0 ? 0 : rawLongPostChars),
+      longPostPreviewParagraphs: rawLongPostParagraphs == null
+          ? 2
+          : (rawLongPostParagraphs < 1 ? 1 : rawLongPostParagraphs),
     );
   }
 }
