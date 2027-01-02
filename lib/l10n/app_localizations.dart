@@ -176,6 +176,9 @@ class AppLocalizations {
   String get altTextCopied => _t('altTextCopied');
   String get showAlt => _t('showAlt');
   String get hideAlt => _t('hideAlt');
+  String get addAltText => _t('addAltText');
+  String get editAltText => _t('editAltText');
+  String get altTextHint => _t('altTextHint');
   String get previousImage => _t('previousImage');
   String get nextImage => _t('nextImage');
   String get translateTooltip => _t('translateTooltip');
@@ -549,6 +552,9 @@ const Map<String, Map<String, String>> _strings = {
     'altTextCopied': 'ALT text copied to clipboard',
     'showAlt': 'Show ALT',
     'hideAlt': 'Hide ALT',
+    'addAltText': 'Add ALT',
+    'editAltText': 'Edit ALT',
+    'altTextHint': 'Describe this image for people using screen readers…',
     'previousImage': 'Previous image',
     'nextImage': 'Next image',
     'translateTooltip': 'Translate (hold to choose language)',
@@ -872,6 +878,9 @@ const Map<String, Map<String, String>> _strings = {
     'altTextCopied': 'ALT-текст скопирован в буфер обмена',
     'showAlt': 'Показать ALT',
     'hideAlt': 'Скрыть ALT',
+    'addAltText': 'Добавить ALT',
+    'editAltText': 'Изменить ALT',
+    'altTextHint': 'Опишите изображение для людей с экранными дикторами…',
     'previousImage': 'Предыдущее изображение',
     'nextImage': 'Следующее изображение',
     'translateTooltip': 'Перевести (удерживайте для выбора языка)',
@@ -1193,6 +1202,9 @@ const Map<String, Map<String, String>> _strings = {
     'altTextCopied': 'ALT-Text in die Zwischenablage kopiert',
     'showAlt': 'ALT zeigen',
     'hideAlt': 'ALT ausblenden',
+    'addAltText': 'ALT hinzufügen',
+    'editAltText': 'ALT bearbeiten',
+    'altTextHint': 'Beschreibe dieses Bild für Menschen mit Screenreadern…',
     'previousImage': 'Vorheriges Bild',
     'nextImage': 'Nächstes Bild',
     'translateTooltip': 'Übersetzen (gedrückt halten für Sprache)',
@@ -1517,6 +1529,10 @@ const Map<String, Map<String, String>> _strings = {
     'altTextCopied': 'Texto ALT copiado al portapapeles',
     'showAlt': 'Mostrar ALT',
     'hideAlt': 'Ocultar ALT',
+    'addAltText': 'Añadir ALT',
+    'editAltText': 'Editar ALT',
+    'altTextHint':
+        'Describe esta imagen para personas que usan lectores de pantalla…',
     'previousImage': 'Imagen anterior',
     'nextImage': 'Imagen siguiente',
     'translateTooltip': 'Traducir (mantén pulsado para elegir idioma)',
@@ -1836,6 +1852,10 @@ const Map<String, Map<String, String>> _strings = {
     'altTextCopied': 'Text ALT copiat al porta-retalls',
     'showAlt': 'Mostra ALT',
     'hideAlt': 'Amaga ALT',
+    'addAltText': 'Afegeix ALT',
+    'editAltText': 'Edita ALT',
+    'altTextHint':
+        'Descriu aquesta imatge per a persones amb lectors de pantalla…',
     'previousImage': 'Imatge anterior',
     'nextImage': 'Imatge següent',
     'translateTooltip': 'Tradueix (mantén premut per triar idioma)',

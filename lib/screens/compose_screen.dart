@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +19,7 @@ import '../services/lemmy_client.dart';
 import '../services/mastodon_client.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/cached_network_image_provider.dart';
 import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 
@@ -69,6 +71,7 @@ class _PendingPhoto {
   final String filename;
   final Uint8List originalBytes;
   final Uint8List processedBytes;
+  String description = '';
 
   int get bytesStripped => originalBytes.length - processedBytes.length;
 }
@@ -237,6 +240,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
   bool _loadingLemmyCommunities = false;
   final List<_PendingPhoto> _photos = [];
   final List<MediaAttachment> _existingMedia = [];
+  final Map<String, String> _existingMediaAlts = {};
+  final Set<String> _editedExistingMediaAltIds = {};
   late String _visibility;
   bool _showCw = false;
   bool _encryptDirect = false;
@@ -270,6 +275,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
       _showCw = edit.spoilerText.trim().isNotEmpty;
       _spoilerController.text = edit.spoilerText;
       _existingMedia.addAll(edit.mediaAttachments);
+      for (final m in edit.mediaAttachments) {
+        _existingMediaAlts[m.id] = m.description?.trim() ?? '';
+      }
       _textController = TextEditingController(
         text: htmlToPlainText(edit.contentHtml),
       );
@@ -673,6 +681,47 @@ class _ComposeScreenState extends State<ComposeScreen> {
     _loadMaxCharacters(next);
   }
 
+  Future<void> _editPhotoAltText(int index) async {
+    if (index < 0 || index >= _photos.length) return;
+    final photo = _photos[index];
+    MammothHaptics.selection();
+    final updated = await showMammothBottomSheet<String>(
+      context: context,
+      builder: (_) => _AltTextEditorSheet(
+        initialText: photo.description,
+        filename: photo.filename,
+        previewBytes: photo.processedBytes,
+      ),
+    );
+    if (updated != null && mounted && index < _photos.length) {
+      setState(() {
+        _photos[index].description = updated.trim();
+      });
+    }
+  }
+
+  Future<void> _editExistingMediaAltText(int index) async {
+    if (index < 0 || index >= _existingMedia.length) return;
+    final media = _existingMedia[index];
+    final currentAlt =
+        _existingMediaAlts[media.id] ?? media.description?.trim() ?? '';
+    MammothHaptics.selection();
+    final updated = await showMammothBottomSheet<String>(
+      context: context,
+      builder: (_) => _AltTextEditorSheet(
+        initialText: currentAlt,
+        filename: 'Attachment ${index + 1}',
+        previewUrl: media.previewUrl.isNotEmpty ? media.previewUrl : media.url,
+      ),
+    );
+    if (updated != null && mounted && index < _existingMedia.length) {
+      setState(() {
+        _existingMediaAlts[media.id] = updated.trim();
+        _editedExistingMediaAltIds.add(media.id);
+      });
+    }
+  }
+
   Future<void> _publish() async {
     final account = _effectiveAccount;
     final rawText = _textController.text.trim();
@@ -830,20 +879,31 @@ class _ComposeScreenState extends State<ComposeScreen> {
             for (final existing in _existingMedia) existing.id,
           ];
           for (final photo in _photos) {
+            final desc = photo.description.trim();
             final uploaded = await client.uploadMedia(
               bytes: photo.originalBytes,
               filename: photo.filename,
+              description: desc.isNotEmpty ? desc : null,
               stripExif: widget.appState.settings.stripExif,
             );
             mediaIds.add(uploaded.id);
           }
           if (_isEditing) {
+            final mediaAttributes = <Map<String, String>>[
+              for (final existing in _existingMedia)
+                if (_editedExistingMediaAltIds.contains(existing.id))
+                  {
+                    'id': existing.id,
+                    'description': _existingMediaAlts[existing.id] ?? '',
+                  },
+            ];
             final updated = await client.editStatus(
               statusId: widget.editStatus!.id,
               text: payloadText,
               sanitizeLinks: sanitize,
               spoilerText: _showCw ? _spoilerController.text : '',
               mediaIds: mediaIds,
+              mediaAttributes: mediaAttributes,
             );
             if (mounted) Navigator.of(context).pop(updated);
             return;
@@ -1340,29 +1400,48 @@ class _ComposeScreenState extends State<ComposeScreen> {
           ],
           if (_existingMedia.isNotEmpty || _photos.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (var i = 0; i < _existingMedia.length; i++)
-                  Chip(
-                    avatar: const Icon(Icons.image_outlined, size: 16),
-                    label: Text(
-                      _existingMedia[i].description?.trim().isNotEmpty == true
-                          ? _existingMedia[i].description!.trim()
-                          : 'Attachment ${i + 1}',
-                    ),
-                    onDeleted: () => setState(() => _existingMedia.removeAt(i)),
+                  _ComposeMediaTile(
+                    key: Key('compose_existing_media_$i'),
+                    altButtonKey: Key('compose_existing_media_alt_$i'),
+                    removeButtonKey: Key('compose_existing_media_remove_$i'),
+                    title:
+                        (_existingMediaAlts[_existingMedia[i].id] ??
+                                _existingMedia[i].description?.trim() ??
+                                '')
+                            .isNotEmpty
+                        ? (_existingMediaAlts[_existingMedia[i].id] ??
+                              _existingMedia[i].description!.trim())
+                        : 'Attachment ${i + 1}',
+                    altText:
+                        _existingMediaAlts[_existingMedia[i].id] ??
+                        _existingMedia[i].description?.trim() ??
+                        '',
+                    previewUrl: _existingMedia[i].previewUrl.isNotEmpty
+                        ? _existingMedia[i].previewUrl
+                        : _existingMedia[i].url,
+                    onEditAlt: () => _editExistingMediaAltText(i),
+                    onRemove: () => setState(() {
+                      final removed = _existingMedia.removeAt(i);
+                      _existingMediaAlts.remove(removed.id);
+                      _editedExistingMediaAltIds.remove(removed.id);
+                    }),
                   ),
                 for (var i = 0; i < _photos.length; i++)
-                  Chip(
-                    avatar: const Icon(Icons.image_outlined, size: 16),
-                    label: Text(
-                      widget.appState.settings.stripExif
-                          ? '${_photos[i].filename} (${_photos[i].bytesStripped > 0 ? "-${_photos[i].bytesStripped}B EXIF" : "EXIF clean"})'
-                          : _photos[i].filename,
-                    ),
-                    onDeleted: () => setState(() => _photos.removeAt(i)),
+                  _ComposeMediaTile(
+                    key: Key('compose_photo_$i'),
+                    altButtonKey: Key('compose_photo_alt_$i'),
+                    removeButtonKey: Key('compose_photo_remove_$i'),
+                    title: widget.appState.settings.stripExif
+                        ? '${_photos[i].filename} (${_photos[i].bytesStripped > 0 ? "-${_photos[i].bytesStripped}B EXIF" : "EXIF clean"})'
+                        : _photos[i].filename,
+                    altText: _photos[i].description,
+                    previewBytes: _photos[i].processedBytes,
+                    onEditAlt: () => _editPhotoAltText(i),
+                    onRemove: () => setState(() => _photos.removeAt(i)),
                   ),
               ],
             ),
@@ -1734,6 +1813,317 @@ class _QuotedStatusPreview extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _ComposeMediaTile extends StatelessWidget {
+  const _ComposeMediaTile({
+    super.key,
+    required this.altButtonKey,
+    required this.removeButtonKey,
+    required this.title,
+    required this.altText,
+    required this.onEditAlt,
+    required this.onRemove,
+    this.previewBytes,
+    this.previewUrl = '',
+  });
+
+  final Key altButtonKey;
+  final Key removeButtonKey;
+  final String title;
+  final String altText;
+  final VoidCallback onEditAlt;
+  final VoidCallback onRemove;
+  final Uint8List? previewBytes;
+  final String previewUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MammothPalette.of(context);
+    final l10n = AppLocalizations.of(context);
+    final hasAlt = altText.trim().isNotEmpty;
+
+    Widget thumb;
+    if (previewBytes != null && previewBytes!.isNotEmpty) {
+      thumb = Image.memory(
+        previewBytes!,
+        width: 44,
+        height: 44,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) =>
+            Icon(Icons.image_outlined, size: 22, color: palette.textSecondary),
+      );
+    } else if (previewUrl.trim().isNotEmpty) {
+      final ImageProvider provider = ResizeImage.resizeIfNeeded(
+        128,
+        null,
+        kIsWeb
+            ? NetworkImage(previewUrl)
+            : CachedNetworkImageProvider(previewUrl),
+      );
+      thumb = Image(
+        image: provider,
+        width: 44,
+        height: 44,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) =>
+            Icon(Icons.image_outlined, size: 22, color: palette.textSecondary),
+      );
+    } else {
+      thumb = Icon(
+        Icons.image_outlined,
+        size: 22,
+        color: palette.textSecondary,
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onEditAlt,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  color: palette.surface,
+                  alignment: Alignment.center,
+                  child: thumb,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasAlt ? 'ALT: ${altText.trim()}' : l10n.addAltText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: hasAlt ? palette.accent : palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: hasAlt ? l10n.editAltText : l10n.addAltText,
+                child: OutlinedButton(
+                  key: altButtonKey,
+                  onPressed: onEditAlt,
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(0, 30),
+                    side: BorderSide(
+                      color: hasAlt ? palette.accent : palette.border,
+                    ),
+                    foregroundColor: hasAlt
+                        ? palette.accent
+                        : palette.textPrimary,
+                  ),
+                  child: Text(
+                    hasAlt ? 'ALT ✓' : '+ ALT',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                key: removeButtonKey,
+                icon: const Icon(Icons.close_rounded, size: 18),
+                visualDensity: VisualDensity.compact,
+                tooltip: l10n.close,
+                onPressed: onRemove,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AltTextEditorSheet extends StatefulWidget {
+  const _AltTextEditorSheet({
+    required this.initialText,
+    required this.filename,
+    this.previewBytes,
+    this.previewUrl = '',
+  });
+
+  final String initialText;
+  final String filename;
+  final Uint8List? previewBytes;
+  final String previewUrl;
+
+  @override
+  State<_AltTextEditorSheet> createState() => _AltTextEditorSheetState();
+}
+
+class _AltTextEditorSheetState extends State<_AltTextEditorSheet> {
+  static const int _maxAltLength = 1500;
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = MammothPalette.of(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(18, 0, 18, 16 + bottomInset),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (widget.previewBytes != null &&
+                      widget.previewBytes!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.memory(
+                          widget.previewBytes!,
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    )
+                  else if (widget.previewUrl.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image(
+                          image: ResizeImage.resizeIfNeeded(
+                            128,
+                            null,
+                            kIsWeb
+                                ? NetworkImage(widget.previewUrl)
+                                : CachedNetworkImageProvider(widget.previewUrl),
+                          ),
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.imageDescriptionAlt,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          widget.filename,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('compose_alt_text_input'),
+                controller: _controller,
+                autofocus: true,
+                minLines: 3,
+                maxLines: 6,
+                maxLength: _maxAltLength,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  hintText: l10n.altTextHint,
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  if (_controller.text.isNotEmpty)
+                    TextButton(
+                      key: const Key('compose_alt_text_clear'),
+                      onPressed: () {
+                        setState(() => _controller.clear());
+                      },
+                      child: Text(l10n.clear),
+                    ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(l10n.cancel),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    key: const Key('compose_alt_text_save'),
+                    onPressed: () =>
+                        Navigator.of(context).pop(_controller.text),
+                    child: Text(l10n.save),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

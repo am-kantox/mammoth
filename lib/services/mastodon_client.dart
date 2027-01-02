@@ -527,18 +527,21 @@ class MastodonClient {
     required bool sanitizeLinks,
     String? spoilerText,
     List<String> mediaIds = const [],
+    List<Map<String, String>> mediaAttributes = const [],
   }) async {
     final effectiveText = sanitizeLinks
         ? LinkSanitizer.sanitizeText(text)
         : text;
+    final payload = <String, dynamic>{
+      'status': effectiveText,
+      'spoiler_text': spoilerText?.trim() ?? '',
+      'media_ids': mediaIds,
+      if (mediaAttributes.isNotEmpty) 'media_attributes': mediaAttributes,
+    };
     final resp = await _http.put(
       _uri('/api/v1/statuses/$statusId'),
       headers: _headers(jsonContent: true),
-      body: jsonEncode({
-        'status': effectiveText,
-        'spoiler_text': spoilerText?.trim() ?? '',
-        'media_ids': mediaIds,
-      }),
+      body: jsonEncode(payload),
     );
     return Status.fromMastodonJson(
       _decodeResponse(resp) as Map<String, dynamic>,
