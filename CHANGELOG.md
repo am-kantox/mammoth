@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-02
+
+### Added
+- **Emoji in handles setting** (`HandleEmojiMode`, `CustomEmoji`, `handle_emoji_formatter.dart`, `HandleNameText`, `SettingsScreen`, `InteractiveHelpScreen`): configurable rendering of emojis in author display names/handles with three modes across all 5 locales (`en`, `ru`, `de`, `es`, `ca`):
+  - **All (download)** *(default)*: renders standard Unicode emojis and detects/downloads instance-specific `:shortcode:` custom emojis inline (using the disk-backed media cache with graceful text fallback).
+  - **Common only**: shows standard Unicode emojis and leaves instance `:shortcode:` text as-is.
+  - **Spartan (`🏴‍☠️ 💀 👽`)**: replaces flag emojis (country/region, subdivision tag flags, rainbow/trans/standalone flags) with `🏴‍☠️`, other common Unicode emojis with `💀`, and instance-specific `:shortcodes:` with `👽`.
+  - Added an **Emoji in handles** card with live preview in Settings and a matching card in Interactive Help with live `♻` mode cycling and an interactive `❓` preview sheet.
+- **No synchronous disk I/O guard** (`test/no_sync_io_test.dart`): automated test asserting that `lib/` contains zero synchronous `dart:io` filesystem calls.
+
+### Fixed
+- **Intermittent UI freezes when switching away from and back to the main feed during loads** (`MediaCacheBackend`, `MastodonClient`, `LemmyClient`, `HomeShell`, `TimelineScreen`, `TimelineViewportAnchor`, `PostBody`):
+  - Replaced all synchronous disk I/O (`existsSync`, `statSync`, `readAsBytesSync`, `setLastModifiedSync`, `deleteSync`, `listSync`) in `MediaCacheBackend` with async I/O, coalesced concurrent `prune()` runs, bounded concurrent image downloads, and added HTTP request/download timeouts.
+  - Added 15s default request timeouts to `MastodonClient` and `LemmyClient` feed/context/notification/list requests, made thread-context resolution non-blocking with supersession guards, and reused one `MastodonClient` per account per resolution pass.
+  - Wrapped `HomeShell`'s `IndexedStack` tabs in `TickerMode`, deferred offstage/paused viewport revalidation in `TimelineScreen`, hardened `TimelineViewportAnchor` against unattached `RenderBox`es and dangling scroll holds, and eliminated redundant HTML DOM parses on `PostBody` rebuilds.
+
 ## [0.8.2] - 2027-01-02
 
 ### Added
