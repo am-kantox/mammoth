@@ -7,27 +7,31 @@ import '../core/html_text_parser.dart';
 import '../core/link_sanitizer.dart';
 import '../core/media_type_resolver.dart';
 import '../l10n/app_localizations.dart';
+import '../models/settings.dart';
 import '../models/status.dart';
 import '../services/e2ee_key_store.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
 import 'cached_network_image_provider.dart';
+import 'handle_name_text.dart';
 import 'image_viewer_dialog.dart';
 import 'mobile_gestures.dart';
 import 'translation_panel.dart';
 
-/// Propagates live long-post collapse thresholds (N symbols, M paragraphs)
-/// to every [PostBody] in the widget subtree.
+/// Propagates live post/handle display preferences (long-post collapse
+/// thresholds and handle emoji mode) to every descendant widget.
 class PostDisplaySettingsScope extends InheritedWidget {
   const PostDisplaySettingsScope({
     super.key,
     required this.longPostCharThreshold,
     required this.longPostPreviewParagraphs,
+    this.handleEmojiMode = HandleEmojiMode.all,
     required super.child,
   });
 
   final int longPostCharThreshold;
   final int longPostPreviewParagraphs;
+  final HandleEmojiMode handleEmojiMode;
 
   static PostDisplaySettingsScope? maybeOf(BuildContext context) {
     return context
@@ -37,7 +41,8 @@ class PostDisplaySettingsScope extends InheritedWidget {
   @override
   bool updateShouldNotify(covariant PostDisplaySettingsScope oldWidget) {
     return oldWidget.longPostCharThreshold != longPostCharThreshold ||
-        oldWidget.longPostPreviewParagraphs != longPostPreviewParagraphs;
+        oldWidget.longPostPreviewParagraphs != longPostPreviewParagraphs ||
+        oldWidget.handleEmojiMode != handleEmojiMode;
   }
 }
 
@@ -1597,8 +1602,10 @@ class _QuotedStatusCard extends StatelessWidget {
               ),
               const SizedBox(width: 5),
               Expanded(
-                child: Text(
-                  '${quoted.account.effectiveName} ${quoted.account.handle}',
+                child: HandleNameText(
+                  quoted.account.effectiveName,
+                  emojis: quoted.account.emojis,
+                  suffix: ' ${quoted.account.handle}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

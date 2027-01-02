@@ -7,6 +7,7 @@ import '../models/status.dart';
 import '../models/thread_node.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
+import 'handle_name_text.dart';
 import 'mobile_gestures.dart';
 import 'post_body.dart';
 import 'thread_post_tile.dart';
@@ -469,9 +470,12 @@ class _FeedNodeRow extends StatelessWidget {
                       cursor: onOpenProfile != null
                           ? SystemMouseCursors.click
                           : MouseCursor.defer,
-                      child: Text(
-                        AppLocalizations.of(context)
-                            .boostedBy(status.rebloggedBy!.effectiveName),
+                      child: HandleNameText(
+                        status.rebloggedBy!.effectiveName,
+                        emojis: status.rebloggedBy!.emojis,
+                        suffix: AppLocalizations.of(context)
+                            .boostedBy('')
+                            .replaceAll('  ', ' '),
                         style: TextStyle(
                           fontSize: 12,
                           color: palette.textSecondary,
@@ -519,8 +523,9 @@ class _FeedNodeRow extends StatelessWidget {
                             ),
                             const SizedBox(width: 5),
                             Expanded(
-                              child: Text(
+                              child: HandleNameText(
                                 node.parent!.status.account.effectiveName,
+                                emojis: node.parent!.status.account.emojis,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -571,8 +576,9 @@ class _FeedNodeRow extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          HandleNameText(
                             status.account.effectiveName,
+                            emojis: status.account.emojis,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w700),

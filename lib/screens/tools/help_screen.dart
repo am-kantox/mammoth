@@ -8,6 +8,7 @@ import '../../models/status.dart';
 import '../../services/mastodon_client.dart';
 import '../../state/app_state.dart';
 import '../../theme/mammoth_theme.dart';
+import '../../widgets/handle_name_text.dart';
 import '../../widgets/mobile_gestures.dart';
 import '../../widgets/post_body.dart';
 import '../compose_screen.dart';
@@ -293,6 +294,117 @@ class InteractiveHelpScreen extends StatelessWidget {
     );
   }
 
+  void _openHandleEmojiDemo(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final palette = MammothPalette.of(context);
+    const sampleName = 'Alice 🇺🇦 🏳️‍🌈 🚀 :foo-bar-baz:';
+    MammothHaptics.selection();
+
+    showMammothBottomSheet<void>(
+      context: context,
+      builder: (sheetCtx) => ListenableBuilder(
+        listenable: appState,
+        builder: (ctx, _) {
+          final currentMode = appState.settings.handleEmojiMode;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.helpHandleEmojisTitle,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.helpHandleEmojisDesc,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.38,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        key: const Key('help_emoji_demo_commonOnly'),
+                        selected: currentMode == HandleEmojiMode.commonOnly,
+                        showCheckmark: false,
+                        label: Text(l10n.handleEmojiCommonOnly),
+                        onSelected: (_) => appState.setHandleEmojiMode(
+                          HandleEmojiMode.commonOnly,
+                        ),
+                      ),
+                      ChoiceChip(
+                        key: const Key('help_emoji_demo_all'),
+                        selected: currentMode == HandleEmojiMode.all,
+                        showCheckmark: false,
+                        label: Text(l10n.handleEmojiAll),
+                        onSelected: (_) =>
+                            appState.setHandleEmojiMode(HandleEmojiMode.all),
+                      ),
+                      ChoiceChip(
+                        key: const Key('help_emoji_demo_spartan'),
+                        selected: currentMode == HandleEmojiMode.spartan,
+                        showCheckmark: false,
+                        label: Text(l10n.handleEmojiSpartan),
+                        onSelected: (_) => appState.setHandleEmojiMode(
+                          HandleEmojiMode.spartan,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    key: const Key('help_emoji_demo_preview'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceElevated,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: HandleNameText(
+                      sampleName,
+                      modeOverride: currentMode,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed: () {
+                        Navigator.of(sheetCtx).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => SettingsScreen(appState: appState),
+                          ),
+                        );
+                      },
+                      child: Text(l10n.helpOpenSettings),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _openSampleThreadDemo(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final sample = AppState.buildSampleThread();
@@ -460,6 +572,12 @@ class InteractiveHelpScreen extends StatelessWidget {
           _ => l10n.visibilityPublic,
         };
 
+        String handleEmojiLabel(HandleEmojiMode mode) => switch (mode) {
+          HandleEmojiMode.commonOnly => l10n.handleEmojiCommonOnly,
+          HandleEmojiMode.all => l10n.handleEmojiAll,
+          HandleEmojiMode.spartan => l10n.handleEmojiSpartan,
+        };
+
         final cards = <_HelpFeatureItem>[
           _HelpFeatureItem(
             id: 'gestures',
@@ -545,6 +663,26 @@ class InteractiveHelpScreen extends StatelessWidget {
               );
             },
             onDemo: () => _openLongPostDemo(context),
+          ),
+          _HelpFeatureItem(
+            id: 'handle_emojis',
+            icon: Icons.emoji_emotions_outlined,
+            title: l10n.helpHandleEmojisTitle,
+            description: l10n.helpHandleEmojisDesc,
+            stateLabel: handleEmojiLabel(settings.handleEmojiMode),
+            isActive: true,
+            onToggleSetting: () {
+              const all = HandleEmojiMode.values;
+              final next =
+                  all[(all.indexOf(settings.handleEmojiMode) + 1) % all.length];
+              appState.setHandleEmojiMode(next);
+              _notifySettingChanged(
+                context,
+                l10n.helpHandleEmojisTitle,
+                handleEmojiLabel(next),
+              );
+            },
+            onDemo: () => _openHandleEmojiDemo(context),
           ),
           _HelpFeatureItem(
             id: 'search',

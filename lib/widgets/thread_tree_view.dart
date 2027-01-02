@@ -6,6 +6,7 @@ import '../models/status.dart';
 import '../models/thread_node.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
+import 'handle_name_text.dart';
 import 'mobile_gestures.dart';
 import 'post_body.dart';
 import 'thread_post_tile.dart';
@@ -344,8 +345,10 @@ class _AncestorTile extends StatelessWidget {
                       cursor: onOpenProfile != null
                           ? SystemMouseCursors.click
                           : MouseCursor.defer,
-                      child: Text(
-                        '${status.account.effectiveName} · ${formatRelativeTime(status.createdAt)}',
+                      child: HandleNameText(
+                        status.account.effectiveName,
+                        emojis: status.account.emojis,
+                        suffix: ' · ${formatRelativeTime(status.createdAt)}',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -479,8 +482,9 @@ class _FocalPostCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        HandleNameText(
                           status.account.effectiveName,
+                          emojis: status.account.emojis,
                           style: TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w700,

@@ -1,3 +1,51 @@
+/// Instance-specific custom emoji metadata returned by Mastodon/ActivityPub APIs.
+class CustomEmoji {
+  const CustomEmoji({
+    required this.shortcode,
+    required this.url,
+    this.staticUrl = '',
+  });
+
+  final String shortcode;
+  final String url;
+  final String staticUrl;
+
+  /// Prefers [staticUrl] for crisp inline handle rendering, falling back to [url].
+  String get effectiveUrl => staticUrl.isNotEmpty ? staticUrl : url;
+
+  factory CustomEmoji.fromMastodonJson(Map<String, dynamic> json) {
+    return CustomEmoji(
+      shortcode: (json['shortcode'] as String? ?? '').trim(),
+      url: (json['url'] as String? ?? '').trim(),
+      staticUrl: (json['static_url'] as String? ?? '').trim(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'shortcode': shortcode,
+    'url': url,
+    if (staticUrl.isNotEmpty) 'staticUrl': staticUrl,
+  };
+
+  factory CustomEmoji.fromJson(Map<String, dynamic> json) {
+    return CustomEmoji(
+      shortcode: (json['shortcode'] as String? ?? '').trim(),
+      url: (json['url'] as String? ?? '').trim(),
+      staticUrl: (json['staticUrl'] as String? ?? '').trim(),
+    );
+  }
+}
+
+/// Parses a Mastodon/ActivityPub JSON `emojis` list into [CustomEmoji] items.
+List<CustomEmoji> parseCustomEmojis(dynamic raw) {
+  if (raw is! List) return const [];
+  return raw
+      .whereType<Map<String, dynamic>>()
+      .map(CustomEmoji.fromMastodonJson)
+      .where((e) => e.shortcode.isNotEmpty && e.effectiveUrl.isNotEmpty)
+      .toList(growable: false);
+}
+
 /// Author metadata attached to a status.
 class StatusAccount {
   const StatusAccount({
@@ -7,6 +55,7 @@ class StatusAccount {
     required this.displayName,
     this.avatarUrl = '',
     this.url = '',
+    this.emojis = const [],
   });
 
   final String id;
@@ -15,6 +64,7 @@ class StatusAccount {
   final String displayName;
   final String avatarUrl;
   final String url;
+  final List<CustomEmoji> emojis;
 
   String get effectiveName =>
       displayName.trim().isNotEmpty ? displayName.trim() : username;
@@ -30,6 +80,7 @@ class StatusAccount {
       avatarUrl:
           json['avatar_static'] as String? ?? json['avatar'] as String? ?? '',
       url: json['url'] as String? ?? '',
+      emojis: parseCustomEmojis(json['emojis']),
     );
   }
 }

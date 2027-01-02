@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../models/status.dart';
 import '../theme/mammoth_theme.dart';
+import 'handle_name_text.dart';
 import 'post_body.dart';
 
 /// Centralized, lightweight tactile feedback helpers for mobile interactions.
@@ -227,8 +228,9 @@ Future<void> showPostActionsSheet({
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          HandleNameText(
                             status.account.effectiveName,
+                            emojis: status.account.emojis,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -411,10 +413,11 @@ Future<void> showAccountActionPickerSheet({
                     imageUrl: account.avatarUrl,
                     radius: 16,
                   ),
-                  title: Text(
+                  title: HandleNameText(
                     account.displayName.isNotEmpty
                         ? account.displayName
                         : account.username,
+                    emojis: account.emojis,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(

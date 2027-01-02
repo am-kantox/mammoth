@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import 'handle_name_text.dart';
 import 'post_body.dart';
 
 /// Bottom sheet for switching between multiple Mastodon & Amic accounts or
@@ -103,10 +104,12 @@ class AccountSwitcherSheet extends StatelessWidget {
                                     ),
                                   ),
                                   Flexible(
-                                    child: Text(
+                                    child: HandleNameText(
                                       account.displayName.isNotEmpty
                                           ? account.displayName
                                           : account.username,
+                                      emojis: account.emojis,
+                                      maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w600,

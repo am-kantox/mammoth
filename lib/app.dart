@@ -27,6 +27,7 @@ class MammothApp extends StatelessWidget {
           child: PostDisplaySettingsScope(
             longPostCharThreshold: settings.longPostCharThreshold,
             longPostPreviewParagraphs: settings.longPostPreviewParagraphs,
+            handleEmojiMode: settings.handleEmojiMode,
             child: MaterialApp(
               title: 'Mammoth',
               debugShowCheckedModeBanner: false,

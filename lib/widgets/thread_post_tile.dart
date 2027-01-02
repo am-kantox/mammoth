@@ -6,6 +6,7 @@ import '../models/status.dart';
 import '../models/thread_node.dart';
 import '../services/translation_service.dart';
 import '../theme/mammoth_theme.dart';
+import 'handle_name_text.dart';
 import 'mobile_gestures.dart';
 import 'post_body.dart';
 
@@ -262,8 +263,9 @@ class _ReplyContextRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                   Expanded(
-                    child: Text(
+                    child: HandleNameText(
                       target.effectiveName,
+                      emojis: target.emojis,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -338,8 +340,9 @@ class _AuthorHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  HandleNameText(
                     status.account.effectiveName,
+                    emojis: status.account.emojis,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

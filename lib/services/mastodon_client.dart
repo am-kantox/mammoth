@@ -303,6 +303,7 @@ class MastodonClient {
       clientSecret: clientSecret,
       isReadOnly: false,
       software: software,
+      emojis: parseCustomEmojis(data['emojis']),
     );
   }
 

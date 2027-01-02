@@ -8,6 +8,7 @@ import '../services/translation_service.dart';
 import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/handle_name_text.dart';
 import '../widgets/update_dialog.dart';
 
 /// Intentionally spartan settings screen: privacy toggles + minimal appearance
@@ -641,6 +642,107 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           },
                         ),
                       ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Card(
+                key: const Key('setting_handle_emoji_card'),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.handleEmojis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.handleEmojisSubtitle,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          ChoiceChip(
+                            key: const Key('setting_handle_emoji_commonOnly'),
+                            selected:
+                                settings.handleEmojiMode ==
+                                HandleEmojiMode.commonOnly,
+                            showCheckmark: false,
+                            label: Text(l10n.handleEmojiCommonOnly),
+                            onSelected: (_) => appState.setHandleEmojiMode(
+                              HandleEmojiMode.commonOnly,
+                            ),
+                          ),
+                          ChoiceChip(
+                            key: const Key('setting_handle_emoji_all'),
+                            selected:
+                                settings.handleEmojiMode == HandleEmojiMode.all,
+                            showCheckmark: false,
+                            label: Text(l10n.handleEmojiAll),
+                            onSelected: (_) => appState.setHandleEmojiMode(
+                              HandleEmojiMode.all,
+                            ),
+                          ),
+                          ChoiceChip(
+                            key: const Key('setting_handle_emoji_spartan'),
+                            selected:
+                                settings.handleEmojiMode ==
+                                HandleEmojiMode.spartan,
+                            showCheckmark: false,
+                            label: Text(l10n.handleEmojiSpartan),
+                            onSelected: (_) => appState.setHandleEmojiMode(
+                              HandleEmojiMode.spartan,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        key: const Key('setting_handle_emoji_preview'),
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.surfaceElevated,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              '${l10n.handleEmojiPreview}: ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                            Expanded(
+                              child: HandleNameText(
+                                'Alice 🇺🇦 🚀 :foo-bar-baz:',
+                                modeOverride: settings.handleEmojiMode,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

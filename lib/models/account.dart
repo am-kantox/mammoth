@@ -77,6 +77,7 @@ class Account {
     this.isReadOnly = false,
     this.showInMainFeed = true,
     this.software = '',
+    this.emojis = const [],
   });
 
   /// Unique local account identifier (e.g. `mastodon:alice@mastodon.social`).
@@ -113,6 +114,9 @@ class Account {
 
   /// Detected server software name (e.g. `'pixelfed'`, `'mastodon'`, `'gotosocial'`, or `''`).
   final String software;
+
+  /// Instance-specific custom emojis attached to this account's display name.
+  final List<CustomEmoji> emojis;
 
   /// True when this account is hosted on a Pixelfed instance.
   bool get isPixelfed => software.toLowerCase() == 'pixelfed';
@@ -178,6 +182,7 @@ class Account {
     bool? isReadOnly,
     bool? showInMainFeed,
     String? software,
+    List<CustomEmoji>? emojis,
     bool clearAccessToken = false,
     bool clearSessionCookie = false,
     bool clearCsrfToken = false,
@@ -201,6 +206,7 @@ class Account {
       isReadOnly: isReadOnly ?? this.isReadOnly,
       showInMainFeed: showInMainFeed ?? this.showInMainFeed,
       software: software ?? this.software,
+      emojis: emojis ?? this.emojis,
     );
   }
 
@@ -221,9 +227,18 @@ class Account {
     'isReadOnly': isReadOnly,
     'showInMainFeed': showInMainFeed,
     'software': software,
+    if (emojis.isNotEmpty) 'emojis': emojis.map((e) => e.toJson()).toList(),
   };
 
   factory Account.fromJson(Map<String, dynamic> json) {
+    final rawEmojis = json['emojis'];
+    final emojis = rawEmojis is List
+        ? rawEmojis
+              .whereType<Map<String, dynamic>>()
+              .map(CustomEmoji.fromJson)
+              .where((e) => e.shortcode.isNotEmpty && e.effectiveUrl.isNotEmpty)
+              .toList(growable: false)
+        : const <CustomEmoji>[];
     return Account(
       id: json['id'] as String,
       kind: ServerKind.values.firstWhere(
@@ -244,6 +259,7 @@ class Account {
       isReadOnly: json['isReadOnly'] as bool? ?? false,
       showInMainFeed: json['showInMainFeed'] as bool? ?? true,
       software: json['software'] as String? ?? '',
+      emojis: emojis,
     );
   }
 }

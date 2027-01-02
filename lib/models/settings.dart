@@ -25,6 +25,20 @@ enum ThreadLineStyle {
   none,
 }
 
+/// How emojis inside account display names / handles are rendered.
+enum HandleEmojiMode {
+  /// Show standard Unicode emojis and display instance `:shortcode:` text as-is.
+  commonOnly,
+
+  /// Show standard Unicode emojis and download/render instance `:shortcode:`
+  /// custom emojis inline (default).
+  all,
+
+  /// Replace flags with 🏴‍☠️, other common Unicode emojis with 💀, and
+  /// instance-specific `:shortcode:` emojis with 👽.
+  spartan,
+}
+
 class AccentColorOption {
   const AccentColorOption({required this.name, required this.argb});
 
@@ -80,6 +94,7 @@ class SpartanSettings {
     this.mediaCacheMaxMb = 200,
     this.longPostCharThreshold = 500,
     this.longPostPreviewParagraphs = 2,
+    this.handleEmojiMode = HandleEmojiMode.all,
   });
 
   /// Strip tracking parameters (utm_*, fbclid, gclid, yclid, si, igsh, ref, ...)
@@ -140,6 +155,10 @@ class SpartanSettings {
   /// (minimum `1`, default `2`).
   final int longPostPreviewParagraphs;
 
+  /// How emojis in account display names / handles are rendered
+  /// (default: [HandleEmojiMode.all]).
+  final HandleEmojiMode handleEmojiMode;
+
   SpartanSettings copyWith({
     bool? sanitizeLinks,
     bool? stripExif,
@@ -159,6 +178,7 @@ class SpartanSettings {
     int? mediaCacheMaxMb,
     int? longPostCharThreshold,
     int? longPostPreviewParagraphs,
+    HandleEmojiMode? handleEmojiMode,
   }) {
     return SpartanSettings(
       sanitizeLinks: sanitizeLinks ?? this.sanitizeLinks,
@@ -193,6 +213,7 @@ class SpartanSettings {
       longPostPreviewParagraphs: longPostPreviewParagraphs != null
           ? (longPostPreviewParagraphs < 1 ? 1 : longPostPreviewParagraphs)
           : this.longPostPreviewParagraphs,
+      handleEmojiMode: handleEmojiMode ?? this.handleEmojiMode,
     );
   }
 
@@ -215,6 +236,7 @@ class SpartanSettings {
     'mediaCacheMaxMb': mediaCacheMaxMb,
     'longPostCharThreshold': longPostCharThreshold,
     'longPostPreviewParagraphs': longPostPreviewParagraphs,
+    'handleEmojiMode': handleEmojiMode.name,
   };
 
   factory SpartanSettings.fromJson(Map<String, dynamic> json) {
@@ -264,6 +286,10 @@ class SpartanSettings {
       longPostPreviewParagraphs: rawLongPostParagraphs == null
           ? 2
           : (rawLongPostParagraphs < 1 ? 1 : rawLongPostParagraphs),
+      handleEmojiMode: HandleEmojiMode.values.firstWhere(
+        (m) => m.name == json['handleEmojiMode'],
+        orElse: () => HandleEmojiMode.all,
+      ),
     );
   }
 }

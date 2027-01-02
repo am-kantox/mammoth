@@ -260,6 +260,10 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<void> setHandleEmojiMode(HandleEmojiMode value) => _updateSettings(
+    (s) => s.handleEmojiMode == value ? s : s.copyWith(handleEmojiMode: value),
+  );
+
   Future<void> setDefaultFeedList(String listKey, String listTitle) {
     final cleanKey = listKey.trim();
     final cleanTitle = cleanKey.isEmpty ? '' : listTitle.trim();

@@ -15,6 +15,7 @@ import '../services/mastodon_client.dart';
 import '../services/translation_service.dart';
 import '../state/app_state.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/handle_name_text.dart';
 import '../widgets/image_viewer_dialog.dart';
 import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
@@ -956,7 +957,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(acct.effectiveName),
+        title: HandleNameText(
+          acct.effectiveName,
+          emojis: acct.emojis,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           if (acct.url.isNotEmpty)
             IconButton(
@@ -1249,8 +1255,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
+                    HandleNameText(
                       acct.effectiveName,
+                      emojis: acct.emojis,
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
@@ -1968,8 +1975,10 @@ class _ProfileStatusTile extends StatelessWidget {
                   const SizedBox(width: 6),
                   GestureDetector(
                     onTap: () => onOpenProfile(status.rebloggedBy!),
-                    child: Text(
-                      '${status.rebloggedBy!.effectiveName} boosted',
+                    child: HandleNameText(
+                      status.rebloggedBy!.effectiveName,
+                      emojis: status.rebloggedBy!.emojis,
+                      suffix: ' boosted',
                       style: TextStyle(
                         fontSize: 12,
                         color: palette.textSecondary,
@@ -1999,8 +2008,9 @@ class _ProfileStatusTile extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        HandleNameText(
                           status.account.effectiveName,
+                          emojis: status.account.emojis,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),

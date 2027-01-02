@@ -353,6 +353,16 @@ class AppLocalizations {
   String get longPostPreviewParagraphs => _t('longPostPreviewParagraphs');
   String get longPostOff => _t('longPostOff');
 
+  // Emoji in handles
+  String get handleEmojis => _t('handleEmojis');
+  String get handleEmojisSubtitle => _t('handleEmojisSubtitle');
+  String get handleEmojiCommonOnly => _t('handleEmojiCommonOnly');
+  String get handleEmojiAll => _t('handleEmojiAll');
+  String get handleEmojiSpartan => _t('handleEmojiSpartan');
+  String get handleEmojiPreview => _t('handleEmojiPreview');
+  String get helpHandleEmojisTitle => _t('helpHandleEmojisTitle');
+  String get helpHandleEmojisDesc => _t('helpHandleEmojisDesc');
+
   // Profile
   String get openInBrowser => _t('openInBrowser');
   String get replies => _t('replies');
@@ -710,6 +720,14 @@ const Map<String, Map<String, String>> _strings = {
     'longPostCharLimit': 'Collapse after (symbols, 0 = off)',
     'longPostPreviewParagraphs': 'Preview paragraphs',
     'longPostOff': 'Off (0)',
+    'handleEmojis': 'Emoji in handles',
+    'handleEmojisSubtitle': 'Choose how Unicode and instance custom :shortcodes: render in author names',
+    'handleEmojiCommonOnly': 'Common only',
+    'handleEmojiAll': 'All (download)',
+    'handleEmojiSpartan': '🏴\u200D☠️ 💀 👽',
+    'handleEmojiPreview': 'Preview',
+    'helpHandleEmojisTitle': 'Emoji in handles',
+    'helpHandleEmojisDesc': 'Control how emojis appear in display names: download & render instance :shortcodes: (default), show common emojis with raw :shortcodes:, or replace flags with 🏴\u200D☠️, common emojis with 💀, and instance emojis with 👽.',
     'openInBrowser': 'Open in browser',
     'replies': 'Replies',
     'media': 'Media',
@@ -1022,6 +1040,15 @@ const Map<String, Map<String, String>> _strings = {
     'longPostCharLimit': 'Сворачивать после (символов, 0 = выкл.)',
     'longPostPreviewParagraphs': 'Абзацев в предпросмотре',
     'longPostOff': 'Выкл. (0)',
+    'handleEmojis': 'Эмодзи в именах',
+    'handleEmojisSubtitle':
+        'Как отображать обычные и серверные :эмодзи: в именах авторов',
+    'handleEmojiCommonOnly': 'Только обычные',
+    'handleEmojiAll': 'Все (загружать)',
+    'handleEmojiSpartan': '🏴\u200D☠️ 💀 👽',
+    'handleEmojiPreview': 'Предпросмотр',
+    'helpHandleEmojisTitle': 'Эмодзи в именах',
+    'helpHandleEmojisDesc': 'Управляет эмодзи в именах авторов: загружать серверные :эмодзи: (по умолчанию), оставлять :коды: как текст или заменять флаги на 🏴\u200D☠️, обычные эмодзи на 💀, а серверные на 👽.',
     'openInBrowser': 'Открыть в браузере',
     'replies': 'Ответы',
     'media': 'Медиа',
@@ -1340,6 +1367,14 @@ const Map<String, Map<String, String>> _strings = {
     'longPostCharLimit': 'Kürzen ab (Zeichen, 0 = aus)',
     'longPostPreviewParagraphs': 'Absätze in der Vorschau',
     'longPostOff': 'Aus (0)',
+    'handleEmojis': 'Emojis in Namen',
+    'handleEmojisSubtitle': 'Wie Unicode- und Instanz-Emojis (:shortcode:) in Autorennamen angezeigt werden',
+    'handleEmojiCommonOnly': 'Nur Standard',
+    'handleEmojiAll': 'Alle (laden)',
+    'handleEmojiSpartan': '🏴\u200D☠️ 💀 👽',
+    'handleEmojiPreview': 'Vorschau',
+    'helpHandleEmojisTitle': 'Emojis in Namen',
+    'helpHandleEmojisDesc': 'Steuert Emojis in Anzeigenamen: Instanz-:shortcodes: laden (Standard), als Text belassen oder Flaggen durch 🏴\u200D☠️, Standard-Emojis durch 💀 und Instanz-Emojis durch 👽 ersetzen.',
     'openInBrowser': 'Im Browser öffnen',
     'replies': 'Antworten',
     'media': 'Medien',
@@ -1652,6 +1687,14 @@ const Map<String, Map<String, String>> _strings = {
     'longPostCharLimit': 'Contraer a partir de (símbolos, 0 = desactivado)',
     'longPostPreviewParagraphs': 'Párrafos de vista previa',
     'longPostOff': 'No (0)',
+    'handleEmojis': 'Emojis en nombres',
+    'handleEmojisSubtitle': 'Cómo mostrar emojis Unicode y :códigos: de instancia en los nombres de autor',
+    'handleEmojiCommonOnly': 'Solo comunes',
+    'handleEmojiAll': 'Todos (descargar)',
+    'handleEmojiSpartan': '🏴\u200D☠️ 💀 👽',
+    'handleEmojiPreview': 'Vista previa',
+    'helpHandleEmojisTitle': 'Emojis en nombres',
+    'helpHandleEmojisDesc': 'Controla los emojis en los nombres: descargar :códigos: de instancia (predeterminado), dejarlos como texto o reemplazar banderas por 🏴\u200D☠️, comunes por 💀 y de instancia por 👽.',
     'openInBrowser': 'Abrir en el navegador',
     'replies': 'Respuestas',
     'media': 'Multimedia',
@@ -1965,6 +2008,15 @@ const Map<String, Map<String, String>> _strings = {
     'longPostCharLimit': 'Contreure a partir de (símbols, 0 = desactivat)',
     'longPostPreviewParagraphs': 'Paràgrafs de previsualització',
     'longPostOff': 'No (0)',
+    'handleEmojis': 'Emojis als noms',
+    'handleEmojisSubtitle':
+        'Com mostrar emojis Unicode i :codis: d’instància als noms d’autor',
+    'handleEmojiCommonOnly': 'Només comuns',
+    'handleEmojiAll': 'Tots (descarregar)',
+    'handleEmojiSpartan': '🏴\u200D☠️ 💀 👽',
+    'handleEmojiPreview': 'Previsualització',
+    'helpHandleEmojisTitle': 'Emojis als noms',
+    'helpHandleEmojisDesc': 'Controla els emojis als noms: descarregar :codis: d’instància (per defecte), deixar-los com a text o substituir banderes per 🏴\u200D☠️, comuns per 💀 i d’instància per 👽.',
     'openInBrowser': 'Obre al navegador',
     'replies': 'Respostes',
     'media': 'Mèdia',

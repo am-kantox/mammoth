@@ -9,6 +9,7 @@ import '../models/status.dart';
 import '../state/app_state.dart';
 import '../state/notification_store.dart';
 import '../theme/mammoth_theme.dart';
+import '../widgets/handle_name_text.dart';
 import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 import 'profile_screen.dart';
@@ -330,9 +331,12 @@ class _NotificationTile extends StatelessWidget {
                             child: Text.rich(
                               TextSpan(
                                 children: [
-                                  TextSpan(
-                                    text: item.account.effectiveName,
+                                  ...buildHandleNameSpans(
+                                    context,
+                                    name: item.account.effectiveName,
+                                    emojis: item.account.emojis,
                                     style: const TextStyle(
+                                      fontSize: 13.5,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),

@@ -9,6 +9,7 @@ import '../state/app_state.dart';
 import '../state/notification_store.dart';
 import '../theme/mammoth_theme.dart';
 import '../widgets/account_switcher_sheet.dart';
+import '../widgets/handle_name_text.dart';
 import '../widgets/mobile_gestures.dart';
 import '../widgets/post_body.dart';
 import '../widgets/text_prompt_dialog.dart';
@@ -218,10 +219,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       imageUrl: acct.avatarUrl,
                       radius: 15,
                     ),
-                    title: Text(
+                    title: HandleNameText(
                       acct.displayName.isNotEmpty
                           ? acct.displayName
                           : acct.username,
+                      emojis: acct.emojis,
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
@@ -336,13 +338,26 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        active != null ? active.displayName : 'Mammoth',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                      active != null
+                          ? Flexible(
+                              child: HandleNameText(
+                                active.displayName,
+                                emojis: active.emojis,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            )
+                          : const Text(
+                              'Mammoth',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                       const SizedBox(width: 4),
                       const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
                     ],
