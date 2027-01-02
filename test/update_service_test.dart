@@ -38,6 +38,10 @@ void main() {
         downloadUrl: 'https://example.com/linux.tar.gz',
       ),
       ReleaseAsset(
+        name: 'mammoth-v0.3.0-windows-x86_64.zip',
+        downloadUrl: 'https://example.com/windows.zip',
+      ),
+      ReleaseAsset(
         name: 'mammoth-v0.3.0-macos.dmg',
         downloadUrl: 'https://example.com/macos.dmg',
       ),
@@ -54,6 +58,10 @@ void main() {
     expect(
       selectAssetForPlatform(assets, 'linux')?.name,
       'mammoth-v0.3.0-linux-x86_64.tar.gz',
+    );
+    expect(
+      selectAssetForPlatform(assets, 'windows')?.name,
+      'mammoth-v0.3.0-windows-x86_64.zip',
     );
     expect(
       selectAssetForPlatform(assets, 'macos')?.name,

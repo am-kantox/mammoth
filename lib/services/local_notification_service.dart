@@ -4,7 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../models/notification_item.dart';
 
 /// Dispatches native OS notifications into the system Notification Center /
-/// Android notification tray & lock screen (Linux, Android, iOS, macOS, Web).
+/// Android notification tray & lock screen (Linux, Windows, Android, iOS, macOS, Web).
 class LocalNotificationService {
   LocalNotificationService({
     FlutterLocalNotificationsPlugin? plugin,
@@ -67,6 +67,12 @@ class LocalNotificationService {
           requestSoundPermission: true,
         ),
         linux: LinuxInitializationSettings(defaultActionName: 'Open Mammoth'),
+        windows: WindowsInitializationSettings(
+          appName: 'Mammoth',
+          appUserModelId: 'com.oeditus.mammoth',
+          guid: 'd4f92c8a-6b1e-4f0b-9c3d-8a1e5b7f2c90',
+          groupName: 'mammoth_activity',
+        ),
       );
       await _plugin.initialize(
         settings: settings,
@@ -145,6 +151,7 @@ class LocalNotificationService {
         linux: LinuxNotificationDetails(
           urgency: LinuxNotificationUrgency.normal,
         ),
+        windows: WindowsNotificationDetails(),
       );
 
       final numericId = notificationIdFor(item.id);

@@ -96,7 +96,7 @@ int compareSemVer(String a, String b) {
   );
 }
 
-/// Selects the best release asset for [platform] (`android`, `linux`, `macos`, `ios`, `web`).
+/// Selects the best release asset for [platform] (`android`, `linux`, `windows`, `macos`, `ios`, `web`).
 ReleaseAsset? selectAssetForPlatform(
   List<ReleaseAsset> assets,
   String platform,
@@ -120,6 +120,10 @@ ReleaseAsset? selectAssetForPlatform(
           firstWhere((n) => n.endsWith('.apk'));
     case 'linux':
       return firstWhere((n) => n.contains('linux') && n.endsWith('.tar.gz'));
+    case 'windows':
+      return firstWhere((n) => n.contains('windows') && n.endsWith('.zip')) ??
+          firstWhere((n) => n.contains('windows') && n.endsWith('.exe')) ??
+          firstWhere((n) => n.contains('windows') && n.endsWith('.msix'));
     case 'macos':
       return firstWhere((n) => n.endsWith('.dmg')) ??
           firstWhere((n) => n.contains('macos') && n.endsWith('.zip'));

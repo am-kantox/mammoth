@@ -200,6 +200,41 @@ jobs:
           name: release-linux
           path: release-assets/*
 
+  release-windows:
+    name: Release Windows
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Windows release
+        run: flutter build windows --release --build-name="${{ needs.verify.outputs.version }}" --build-number="${{ needs.verify.outputs.build_number }}"
+
+      - name: Package Windows ZIP
+        shell: pwsh
+        run: |
+          $tag = "${{ needs.verify.outputs.tag }}"
+          New-Item -ItemType Directory -Force -Path "dist/mammoth-$tag-windows-x86_64", "release-assets" | Out-Null
+          Copy-Item -Recurse -Force build/windows/x64/runner/Release/* "dist/mammoth-$tag-windows-x86_64/"
+          Compress-Archive -Path "dist/mammoth-$tag-windows-x86_64" -DestinationPath "release-assets/mammoth-$tag-windows-x86_64.zip" -Force
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: release-assets/*
+
   release-apple:
     name: Release macOS & iOS
     needs: verify
@@ -297,6 +332,7 @@ jobs:
       - verify
       - release-android
       - release-linux
+      - release-windows
       - release-apple
       - release-web
     if: >-
@@ -304,6 +340,7 @@ jobs:
       needs.verify.result == 'success' &&
       needs.release-android.result == 'success' &&
       needs.release-linux.result == 'success' &&
+      needs.release-windows.result == 'success' &&
       needs.release-web.result == 'success'
     runs-on: ubuntu-latest
     steps:
