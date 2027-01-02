@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
+### Fixed
+- **Android release signing & in-place upgrades** (`android/app/build.gradle.kts`, `.github/workflows/release.yml`, `android/gradle.properties`): switched Android release builds from ephemeral CI debug keys to a persistent release keystore loaded from `android/key.properties` (and GitHub Actions secrets in CI, guarded by `REQUIRE_RELEASE_SIGNING=true`), and unified `versionCode` across universal and ABI-split APKs (`force-version-code-ignoring-abi=true`). Fixes *"App not installed as package conflicts with an existing package"* when upgrading via the built-in updater or third-party stores such as Komi Store. *(Note: existing Android installs from `v0.7.3` or earlier require one final uninstall/reinstall to migrate onto the persistent release signing key; all subsequent updates will install cleanly in-place.)*
+
 ## [0.7.3] - 2027-01-01
 
 ### Added
