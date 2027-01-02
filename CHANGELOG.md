@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2027-01-02
+
+### Added
+- **Configurable long-post collapsing (`▸ read more`)** (`PostBody`, `PostDisplaySettingsScope`, `html_text_parser.dart`, `SettingsScreen`, `InteractiveHelpScreen`): posts exceeding a configurable symbol limit (**N**, default `500`, `0` = off) now collapse to their first **M** paragraphs (default `2`, or a word-boundary ellipsis fallback for single-paragraph walls of text) while preserving links, sanitization, and rich formatting, followed by a localized HTML-`<details>`-like `▸ read more` clickable (`en`, `ru`, `de`, `es`, `ca`) that opens the full post in place. Added a **Long posts** card in Settings with presets and custom numeric inputs for **N** and **M**, and a **Long Posts** card in Interactive Help with live `♻` preset cycling and an interactive `❓` `▸ read more` demo.
+
 ## [0.8.0] - 2027-01-02
 
 ### Fixed
