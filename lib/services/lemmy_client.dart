@@ -76,13 +76,20 @@ int? parseLemmyCommentId(String statusId) {
 /// and nested comment trees into Mammoth's unified [Status] and [StatusContext]
 /// models.
 class LemmyClient {
-  LemmyClient({required String instanceUrl, this.jwt, http.Client? httpClient})
-    : instanceUrl = normalizeInstanceUrl(instanceUrl),
-      _http = httpClient ?? http.Client();
+  LemmyClient({
+    required String instanceUrl,
+    this.jwt,
+    http.Client? httpClient,
+    this.requestTimeout = defaultRequestTimeout,
+  }) : instanceUrl = normalizeInstanceUrl(instanceUrl),
+       _http = httpClient ?? http.Client();
+
+  static const Duration defaultRequestTimeout = Duration(seconds: 15);
 
   final String instanceUrl;
   final String? jwt;
   final http.Client _http;
+  final Duration requestTimeout;
 
   Map<String, String> _headers({bool jsonContent = false}) => {
     'Accept': 'application/json',
@@ -224,10 +231,9 @@ class LemmyClient {
       }
     }
 
-    final resp = await _http.get(
-      _uri('/api/v3/post/list', query),
-      headers: _headers(),
-    );
+    final resp = await _http
+        .get(_uri('/api/v3/post/list', query), headers: _headers())
+        .timeout(requestTimeout);
     final data = _decodeResponse(resp);
     final rawPosts = data['posts'] as List<dynamic>? ?? const [];
     final statuses = rawPosts

@@ -148,10 +148,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(appState.settings.mediaCacheMaxMb, 500);
 
-      // Tap Clear cache button.
+      // Tap Clear cache button (async disk delete + size recompute).
       await tester.ensureVisible(find.byKey(const Key('setting_cache_clear')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('setting_cache_clear')));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
       await tester.pumpAndSettle();
       expect(find.text('Media cache cleared'), findsOneWidget);
     },

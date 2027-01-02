@@ -46,12 +46,18 @@ class TimelineScreen extends StatefulWidget {
     this.readTracker,
     this.clientFactory,
     this.lemmyClientFactory,
+    this.isTabActive = true,
   });
 
   final AppState appState;
   final FeedReadTracker? readTracker;
   final MastodonClient Function(Account account)? clientFactory;
   final LemmyClient Function(Account account)? lemmyClientFactory;
+
+  /// Whether this timeline tab is currently visible in [HomeShell]. When false
+  /// (offstage in [IndexedStack]), background feed updates defer scroll-pixel
+  /// revalidation until the user switches back.
+  final bool isTabActive;
 
   @override
   State<TimelineScreen> createState() => TimelineScreenState();
@@ -93,6 +99,11 @@ class TimelineScreenState extends State<TimelineScreen>
   String? _amicError;
   String _loadedAccountsSignature = '';
   int _loadGeneration = 0;
+  int _contextResolveGeneration = 0;
+  bool _isAppResumed = true;
+  bool _metricsRestoreScheduled = false;
+
+  bool get _isViewportInteractive => _isAppResumed && widget.isTabActive;
 
   /// Viewport anchoring: keeps the toot the user is currently looking at
   /// pinned to its exact vertical position across lock/unlock, metric changes,
@@ -231,7 +242,36 @@ class TimelineScreenState extends State<TimelineScreen>
       _anchor.clearSavedAnchor(storageKey ?? _viewportAnchorStorageKey);
 
   @override
+  void didUpdateWidget(covariant TimelineScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isTabActive && !widget.isTabActive) {
+      // Leaving the main feed tab: lock the viewed anchor and cancel any
+      // in-flight scroll hold so background loads cannot thrash offstage.
+      _anchor.cancelActiveHold();
+      _anchor.lockedLifecycleAnchor ??=
+          _captureViewportAnchor() ?? _anchor.lastKnownAnchor;
+      final locked = _anchor.lockedLifecycleAnchor;
+      if (locked != null) {
+        unawaited(_persistViewportAnchor(locked));
+      }
+      _markVisibleGroupsRead();
+    } else if (!oldWidget.isTabActive && widget.isTabActive) {
+      // Returning to the main feed tab: restore the locked anchor once cleanly.
+      final anchor = _anchor.lockedLifecycleAnchor ?? _anchor.lastKnownAnchor;
+      _anchor.lockedLifecycleAnchor = null;
+      _anchor.cancelActiveHold();
+      if (anchor != null && _items.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_isViewportInteractive || _items.isEmpty) return;
+          _restoreViewportAnchor(anchor, revalidationPasses: 3);
+        });
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    _anchor.cancelActiveHold();
     WidgetsBinding.instance.removeObserver(this);
     _readTracker.removeListener(_onReadTrackerChanged);
     if (_ownsReadTracker) {
@@ -374,8 +414,12 @@ class TimelineScreenState extends State<TimelineScreen>
       if (expandIfCollapsed && resolved.collapsedBlockKey != null) {
         _expandedReadBlockKeys.add(resolved.collapsedBlockKey!);
       }
-      _anchor.anchorEntryKey = resolved.entryKey;
-      _anchor.anchorStatusId = resolved.statusId;
+      _anchor.applyResolvedAnchor(
+        entryKey: resolved.entryKey,
+        statusId: resolved.statusId,
+        index: resolved.index,
+        offsetFromTop: target.offsetFromTop,
+      );
     });
 
     _anchor.correctPixelsForAnchor(resolved.index, target.offsetFromTop);
@@ -480,7 +524,9 @@ class TimelineScreenState extends State<TimelineScreen>
     if (resolvedAnchorIndex != null) {
       _correctPixelsForAnchor(resolvedAnchorIndex!, captured.offsetFromTop);
     }
-    _scheduleViewportRevalidation(captured);
+    if (_isViewportInteractive) {
+      _scheduleViewportRevalidation(captured);
+    }
   }
 
   void _scrollToNewestPosts() {
@@ -538,6 +584,8 @@ class TimelineScreenState extends State<TimelineScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.inactive) {
+      _isAppResumed = false;
+      _anchor.cancelActiveHold();
       // Capture and lock the exact viewed message on the first transition away
       // from resumed so locking the phone never mutates or collapses the
       // visible viewport.
@@ -550,9 +598,11 @@ class TimelineScreenState extends State<TimelineScreen>
       _markVisibleGroupsRead();
       unawaited(_readTracker.persistReadState());
     } else if (state == AppLifecycleState.resumed) {
+      _isAppResumed = true;
+      _anchor.cancelActiveHold();
       final anchor = _anchor.lockedLifecycleAnchor ?? _anchor.lastKnownAnchor;
       _anchor.lockedLifecycleAnchor = null;
-      if (anchor != null && _items.isNotEmpty) {
+      if (anchor != null && _items.isNotEmpty && widget.isTabActive) {
         _restoreViewportAnchor(anchor, revalidationPasses: 4);
       }
     }
@@ -561,13 +611,16 @@ class TimelineScreenState extends State<TimelineScreen>
   @override
   void didChangeMetrics() {
     super.didChangeMetrics();
+    if (!_isViewportInteractive || _metricsRestoreScheduled) return;
     final anchor =
         _anchor.lockedLifecycleAnchor ??
         _captureViewportAnchor() ??
         _anchor.lastKnownAnchor;
     if (anchor == null || _items.isEmpty) return;
+    _metricsRestoreScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _items.isEmpty) return;
+      _metricsRestoreScheduled = false;
+      if (!mounted || !_isViewportInteractive || _items.isEmpty) return;
       _restoreViewportAnchor(anchor, revalidationPasses: 3);
     });
   }
@@ -581,14 +634,16 @@ class TimelineScreenState extends State<TimelineScreen>
   void _markVisibleGroupsRead() {
     final viewportBox =
         _listViewportKey.currentContext?.findRenderObject() as RenderBox?;
-    if (viewportBox == null || !viewportBox.hasSize) return;
+    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
+      return;
+    }
     final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
     final viewportBottom = viewportTop + viewportBox.size.height;
 
     for (final entry in _mountedGroups.values.toList(growable: false)) {
       if (!entry.context.mounted) continue;
       final box = entry.context.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) continue;
+      if (box == null || !box.attached || !box.hasSize) continue;
       final top = box.localToGlobal(Offset.zero).dy;
       final bottom = top + box.size.height;
       // Mark read if any part of the post card is visibly inside the viewport.
@@ -883,7 +938,7 @@ class TimelineScreenState extends State<TimelineScreen>
 
     _scheduleMarkVisibleGroupsRead();
 
-    await _resolveFeedContexts(merged, gen);
+    unawaited(_resolveFeedContexts(merged, gen));
   }
 
   /// Loads a batch (~100) of older messages across all feed-enabled accounts
@@ -1042,7 +1097,7 @@ class TimelineScreenState extends State<TimelineScreen>
         }
         _loadingMore = false;
       });
-      await _resolveFeedContexts(_items, gen);
+      unawaited(_resolveFeedContexts(_items, gen));
     } else {
       _setStatePreservingViewport(() {
         if (errors.isNotEmpty) {
@@ -1056,6 +1111,11 @@ class TimelineScreenState extends State<TimelineScreen>
   }
 
   /// Resolves thread contexts per owning account with bounded concurrency.
+  ///
+  /// Reuses a single [MastodonClient] per owning account across the pass (to
+  /// avoid redundant TLS handshakes) and cancels superseded passes via
+  /// [_contextResolveGeneration] so overlapping loads never fight over the
+  /// viewport.
   Future<void> _resolveFeedContexts(
     List<UnifiedFeedItem> items,
     int gen,
@@ -1069,16 +1129,27 @@ class TimelineScreenState extends State<TimelineScreen>
         .toList();
     if (candidates.isEmpty) return;
 
+    final resolveGen = ++_contextResolveGeneration;
     if (mounted && gen == _loadGeneration) {
       setState(() => _resolvingThreads = true);
     }
 
     final coveredKeys = <String>{..._contextsByKey.keys};
+    final clientsByAccountId = <String, MastodonClient>{};
+
+    MastodonClient clientFor(Account account) => clientsByAccountId.putIfAbsent(
+      account.id,
+      () => _createMastodonClient(account),
+    );
 
     try {
       const batchSize = 6;
       for (var i = 0; i < candidates.length; i += batchSize) {
-        if (!mounted || gen != _loadGeneration) return;
+        if (!mounted ||
+            gen != _loadGeneration ||
+            resolveGen != _contextResolveGeneration) {
+          return;
+        }
         final batch = candidates
             .skip(i)
             .take(batchSize)
@@ -1088,19 +1159,21 @@ class TimelineScreenState extends State<TimelineScreen>
 
         final results = await Future.wait(
           batch.map((item) async {
-            final client = _createMastodonClient(item.primaryAccount);
+            final client = clientFor(item.primaryAccount);
             try {
               final ctx = await client.fetchStatusContext(item.status.id);
               return (item, ctx);
             } catch (_) {
               return null;
-            } finally {
-              client.close();
             }
           }),
         );
 
-        if (!mounted || gen != _loadGeneration) return;
+        if (!mounted ||
+            gen != _loadGeneration ||
+            resolveGen != _contextResolveGeneration) {
+          return;
+        }
         final pendingContexts = <String, StatusContext>{};
         for (final entry in results) {
           if (entry == null) continue;
@@ -1129,14 +1202,22 @@ class TimelineScreenState extends State<TimelineScreen>
             }
           }
         }
-        if (pendingContexts.isNotEmpty && mounted && gen == _loadGeneration) {
+        if (pendingContexts.isNotEmpty &&
+            mounted &&
+            gen == _loadGeneration &&
+            resolveGen == _contextResolveGeneration) {
           _setStatePreservingViewport(() {
             _contextsByKey.addAll(pendingContexts);
           });
         }
       }
     } finally {
-      if (mounted && gen == _loadGeneration) {
+      for (final client in clientsByAccountId.values) {
+        client.close();
+      }
+      if (mounted &&
+          gen == _loadGeneration &&
+          resolveGen == _contextResolveGeneration) {
         setState(() => _resolvingThreads = false);
       }
     }

@@ -188,8 +188,11 @@ void main() {
         ),
       );
 
-      // In Flutter's test HTTP environment, Image.network immediately returns
-      // HTTP 400, triggering errorBuilder.
+      // In Flutter's test HTTP environment, async disk cache probe runs on the
+      // dart:io pool before the mocked HTTP 400 response triggers errorBuilder.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Image unavailable'), findsOneWidget);

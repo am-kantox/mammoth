@@ -114,6 +114,7 @@ class _PostBodyState extends State<PostBody> {
   }
 
   Future<void> _maybeDecrypt() async {
+    if (!widget.status.contentHtml.contains(kE2eeEnvelopePrefix)) return;
     final plain = htmlToPlainText(widget.status.contentHtml);
     if (!E2eeService.containsEnvelope(plain)) return;
     final store = widget.e2eeKeyStore;
@@ -237,9 +238,10 @@ class _PostBodyState extends State<PostBody> {
           const SizedBox(height: 6),
         ],
         if (!hasSpoiler || _spoilerRevealed) ...[
-          if (E2eeService.containsEnvelope(
-            htmlToPlainText(widget.status.contentHtml),
-          ))
+          if (widget.status.contentHtml.contains(kE2eeEnvelopePrefix) &&
+              E2eeService.containsEnvelope(
+                htmlToPlainText(widget.status.contentHtml),
+              ))
             _buildE2eeBody(
               palette,
               l10n,

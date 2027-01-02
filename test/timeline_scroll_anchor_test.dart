@@ -1510,4 +1510,119 @@ void main() {
       expect(find.textContaining('Reply post #11'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Switching away from main tab and back while loading new toots preserves anchor cleanly',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final appState = AppState();
+      await appState.init();
+      const account = Account(
+        id: 'mastodon:me@mastodon.social',
+        kind: ServerKind.mastodon,
+        instanceUrl: 'https://mastodon.social',
+        username: 'me',
+        acct: 'me@mastodon.social',
+        displayName: 'Me',
+        accessToken: 'tok',
+      );
+      await appState.addOrUpdateAccount(account);
+
+      final baseTime = DateTime.utc(2026, 2, 1, 12, 0);
+      var includeNewerPosts = false;
+      final refreshGate = Completer<void>();
+
+      final mockHttp = MockClient((request) async {
+        if (request.url.path.contains('/api/v1/timelines/home')) {
+          if (includeNewerPosts && !refreshGate.isCompleted) {
+            await refreshGate.future;
+          }
+          final posts = <Map<String, dynamic>>[
+            if (includeNewerPosts)
+              for (var i = 105; i >= 101; i--)
+                _statusJson(
+                  i,
+                  baseTime.add(Duration(minutes: i)),
+                  'Fresh incoming post #$i',
+                ),
+            for (var i = 20; i >= 1; i--)
+              _statusJson(
+                i,
+                baseTime.add(Duration(minutes: i)),
+                'Original feed post #$i',
+              ),
+          ];
+          return http.Response(jsonEncode(posts), 200);
+        }
+        return http.Response(
+          jsonEncode({'ancestors': [], 'descendants': []}),
+          200,
+        );
+      });
+
+      final timelineKey = GlobalKey<TimelineScreenState>();
+      var isTabActive = true;
+      late StateSetter outerSetState;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildMammothTheme(brightness: Brightness.dark),
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              outerSetState = setState;
+              return Scaffold(
+                body: IndexedStack(
+                  index: isTabActive ? 0 : 1,
+                  children: [
+                    TickerMode(
+                      enabled: isTabActive,
+                      child: TimelineScreen(
+                        key: timelineKey,
+                        appState: appState,
+                        isTabActive: isTabActive,
+                        clientFactory: (acct) => MastodonClient(
+                          instanceUrl: acct.instanceUrl,
+                          accessToken: acct.accessToken,
+                          httpClient: mockHttp,
+                        ),
+                      ),
+                    ),
+                    const Center(child: Text('Other tab')),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll down to Post #14 and record its vertical position.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+      await tester.pumpAndSettle();
+      final targetFinder = find.textContaining('Original feed post #14');
+      expect(targetFinder, findsOneWidget);
+      final beforeDy = tester.getTopLeft(targetFinder).dy;
+
+      // Start loading new toots, then switch out to another tab mid-load.
+      includeNewerPosts = true;
+      final refreshFuture = timelineKey.currentState!.refreshFeed();
+      await tester.pump();
+      outerSetState(() => isTabActive = false);
+      await tester.pump();
+
+      // Complete the network load while TimelineScreen is offstage.
+      refreshGate.complete();
+      await refreshFuture;
+      await tester.pump();
+
+      // Switch back to the main tab: Post #14 stays anchored with no jump.
+      outerSetState(() => isTabActive = true);
+      await tester.pumpAndSettle();
+      expect(targetFinder, findsOneWidget);
+      final afterDy = tester.getTopLeft(targetFinder).dy;
+      expect((afterDy - beforeDy).abs(), lessThanOrEqualTo(2.0));
+      expect(find.text('5 new posts'), findsOneWidget);
+    },
+  );
 }

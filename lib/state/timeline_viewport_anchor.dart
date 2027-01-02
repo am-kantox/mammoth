@@ -84,14 +84,26 @@ class TimelineViewportAnchor {
   ScrollHoldController? _activeAnchorHold;
   bool _activeAnchorHoldCanceled = false;
 
+  /// Cancels any active scroll hold and clears stale drag state (e.g. when
+  /// switching tabs or backgrounding the app mid-scroll).
+  void cancelActiveHold() {
+    isUserDragging = false;
+    final hold = _activeAnchorHold;
+    _activeAnchorHold = null;
+    if (hold != null && !_activeAnchorHoldCanceled) {
+      _activeAnchorHoldCanceled = true;
+      hold.cancel();
+    }
+  }
+
   /// Clears the anchor and the "new posts above" counter state when the user
   /// jumps to the top of the feed.
   void resetForTopOfFeed() {
+    cancelActiveHold();
     lockedLifecycleAnchor = null;
     lastKnownAnchor = null;
     pendingRestoredAnchor = null;
     pinnedUncollapsedStatusIds = const {};
-    _activeAnchorHold = null;
     userScrollGeneration++;
     anchorEntryKey = null;
     anchorStatusId = null;
@@ -133,7 +145,9 @@ class TimelineViewportAnchor {
   Set<String> captureVisibleStatusIds() {
     final viewportBox =
         listViewportKey.currentContext?.findRenderObject() as RenderBox?;
-    if (viewportBox == null || !viewportBox.hasSize) return const <String>{};
+    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
+      return const <String>{};
+    }
     final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
     final viewportBottom = viewportTop + viewportBox.size.height;
 
@@ -141,7 +155,7 @@ class TimelineViewportAnchor {
     for (final mounted in mountedEntries.values.toList(growable: false)) {
       if (!mounted.context.mounted) continue;
       final box = mounted.context.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) continue;
+      if (box == null || !box.attached || !box.hasSize) continue;
       final top = box.localToGlobal(Offset.zero).dy;
       final bottom = top + box.size.height;
       if (bottom <= viewportTop + 2 || top >= viewportBottom) continue;
@@ -175,7 +189,9 @@ class TimelineViewportAnchor {
   ViewportAnchor? capture() {
     final viewportBox =
         listViewportKey.currentContext?.findRenderObject() as RenderBox?;
-    if (viewportBox == null || !viewportBox.hasSize) return null;
+    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
+      return null;
+    }
     final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
     final viewportBottom = viewportTop + viewportBox.size.height;
 
@@ -192,7 +208,7 @@ class TimelineViewportAnchor {
     for (final mounted in mountedEntries.values.toList(growable: false)) {
       if (!mounted.context.mounted) continue;
       final box = mounted.context.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) continue;
+      if (box == null || !box.attached || !box.hasSize) continue;
       final top = box.localToGlobal(Offset.zero).dy;
       final bottom = top + box.size.height;
       // Only consider entries that intersect the visible viewport.
@@ -294,6 +310,7 @@ class TimelineViewportAnchor {
 
     if (hold != null) {
       final activeHold = hold;
+      WidgetsBinding.instance.ensureVisualUpdate();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_activeAnchorHold == activeHold &&
             !_activeAnchorHoldCanceled &&
@@ -319,7 +336,11 @@ class TimelineViewportAnchor {
       if (isUserDragging || userScrollGeneration != scrollGen) return;
       final viewportBox =
           listViewportKey.currentContext?.findRenderObject() as RenderBox?;
-      if (viewportBox == null || !viewportBox.hasSize) return;
+      if (viewportBox == null ||
+          !viewportBox.attached ||
+          !viewportBox.hasSize) {
+        return;
+      }
       final viewportTop = viewportBox.localToGlobal(Offset.zero).dy;
 
       var target = mountedEntries[captured.entryKey];
@@ -334,7 +355,7 @@ class TimelineViewportAnchor {
       }
       if (target == null || !target.context.mounted) return;
       final box = target.context.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
+      if (box == null || !box.attached || !box.hasSize) return;
 
       final currentOffsetFromTop =
           box.localToGlobal(Offset.zero).dy - viewportTop;

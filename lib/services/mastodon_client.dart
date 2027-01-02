@@ -58,12 +58,15 @@ class MastodonClient {
     required this.instanceUrl,
     this.accessToken,
     http.Client? httpClient,
+    this.requestTimeout = defaultRequestTimeout,
   }) : _http = httpClient ?? http.Client();
 
   final String instanceUrl;
   final String? accessToken;
   final http.Client _http;
+  final Duration requestTimeout;
 
+  static const Duration defaultRequestTimeout = Duration(seconds: 15);
   static const String oobRedirectUri = 'urn:ietf:wg:oauth:2.0:oob';
   static const String defaultScopes = 'read write follow push';
   static const String pixelfedScopes = 'read write follow';
@@ -321,7 +324,9 @@ class MastodonClient {
         path = '/api/v1/timelines/public';
     }
 
-    final resp = await _http.get(_uri(path, query), headers: _headers());
+    final resp = await _http
+        .get(_uri(path, query), headers: _headers())
+        .timeout(requestTimeout);
     final data = _decodeResponse(resp) as List<dynamic>;
     final statuses = data
         .whereType<Map<String, dynamic>>()
@@ -343,20 +348,18 @@ class MastodonClient {
   }
 
   Future<Status> fetchStatus(String statusId) async {
-    final resp = await _http.get(
-      _uri('/api/v1/statuses/$statusId'),
-      headers: _headers(),
-    );
+    final resp = await _http
+        .get(_uri('/api/v1/statuses/$statusId'), headers: _headers())
+        .timeout(requestTimeout);
     return Status.fromMastodonJson(
       _decodeResponse(resp) as Map<String, dynamic>,
     );
   }
 
   Future<StatusContext> fetchStatusContext(String statusId) async {
-    final resp = await _http.get(
-      _uri('/api/v1/statuses/$statusId/context'),
-      headers: _headers(),
-    );
+    final resp = await _http
+        .get(_uri('/api/v1/statuses/$statusId/context'), headers: _headers())
+        .timeout(requestTimeout);
     return StatusContext.fromMastodonJson(
       _decodeResponse(resp) as Map<String, dynamic>,
     );
@@ -757,10 +760,9 @@ class MastodonClient {
       'since_id': ?sinceId,
       'max_id': ?maxId,
     };
-    final resp = await _http.get(
-      _uri('/api/v1/notifications', query),
-      headers: _headers(),
-    );
+    final resp = await _http
+        .get(_uri('/api/v1/notifications', query), headers: _headers())
+        .timeout(requestTimeout);
     final data = _decodeResponse(resp) as List<dynamic>;
     return data
         .whereType<Map<String, dynamic>>()
@@ -770,10 +772,12 @@ class MastodonClient {
 
   /// Fetches the server-side last-read notification marker (`GET /api/v1/markers`).
   Future<String?> fetchNotificationLastReadId() async {
-    final resp = await _http.get(
-      _uri('/api/v1/markers', {'timeline[]': 'notifications'}),
-      headers: _headers(),
-    );
+    final resp = await _http
+        .get(
+          _uri('/api/v1/markers', {'timeline[]': 'notifications'}),
+          headers: _headers(),
+        )
+        .timeout(requestTimeout);
     final data = _decodeResponse(resp) as Map<String, dynamic>;
     final notif = data['notifications'] as Map<String, dynamic>?;
     final id = notif?['last_read_id']?.toString();
@@ -988,7 +992,9 @@ class MastodonClient {
 
   /// `GET /api/v1/lists` — custom lists for the authenticated account.
   Future<List<UserList>> fetchLists() async {
-    final resp = await _http.get(_uri('/api/v1/lists'), headers: _headers());
+    final resp = await _http
+        .get(_uri('/api/v1/lists'), headers: _headers())
+        .timeout(requestTimeout);
     final data = _decodeResponse(resp) as List<dynamic>;
     return data
         .whereType<Map<String, dynamic>>()
@@ -1093,10 +1099,9 @@ class MastodonClient {
     String? maxId,
   }) async {
     final query = <String, String>{'limit': '$limit', 'max_id': ?maxId};
-    final resp = await _http.get(
-      _uri('/api/v1/timelines/list/$listId', query),
-      headers: _headers(),
-    );
+    final resp = await _http
+        .get(_uri('/api/v1/timelines/list/$listId', query), headers: _headers())
+        .timeout(requestTimeout);
     final data = _decodeResponse(resp) as List<dynamic>;
     final statuses = data
         .whereType<Map<String, dynamic>>()

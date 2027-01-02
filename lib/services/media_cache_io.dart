@@ -32,12 +32,18 @@ class MediaCacheBackend {
   final DateTime Function() _now;
 
   static const int maxSingleFileBytes = 15 * 1024 * 1024; // 15 MB ceiling
+  static const int maxConcurrentDownloads = 6;
+  static const Duration requestTimeout = Duration(seconds: 15);
+  static const Duration downloadTimeout = Duration(seconds: 30);
 
   int _ttlDays = 3;
   int _maxBytes = 200 * 1024 * 1024;
   int _writesSincePrune = 0;
+  int _activeDownloads = 0;
+  Future<void>? _activePrune;
 
   final Map<String, Future<Uint8List?>> _inFlight = {};
+  final List<Completer<void>> _downloadWaiters = [];
 
   int get ttlDays => _ttlDays;
   int get maxBytes => _maxBytes;
@@ -92,29 +98,26 @@ class MediaCacheBackend {
 
     final fileName = _cacheFileName(trimmed, isAvatar: isAvatar);
 
-    // 1. Check disk cache if enabled.
+    // 1. Check disk cache asynchronously if enabled (never block the UI thread
+    // with synchronous file I/O inside ImageProvider.loadImage).
     if (_ttlDays > 0) {
       final file = File('${_cacheDir.path}${Platform.pathSeparator}$fileName');
       try {
-        if (file.existsSync()) {
-          final stat = file.statSync();
+        if (await file.exists()) {
+          final stat = await file.stat();
           final age = _now().difference(stat.modified);
           if (age <= _effectiveTtl(isAvatar: isAvatar) && stat.size > 0) {
-            final bytes = file.readAsBytesSync();
+            final bytes = await file.readAsBytes();
             if (bytes.isNotEmpty) {
-              // Touch mtime for LRU if older than 1 hour.
+              // Touch mtime for LRU if older than 1 hour (best-effort, non-blocking).
               if (age > const Duration(hours: 1)) {
-                try {
-                  file.setLastModifiedSync(_now());
-                } catch (_) {}
+                unawaited(file.setLastModified(_now()).catchError((_) => file));
               }
               onProgress?.call(bytes.length, bytes.length);
               return bytes;
             }
           } else {
-            try {
-              file.deleteSync();
-            } catch (_) {}
+            unawaited(file.delete().catchError((_) => file));
           }
         }
       } catch (_) {
@@ -145,6 +148,23 @@ class MediaCacheBackend {
     }
   }
 
+  Future<void> _acquireDownloadSlot() async {
+    while (_activeDownloads >= maxConcurrentDownloads) {
+      final waiter = Completer<void>();
+      _downloadWaiters.add(waiter);
+      await waiter.future;
+    }
+    _activeDownloads++;
+  }
+
+  void _releaseDownloadSlot() {
+    if (_activeDownloads > 0) _activeDownloads--;
+    if (_downloadWaiters.isNotEmpty) {
+      final next = _downloadWaiters.removeAt(0);
+      if (!next.isCompleted) next.complete();
+    }
+  }
+
   Future<Uint8List?> _downloadAndCache(
     String url, {
     required String fileName,
@@ -155,30 +175,42 @@ class MediaCacheBackend {
       return null;
     }
 
-    final request = http.Request('GET', uri);
-    final response = await _httpClient.send(request);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      await response.stream.drain<void>();
+    await _acquireDownloadSlot();
+    try {
+      final request = http.Request('GET', uri);
+      final response = await _httpClient.send(request).timeout(requestTimeout);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        await response.stream.drain<void>().timeout(
+          const Duration(seconds: 5),
+          onTimeout: () {},
+        );
+        return null;
+      }
+
+      final total = response.contentLength;
+      final builder = BytesBuilder(copy: false);
+      var received = 0;
+      await () async {
+        await for (final chunk in response.stream) {
+          builder.add(chunk);
+          received += chunk.length;
+          onProgress?.call(received, total);
+        }
+      }().timeout(downloadTimeout);
+
+      final bytes = builder.takeBytes();
+      if (bytes.isEmpty) return null;
+
+      if (_ttlDays > 0 && bytes.length <= maxSingleFileBytes) {
+        unawaited(_writeAtomic(fileName, bytes));
+      }
+
+      return bytes;
+    } on TimeoutException {
       return null;
+    } finally {
+      _releaseDownloadSlot();
     }
-
-    final total = response.contentLength;
-    final builder = BytesBuilder(copy: false);
-    var received = 0;
-    await for (final chunk in response.stream) {
-      builder.add(chunk);
-      received += chunk.length;
-      onProgress?.call(received, total);
-    }
-
-    final bytes = builder.takeBytes();
-    if (bytes.isEmpty) return null;
-
-    if (_ttlDays > 0 && bytes.length <= maxSingleFileBytes) {
-      unawaited(_writeAtomic(fileName, bytes));
-    }
-
-    return bytes;
   }
 
   Future<void> _writeAtomic(String fileName, Uint8List bytes) async {
@@ -204,7 +236,22 @@ class MediaCacheBackend {
   }
 
   /// Removes expired files and enforces the configured [_maxBytes] LRU cap.
-  Future<void> prune() async {
+  /// Coalesces overlapping calls so concurrent writes do not walk and delete
+  /// the cache directory simultaneously.
+  Future<void> prune() {
+    final existing = _activePrune;
+    if (existing != null) return existing;
+    final future = _pruneInternal();
+    _activePrune = future;
+    future.whenComplete(() {
+      if (identical(_activePrune, future)) {
+        _activePrune = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _pruneInternal() async {
     try {
       final dir = _cacheDir;
       if (!await dir.exists()) return;
@@ -254,11 +301,12 @@ class MediaCacheBackend {
   Future<int> computeSizeBytes() async {
     try {
       final dir = _cacheDir;
-      if (!dir.existsSync()) return 0;
+      if (!await dir.exists()) return 0;
       var total = 0;
-      for (final entity in dir.listSync(followLinks: false)) {
+      await for (final entity in dir.list(followLinks: false)) {
         if (entity is File) {
-          total += entity.statSync().size;
+          final stat = await entity.stat();
+          total += stat.size;
         }
       }
       return total;
@@ -270,8 +318,8 @@ class MediaCacheBackend {
   Future<void> clear() async {
     try {
       final dir = _cacheDir;
-      if (dir.existsSync()) {
-        dir.deleteSync(recursive: true);
+      if (await dir.exists()) {
+        await dir.delete(recursive: true);
       }
     } catch (_) {
       // Best-effort clear.

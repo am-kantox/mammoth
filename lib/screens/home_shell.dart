@@ -404,16 +404,32 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           body: IndexedStack(
             index: _tabIndex,
             children: [
-              TimelineScreen(key: _timelineKey, appState: widget.appState),
-              NotificationsScreen(
-                appState: widget.appState,
-                store: _notificationStore,
+              TickerMode(
+                enabled: _tabIndex == 0,
+                child: TimelineScreen(
+                  key: _timelineKey,
+                  appState: widget.appState,
+                  isTabActive: _tabIndex == 0,
+                ),
               ),
-              ToolsScreen(
-                appState: widget.appState,
-                onOpenByUrl: _openThreadByUrl,
+              TickerMode(
+                enabled: _tabIndex == 1,
+                child: NotificationsScreen(
+                  appState: widget.appState,
+                  store: _notificationStore,
+                ),
               ),
-              AmicHubScreen(appState: widget.appState),
+              TickerMode(
+                enabled: _tabIndex == 2,
+                child: ToolsScreen(
+                  appState: widget.appState,
+                  onOpenByUrl: _openThreadByUrl,
+                ),
+              ),
+              TickerMode(
+                enabled: _tabIndex == 3,
+                child: AmicHubScreen(appState: widget.appState),
+              ),
             ],
           ),
           floatingActionButton: active != null && !active.isReadOnly
