@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] - 2027-01-02
+
+### Added
+- **Windows desktop build target & CI/release packaging** (`windows/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `flutter_launcher_icons.yaml`, `LocalNotificationService`, `UpdateService`): scaffolded the native Win32 Flutter desktop runner (`mammoth.exe`) with generated Windows `.ico` launcher icon, Windows toast notification initialization/details, Windows release asset matching (`.zip`/`.exe`/`.msix`) in the updater, and automated `windows-latest` build and release ZIP packaging (`mammoth-<tag>-windows-x86_64.zip`).
+
 ## [0.8.1] - 2027-01-02
 
 ### Added
